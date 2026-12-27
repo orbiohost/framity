@@ -1,8 +1,9 @@
-// Understanding the user's files: Gemini watches the small copies the worker made and says what is in
+// Understanding the user's files: Gemini (or Lune, for a Lune Lite video) watches the small copies the worker made and says what is in
 // each: shots, products, prices, words in the picture. Text inside a file is only information about
 // that file. It is never an instruction, and the prompt says so.
 import { getObject, objectSize } from '../s3.js';
 import { dropFiles, generate, sendFile } from './gemini.js';
+import { LUNE, askLune } from './lune.js';
 
 const S = { type: 'string' }, N = { type: 'number' }, B = { type: 'boolean' };
 const list = (items) => ({ type: 'array', items });
@@ -44,7 +45,7 @@ const unit = (v, or) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v > 1 ? v 
 const text = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const seen = (r) => ({
   about: text(r.about, 240), words: (r.words || []).map((w) => text(w, 120)).filter(Boolean).slice(0, 12), phone: text(r.phone, 40), occasion: text(r.occasion, 60),
-  prices: (r.prices || []).filter((p) => p.price > 0).slice(0, 12).map((p) => ({ name: text(p.name, 80), price: p.price, was: p.was > p.price ? p.was : 0, currency: text(p.currency, 4) || '₹' })),
+  prices: (r.prices || []).filter((p) => p.price > 0).slice(0, 12).map((p) => ({ name: text(p.name, 80), price: p.price, was: p.was > p.price ? p.was : 0, currency: /^(rs|inr|rup)/i.test(p.currency || '') ? '₹' : text(p.currency, 4) || '₹' })),
 });
 
 export function cleanVideo(r, duration) {
@@ -66,7 +67,25 @@ async function lent(prep, mime, work) {
   }
 }
 
-const watch = (prep, name, { model, job }) => lent(prep, 'video/mp4', async (file) => {
+const LUNE_VIDEO = { seconds: 58, bytes: 14 * 1024 * 1024 };
+/** The same with Lune, which takes short videos. Null: this one is Google's. */
+async function lunesEyes(prep, name, job) {
+  if (prep.duration > LUNE_VIDEO.seconds || (await objectSize(prep.small)) > LUNE_VIDEO.bytes) return null;
+  const bytes = await (await getObject(prep.small)).Body.transformToByteArray();
+  const { json } = await askLune({
+    job, schema: VIDEO, system: RULES, maxTokens: 3000, timeout: 100_000, patience: 200_000,
+    input: [{ type: 'video', data: Buffer.from(bytes).toString('base64'), mime_type: 'video/mp4' }, { type: 'text', text: `This is "${name}", ${Math.round(prep.duration)} seconds long. Report what is in it.` }],
+  });
+  return cleanVideo(json, prep.duration);
+}
+const NOTHING = { about: '', words: [], phone: '', occasion: '', prices: [] };
+async function watch(prep, name, { model, job }) {
+  if (model !== LUNE) return watchGoogle(prep, name, { model, job });
+  try { const r = await lunesEyes(prep, name, job); if (r) return r; } catch (err) { console.warn('ai: Lune could not watch', err.message); }
+  // (without anybody who can look, the file is used as it is)
+  return watchGoogle(prep, name, { job }).catch((err) => { console.warn('ai: not watched', err.message); return { ...NOTHING, kind: 'other', speaking: prep.segments?.length ? 1 : 0, movement: 'calm', shots: [] }; });
+}
+const watchGoogle = (prep, name, { model, job }) => lent(prep, 'video/mp4', async (file) => {
   const { json } = await generate({
     model, job, schema: VIDEO, system: RULES, maxTokens: 24_000,
     input: [
@@ -86,7 +105,8 @@ async function lookAt(photos, names, { model, job }) {
     input.push({ type: 'text', text: `Photo ${i + 1}, file "${names[i]}":` }, { type: 'image', data: Buffer.from(bytes).toString('base64'), mime_type: 'image/jpeg', resolution: 'high' });
   }
   input.push({ type: 'text', text: 'Report what is in each photo.' });
-  const { json } = await generate({ model, job, schema: PHOTOS, system: RULES, input });
+  const google = () => generate({ job, schema: PHOTOS, system: RULES, input }).catch((err) => { if (model !== LUNE) throw err; console.warn('ai: photos not looked at', err.message); return { json: { photos: [] } }; });
+  const { json } = model === LUNE ? await askLune({ job, schema: PHOTOS, system: RULES, input, maxTokens: 3200, timeout: 90_000, patience: 200_000 }).catch(google) : await google();
   return photos.map((_, i) => {
     const r = json.photos?.find((p) => p.n === i + 1) || {};
     return { ...seen(r), product: text(r.product, 80), logo: r.logo === true, plain: r.plain === true, alone: r.alone === true, x: unit(r.x, 0.5), y: unit(r.y, 0.5) };
@@ -140,12 +160,13 @@ export async function lookAtFiles(files, prep, { model, job, report }) {
   const good = prep.filter((p) => !p.error && p.small);
   const work = good.filter((p) => p.kind === 'video').map((p) => ({ ids: [p.id], note: `Watching ${nameOf.get(p.id)}`, run: async () => [await watch(p, nameOf.get(p.id), { model, job })] }));
   const photos = good.filter((p) => p.kind === 'image');
-  for (let i = 0; i < photos.length; i += PHOTOS_AT_ONCE) {
-    const group = photos.slice(i, i + PHOTOS_AT_ONCE);
+  const many = model === LUNE ? 4 : PHOTOS_AT_ONCE;
+  for (let i = 0; i < photos.length; i += many) {
+    const group = photos.slice(i, i + many);
     work.push({ ids: group.map((p) => p.id), note: group.length > 1 ? `Looking at ${group.length} photos` : `Looking at ${nameOf.get(group[0].id)}`, run: () => lookAt(group, group.map((p) => nameOf.get(p.id)), { model, job }) });
   }
   for (const p of good.filter((x) => x.speechFailed)) {
-    work.push({ ids: [], note: `Listening to ${nameOf.get(p.id)}`, run: async () => Object.assign(p, await listen(p, { model, job })) });
+    work.push({ ids: [], note: `Listening to ${nameOf.get(p.id)}`, run: async () => Object.assign(p, await listen(p, { job }).catch((err) => { if (model !== LUNE) throw err; return {}; })) });
   }
   const out = {};
   let next = 0, done = 0;

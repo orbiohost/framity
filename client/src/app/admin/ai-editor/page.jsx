@@ -47,8 +47,12 @@ export default function AdminAiEditorPage() {
         </Card>
         <Card title="Price for the user" description="In credits, taken when the video is ready. The AI voice is included.">
           <div className="p-5 grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <Field label="A video, Lune High"><NumberInput value={form.videoCredits} onChange={set('videoCredits')} /></Field>
-            <Field label="Another version, High"><NumberInput value={form.versionCredits} onChange={set('versionCredits')} /></Field>
+            <Field label="Lune High, up to 15 s"><NumberInput value={form.videoCredits} onChange={set('videoCredits')} /></Field>
+            <Field label="Lune High, up to 30 s"><NumberInput value={form.videoCredits30} onChange={set('videoCredits30')} /></Field>
+            <Field label="Lune High, longer"><NumberInput value={form.videoCredits60} onChange={set('videoCredits60')} /></Field>
+            <Field label="High version, 15 s"><NumberInput value={form.versionCredits} onChange={set('versionCredits')} /></Field>
+            <Field label="High version, 30 s"><NumberInput value={form.versionCredits30} onChange={set('versionCredits30')} /></Field>
+            <Field label="High version, longer"><NumberInput value={form.versionCredits60} onChange={set('versionCredits60')} /></Field>
             <Field label="Another plan, High"><NumberInput value={form.replanCredits} onChange={set('replanCredits')} /></Field>
             <Field label="A scene again, High"><NumberInput value={form.sceneCredits} onChange={set('sceneCredits')} /></Field>
             <Field label="A video, Lune Lite"><NumberInput value={form.liteVideoCredits} onChange={set('liteVideoCredits')} /></Field>

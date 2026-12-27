@@ -29,12 +29,13 @@ const SERVER_INFO = { name: 'capflow-studio', title: 'Framity Studio', version: 
 /** Apps cut this off (Claude Code after 2,048 characters): how to work, then where to look. The rest is in get_guide. */
 export const INSTRUCTIONS = `Framity Studio edits the user's videos in a timeline editor like After Effects: motion graphics, titles, footage, captions, AI voice, music and sound. Edits show in their open editor within a second.
 
-HOW: list_projects, get_design_notes (the short summary: read it first), get_project (ids and exact settings; one part or only what changed, for less), then edit. Keep lasting decisions with save_design_note. Not sure which tool? find_tools with the goal in plain words, before building from pieces or saying it can't be done. Get one yes for the plan (a direct request is one), then do all steps without asking again. Put edits together in batch_edit; calls that remove things go alone. Look with get_frames before and after. End with review_video.
+HOW: list_projects, get_project (first with summary: true; then ids and exact settings, one part, or only what changed), then edit. Not sure which tool? find_tools with the goal in plain words, before building from pieces or saying it can't be done. Get one yes for the plan (a direct request is one), then do all steps without asking again. Put edits together in batch_edit; calls that remove things go alone. Look with get_frames before and after. End with review_video.
 
 MAKING A VIDEO: read get_guide "creative" and "style" first. Choose a direction and be inventive: vary layouts and entrances, keep something moving, add sound. Order: script, voice, scenes timed to it, music, effects, look, improve.
 
 GOALS
 - Titles: add_text, set_text_animator, style_words
+- Invent and animate any scene in code: get_guide "drawing", add_code_scene
 - Ready graphics: add_motion (counters, charts, lower thirds, chat), add_map, add_scene (product scenes), add_device_mockup, add_cursor, auto_zoom
 - Draw, logos: add_shape, import_svg, morph_shape, set_cloner
 - Animate: set_keyframes, set_expression, animate_along_path

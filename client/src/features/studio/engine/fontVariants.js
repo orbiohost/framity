@@ -54,6 +54,28 @@ const facesOf = (css) => [...css.matchAll(/@font-face\s*{([^}]*)}/g)].map(([, bo
   return { url: body.match(/url\(([^)]+)\)/)?.[1].replace(/["']/g, ''), weight: get('font-weight') || '400', style: get('font-style') || 'normal', range: get('unicode-range') };
 }).filter((f) => f.url);
 
+/** Does a face's unicode-range hold any letter of `text`? */
+const covers = (range, text) => {
+  if (!range) return true;
+  const parts = range.split(',').map((r) => r.trim().replace(/^U\+/i, '').split('-')).map(([a, b]) => (a.includes('?') ? [parseInt(a.replace(/\?/g, '0'), 16), parseInt(a.replace(/\?/g, 'f'), 16)] : [parseInt(a, 16), parseInt(b || a, 16)]));
+  return [...text].some((ch) => { const c = ch.codePointAt(0); return parts.some(([a, b]) => c >= a && c <= b); });
+};
+const files = new Map(); // url -> Promise<ArrayBuffer>
+/** A font's files for the letters of `text`, as data (code scenes have no network): [{ family, data, weight, style, range }] */
+export async function fontFiles(family, text = 'A') {
+  if (customFiles.has(family)) {
+    const blob = await getBlob(customFiles.get(family));
+    return blob ? [{ family, data: await blob.arrayBuffer(), weight: '100 900' }] : [];
+  }
+  const css = await fetch(await googleSheet(family, [])).then((r) => (r.ok ? r.text() : ''));
+  const faces = facesOf(css).filter((f) => covers(f.range, text));
+  return Promise.all(faces.map(async (f) => {
+    if (!files.has(f.url)) files.set(f.url, fetch(f.url).then((r) => r.arrayBuffer()));
+    const data = await files.get(f.url).catch((e) => { files.delete(f.url); throw e; });
+    return { family, data, weight: f.weight, style: f.style.startsWith('italic') ? 'italic' : 'normal', range: f.range };
+  }));
+}
+
 const byTag = ([a], [b]) => (/[a-z]/.test(a[0]) === /[a-z]/.test(b[0]) ? (a < b ? -1 : 1) : /[a-z]/.test(a[0]) ? -1 : 1);
 
 /** The Google stylesheet that has these axes in full (weight included), or the family's ordinary one. */

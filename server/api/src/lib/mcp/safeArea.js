@@ -136,7 +136,7 @@ export function overlays(doc) {
     const track = doc.tracks.find((t) => t.id === c.trackId);
     if (!track || c.hidden || track.hidden || (soloed && !soloed(c))) continue;
     const info = { id: c.id, kind: c.kind, name: (c.kind === 'text' ? c.text?.content : c.name || doc.media.find((m) => m.id === c.mediaId)?.name) || c.kind, start: c.start, end: clipEnd(c) };
-    if (c.kind === 'motion') unchecked.push(info);
+    if (c.kind === 'motion' || c.kind === 'code') unchecked.push(info);
     if (!OVERLAY_KINDS.includes(c.kind)) continue;
     const expr = ['position', 'scale', 'rotation'].some((k) => c.expr?.[k]);
     const at = c.parentId || c.threeD || expr ? null : clipBounds(doc, c, W, H);

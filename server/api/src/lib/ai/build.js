@@ -10,9 +10,11 @@ import { FONT_FAMILIES, MUSIC, TRANSITIONS } from '@framity/shared/studio/catalo
 import { clipEnd, frameSize, mainTrack, makeClip, makeTrack, newProject } from '@framity/shared/studio/model';
 import { setTransition } from '@framity/shared/studio/ops';
 import { SCENE_THEMES, makeScene } from '@framity/shared/studio/saasScenes';
+import { MORE_FONTS, cleanScene } from '@framity/shared/studio/codeScene';
 import { photoFor } from './cutouts.js';
 import { share } from './facts.js';
 import { fill } from './plan.js';
+import { fieldsOf, headOf, isCode } from './scenes.js';
 
 const KNOWN_CUTS = new Set((Array.isArray(TRANSITIONS) ? TRANSITIONS : Object.values(TRANSITIONS)).flat().map((t) => (Array.isArray(t) ? t[0] : t.id || t)));
 const FILLERS = /^(um+|uh+|uhm+|erm*|hmm+|mm+|ah+|अं+|उम+|हम्म+)[.,…]*$/i;
@@ -63,16 +65,18 @@ export function cropFor(file, frame, focus = { x: 0.5, y: 0.5 }, { always = fals
  * ctx: { files, prep, seen, media (id -> the project's media entry), options, brand: { accent, font, theme } }
  * voices: { [scene id]: { media, seconds } } the AI voice, made before.
  * cutouts: { [photo id]: { media, stands } } product photos without their background, for the cards.
+ * codes: { [scene id]: { src, media: [{ name, id, in }] } } the scenes that were written as code (scenes.js), cast: what they share.
  * Returns { doc, sound: { music, effects }, scenes: [{ id, start, duration }] }.
  */
-export function buildVideo(plan, ctx, { id, voices = {}, cutouts = {}, name } = {}) {
+export function buildVideo(plan, ctx, { id, voices = {}, cutouts = {}, codes = {}, cast = '', name } = {}) {
   const style = styleOf(plan.style), { facts } = plan, brand = ctx.brand || {};
   const doc = newProject({ name: name || plan.title, aspect: ctx.options.shape, resolution: '1080p', fps: 30 });
   if (id) doc.id = id;
   doc.media = Object.values(ctx.media).map((m) => structuredClone(m));
   const frame = frameSize(doc.settings), tall = frame.height > frame.width * 1.1, W = (1080 * frame.width) / frame.height;
-  const accent = /^#[0-9a-f]{6}$/i.test(brand.accent || '') ? brand.accent : style.accent;
-  const font = FONT_FAMILIES.includes(brand.font) ? brand.font : style.font;
+  const drawn = plan.scenes.some(isCode), look2 = drawn && plan.look; // (a video of the new kind has a look of its own)
+  const accent = look2?.colors?.[2] ? look2.colors[2] : /^#[0-9a-f]{6}$/i.test(brand.accent || '') ? brand.accent : style.accent;
+  const font = look2 && [...FONT_FAMILIES, ...MORE_FONTS].includes(look2.font) ? look2.font : FONT_FAMILIES.includes(brand.font) ? brand.font : style.font;
   const theme = SCENE_THEMES[brand.theme] ? brand.theme : style.theme;
   const files = new Map(ctx.files.map((f) => [f.id, { ...f, ...ctx.prep.find((p) => p.id === f.id), ...pickSeen(ctx.seen[f.id]) }]));
   const mediaOf = (fid) => doc.media.find((m) => m.id === fid);
@@ -222,7 +226,16 @@ export function buildVideo(plan, ctx, { id, voices = {}, cutouts = {}, name } = 
     const title = fill(opening && scene.type === 'title' ? (scene.titleEdited ? scene.title : plan.hooks[plan.hook]) : scene.title, facts), text = fill(scene.text, facts);
     const product = facts.products.find((p) => p.id === scene.product);
 
-    if (scene.type === 'talk') {
+    if (isCode(scene)) {
+      const c = codes[scene.id], said = voice ? fill(scene.say, facts).split(/\s+/).filter(Boolean) : [], beats = [];
+      if (bpm) for (let b = Math.ceil((start - first) / (60 / bpm)) * (60 / bpm) + first; b < start + seconds; b += 60 / bpm) beats.push(b - start);
+      if (c) onMain(makeClip('code', {
+        name: (title || scene.shows || 'Scene').slice(0, 40), duration: n3(seconds),
+        code: cleanScene({ src: [headOf(plan, cast), c.src].filter(Boolean).join('\n'), fields: fieldsOf(plan, scene), media: c.media.filter((m) => mediaOf(m.id)), len: n3(seconds), words: share(said, 0.12, (voice?.seconds || 0) + 0.07).map((w) => ({ word: w.word, from: w.start, to: w.end })), beats, font }),
+      }));
+      else onMain(makeClip('color', { name: 'Background', duration: seconds, fill: accent }));
+      if (scene.sound && scene.sound !== 'none') effects.push({ sound: scene.sound, time: start + Math.min(0.5, seconds * 0.15), volume: 0.42 });
+    } else if (scene.type === 'talk') {
       const file = files.get(scene.files[0]);
       const parts = spokenParts(file, scene.from, scene.to);
       parts.forEach(([a, b], k) => {
@@ -337,7 +350,12 @@ export function buildVideo(plan, ctx, { id, voices = {}, cutouts = {}, name } = 
   }
 
   // transitions between scenes, never inside one
-  if (style.cuts.some(Boolean)) {
+  if (drawn) {
+    scenes.slice(1).forEach((s) => {
+      const type = plan.scenes.find((x) => x.id === s.id)?.cut, clip = doc.clips.find((c) => c.trackId === main.id && Math.abs(c.start - s.start) < 0.01);
+      if (type && type !== 'none' && KNOWN_CUTS.has(type) && clip && s.duration >= 1) setTransition(doc, clip.id, 'in', type, 0.45);
+    });
+  } else if (style.cuts.some(Boolean)) {
     scenes.slice(1).forEach((s, i) => {
       const type = style.cuts[i % style.cuts.length], clip = doc.clips.find((c) => c.trackId === main.id && Math.abs(c.start - s.start) < 0.01);
       if (!type || !KNOWN_CUTS.has(type) || !clip || s.duration < 1) return;
@@ -349,7 +367,7 @@ export function buildVideo(plan, ctx, { id, voices = {}, cutouts = {}, name } = 
   if (captions && captioned.size) setCaptions(doc, plan, style, captioned, muted, { tall });
   if (tall) doc.socialGuide = null;
   doc.markers = [];
-  const quiet = ['cinematic', 'talking', 'voice', 'own'].includes(style.id);
+  const quiet = !drawn && ['cinematic', 'talking', 'voice', 'own'].includes(style.id);
   return {
     doc, scenes,
     sound: {

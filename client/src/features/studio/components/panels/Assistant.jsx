@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowUp, Check, ChevronDown, Clock, Cloud, Film, FolderOpen, Layers, Loader2, Mic, MousePointer2, NotebookText, Paperclip, Plus, RotateCcw, Shuffle, Square, SquarePen, Upload, X } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, Clock, Cloud, Film, FolderOpen, Layers, Loader2, Mic, MousePointer2, Paperclip, Plus, RotateCcw, Shuffle, Square, SquarePen, Upload, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { backTo } from '@framity/shared/studio/checkpoint';
 import { notifyUsageChanged } from '@/components/AuthProvider';
@@ -25,7 +25,6 @@ import { useT } from '../../i18n';
 import { pickMedia } from '../MediaPicker';
 import { openMenu, pickFiles } from '../ui';
 import { StorageImportDialog } from './StorageImport';
-import { DesignNotes } from './DesignNotes';
 
 const S = () => useStudio.getState();
 const Open = () => useOpenStudio.getState();
@@ -72,7 +71,7 @@ export function Assistant() {
   const [talk, setTalk] = useState(null), [home, setHome] = useState(null), [problem, setProblem] = useState('');
   const [text, setText] = useState(() => drafts.get(id) || ''), [busy, setBusy] = useState(false), [failed, setFailed] = useState(null);
   const [rec, setRec] = useState(null), [hearing, setHearing] = useState(false), [level, setLevel] = useState(0);
-  const [files, setFiles] = useState([]), [storage, setStorage] = useState(false), [notes, setNotes] = useState(false);
+  const [files, setFiles] = useState([]), [storage, setStorage] = useState(false);
   const end = useRef(null), box = useRef(null), here = useRef(true);
   const about = useAbout();
   // Free has Lune Lite only (the server checks it too); the names of before 2026-12 still count
@@ -207,11 +206,11 @@ export function Assistant() {
 
   return (
     <div className="st-as">
-      <div className="st-as-top">
-        <button type="button" className="st-as-act" onClick={() => setNotes(true)} title={t('What the AI knows about this project, and your own rules')}><NotebookText className="w-3.5 h-3.5" />{t('Design notes')}</button>
-        {talk?.length > 0 && !running && <button type="button" className="st-as-act" onClick={fresh}><SquarePen className="w-3.5 h-3.5" />{t('New conversation')}</button>}
-      </div>
-      {notes && <DesignNotes id={id} onClose={() => setNotes(false)} />}
+      {talk?.length > 0 && !running && (
+        <div className="st-as-top">
+          <button type="button" className="st-as-act" onClick={fresh}><SquarePen className="w-3.5 h-3.5" />{t('New conversation')}</button>
+        </div>
+      )}
       {storage && <StorageImportDialog onAdded={give} onClose={() => setStorage(false)} />}
       <div className="st-as-talk st-scroll" aria-live="polite" aria-busy={!talk}>
         {talk && !talk.length && !busy && (

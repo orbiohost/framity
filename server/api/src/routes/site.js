@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { hasGemini } from '../lib/ai/gemini.js';
+import { hasLune } from '../lib/ai/lune.js';
 import { googleOn } from '../lib/google.js';
 import { mailOn } from '../lib/mail.js';
 import { aiEditorFor, getAiEditor, getBilling, getSite } from '../lib/settings.js';
@@ -14,8 +15,8 @@ router.get('/', async (req, res) => {
   // aiEditor: whether the pages may show it to everybody (Admin -> AI Editor)
   // ai: what it takes in credits, for whoever has it
   const [site, billing, ai] = await Promise.all([getSite(), getBilling(), getAiEditor()]);
-  const mine = hasGemini() && (ai.enabled || aiEditorFor(req.user, ai));
-  res.json({ site: { ...site, contact: { email: billing.email || '', phone: billing.phone || '' }, aiEditor: ai.enabled && hasGemini(), signIn: { google: googleOn(), mail: mailOn() }, ai: mine ? { requestMax: ai.requestCredits, liteMax: ai.liteCredits, video: ai.videoCredits, version: ai.versionCredits, liteVideo: ai.liteVideoCredits, liteVersion: ai.liteVersionCredits, freeVideos: ai.freeVideos, asksAt: ai.askCredits } : null } });
+  const there = hasGemini() || hasLune(), mine = there && (ai.enabled || aiEditorFor(req.user, ai));
+  res.json({ site: { ...site, contact: { email: billing.email || '', phone: billing.phone || '' }, aiEditor: ai.enabled && there, signIn: { google: googleOn(), mail: mailOn() }, ai: mine ? { requestMax: ai.requestCredits, liteMax: ai.liteCredits, video: ai.videoCredits, video30: ai.videoCredits30, video60: ai.videoCredits60, version: ai.versionCredits, liteVideo: ai.liteVideoCredits, liteVersion: ai.liteVersionCredits, freeVideos: ai.freeVideos, asksAt: ai.askCredits } : null } });
 });
 
 export default router;

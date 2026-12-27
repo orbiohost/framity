@@ -1,6 +1,6 @@
 # Plan: AI Editor (upload files, say what you want, get an edited video)
 
-> Since 2026-12-25 the only Google model is `gemini-3.8-flash` (docs/CREDITS-AND-LUNE-PLAN.md). Other models named below are history.
+> Since 2026-12-27 the only Google model is `gemini-helium` (docs/AI-VIDEO-REBUILD-PLAN.md). Other models named below are history.
 
 Status: 2026-12-25, **all 9 phases are built and tested on a test copy.** It stays hidden until Admin → AI Editor is switched on; admins can use it before.
 Before launch: `GEMINI_API_KEY` must be on Google's paid tier (the free tier allows 20 requests a day for the planning model) and in the live server's `.env`.

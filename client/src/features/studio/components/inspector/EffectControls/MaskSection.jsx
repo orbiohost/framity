@@ -45,7 +45,7 @@ export function MaskSection({ clip }) {
   const setMask = (changes, key) => upd(clip, (c) => (c.mask = { ...DEFAULT_MASK, ...c.mask, ...changes }), key && `mask.${key}`);
   const ch = clip.chroma || {};
   const setChroma = (changes, key) => upd(clip, (c) => (c.chroma = { ...c.chroma, ...changes }), key && `chroma.${key}`);
-  const isVisualMedia = ['video', 'image', 'gif', 'compound', 'lottie'].includes(clip.kind);
+  const isVisualMedia = ['video', 'image', 'gif', 'compound', 'lottie', 'code'].includes(clip.kind);
 
   const toggleCutout = async (on) => {
     upd(clip, (c) => (c.cutout = on));

@@ -296,14 +296,15 @@ export function MediaPanel() {
       ...folders.map((f) => ({ label: `Move to: ${f}`, onClick: () => S().commit((d) => (d.media.find((x) => x.id === m.id).folder = f)) })),
       '-',
       { label: t('Delete'), onClick: async () => {
-        let used = false, hooked = false;
+        let used = false, hooked = false, drawn = false;
         // a pre-comp's media hook set to it (clip.essentialValues): that use goes back to its own media
         const hookUses = (c) => Object.values(c.essentialValues || {}).some((v) => v?.mediaId === m.id);
         eachClipList(S().doc, (l) => {
           used ||= l.some((c) => c.mediaId === m.id);
+          drawn ||= l.some((c) => c.code?.media?.some((x) => x.id === m.id));
           hooked ||= l.some(hookUses);
         });
-        if ((used || hooked) && !(await askConfirm({ title: `Delete "${m.name}"?`, message: used ? 'It is used in this project: its clips are deleted too.' : 'A pre-comp’s media hook plays it: that pre-comp goes back to its original media.', confirmLabel: 'Delete', danger: true }))) return;
+        if ((used || hooked || drawn) && !(await askConfirm({ title: `Delete "${m.name}"?`, message: used ? 'It is used in this project: its clips are deleted too.' : drawn ? 'A drawn scene shows it: its place there stays empty.' : 'A pre-comp’s media hook plays it: that pre-comp goes back to its original media.', confirmLabel: 'Delete', danger: true }))) return;
         S().commit((d) => {
           d.media = d.media.filter((x) => x.id !== m.id);
           eachClipList(d, (l, holder) => {

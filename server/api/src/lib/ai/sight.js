@@ -1,7 +1,7 @@
 // What the Assistant knows of a video before it changes anything: what is said and when, what each file
 // shows shot by shot, the beats and the pauses. Speech comes from the captions, beats and pauses are
 // worked out in the editor without AI. Only the pictures cost credits: each file is looked at once, on
-// the pictures the editor draws, and what was seen is kept with the design notes (lib/designNotes.js).
+// the pictures the editor draws, and what was seen is kept with the project (lib/projectSummary.js).
 import { hasAnyCaptions, timelineSegments } from '@framity/shared/studio/transcript';
 import { TOOLS_BY_NAME } from '../mcp/tools.js';
 import { AiBusy, generate } from './gemini.js';

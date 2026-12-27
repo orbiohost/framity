@@ -39,7 +39,7 @@ export const CLONER_DEFAULTS = {
 /** A new cloner of a kind, with steps that suit it. */
 export const newCloner = (mode = 'grid') => ({ ...CLONER_DEFAULTS, on: true, mode, gapX: 220, gapY: mode === 'grid' ? 220 : 0 });
 /** Can the layer be repeated? (what draws a picture of its own) */
-export const canClone = (clip) => ['video', 'image', 'gif', 'lottie', 'compound', 'placeholder', 'color', 'overlay', 'text', 'shape', 'sticker', 'motion'].includes(clip.kind);
+export const canClone = (clip) => ['video', 'image', 'gif', 'lottie', 'compound', 'placeholder', 'color', 'overlay', 'code', 'text', 'shape', 'sticker', 'motion'].includes(clip.kind);
 /** Is the layer's cloner on? */
 export const hasCloner = (clip) => !!clip.cloner && clip.cloner.on !== false && canClone(clip);
 /** The settings a cloner of this kind uses. */

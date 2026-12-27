@@ -23,6 +23,7 @@ export const aiApi = {
   answer: (id, question, answer) => post(`/edits/${id}/answer`, { question, answer }).then(edit),
   scene: (id, scene, wish) => post(`/edits/${id}/scene`, { scene, wish }).then(edit),
   replan: (id, wish) => post(`/edits/${id}/replan`, { wish }).then(edit),
+  idea: (id, idea) => post(`/edits/${id}/replan`, { idea }).then(edit),
   make: (id) => post(`/edits/${id}/make`).then(edit),
   version: (id, body) => post(`/edits/${id}/version`, body).then(edit),
   finish: (id) => post(`/edits/${id}/finish`).then(edit),

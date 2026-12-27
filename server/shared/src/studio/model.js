@@ -180,7 +180,7 @@ export const DEFAULT_MASK = { type: 'none', x: 0, y: 0, w: 0.6, h: 0.6, rotation
 export const DEFAULT_CHROMA = { enabled: false, color: '#00ff00', tolerance: 0.3, softness: 0.1, spill: 0.5 };
 export const DEFAULT_BG_FILL = { type: 'none', color: '#000000', blur: 30, mediaId: null };
 
-export const VISUAL_KINDS = ['video', 'image', 'gif', 'text', 'shape', 'sticker', 'motion', 'lottie', 'overlay', 'color', 'compound', 'placeholder', 'null', 'camera', 'light', 'model'];
+export const VISUAL_KINDS = ['video', 'image', 'gif', 'text', 'shape', 'sticker', 'motion', 'lottie', 'overlay', 'color', 'compound', 'placeholder', 'null', 'camera', 'light', 'model', 'code'];
 export const hasAudio = (clip, media) => clip.kind === 'audio' || (clip.kind === 'video' && media?.hasAudio !== false);
 
 export function makeClip(kind, fields = {}) {
@@ -241,6 +241,7 @@ export function makeClip(kind, fields = {}) {
     material: null, // 3D material options (casts / accepts shadows and lights, specular…)
     // orient: true = turns along its path, 'camera' = a 3D layer that keeps facing the camera
     // model: { primitive, color, w, h, d, tube } a built-in 3D shape (kind 'model' without a file), keys mesh.<…>
+    // code: { src, fields, media, len, words, beats, font } an animation written as code (codeScene.js), kind 'code'
     extrude: null, // { depth, bevel, bevelSegments, sideColor, bevelColor, backFace, backColor }: extruded 3D layer (traced from its outline)
   };
   const clip = { ...base, ...fields };
@@ -653,7 +654,7 @@ export const hasGlass = (clip) => !!clip.glass && clip.glass.on !== false;
 /** Can the layer have glass? */
 export const canGlass = (clip) => VISUAL_KINDS.includes(clip.kind) && !['null', 'camera', 'light', 'model'].includes(clip.kind);
 /** Can the layer have rounded corners? Pictures, solids and pre-comps, and rectangle shapes. */
-export const canRound = (clip) => (clip.kind === 'shape' ? ['rect', 'roundRect'].includes(clip.shape?.type) : ['video', 'image', 'gif', 'lottie', 'compound', 'placeholder', 'color', 'overlay'].includes(clip.kind));
+export const canRound = (clip) => (clip.kind === 'shape' ? ['rect', 'roundRect'].includes(clip.shape?.type) : ['video', 'image', 'gif', 'lottie', 'compound', 'placeholder', 'color', 'overlay', 'code'].includes(clip.kind));
 /** The radius a corner starts from when it is switched on (a rounded rectangle keeps how it looks). */
 export const startRadius = (clip) => (clip.shape?.type === 'roundRect' ? Math.round(Math.min(clip.shape.w || 300, clip.shape.h || 300) * 0.2) : 24);
 /** Switch rounded corners on (radius: a number, or [tl, tr, br, bl]) or off (null). */
@@ -1112,7 +1113,7 @@ export function mainTrack(doc) {
 }
 
 /** Clips the magnetic main track (V1) holds: footage only, the way the primary storyline works. */
-export const MAIN_KINDS = ['video', 'image', 'gif', 'color', 'compound', 'placeholder', 'lottie'];
+export const MAIN_KINDS = ['video', 'image', 'gif', 'color', 'compound', 'placeholder', 'lottie', 'code'];
 
 /**
  * Can a clip of `kind` go on `track` (a track object, or a track type)? Every video track takes

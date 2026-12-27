@@ -42,7 +42,7 @@ export function trackHeight(track, size) {
 const VIDEO = 'var(--label-video)', AUDIO = 'var(--label-audio)', GFX = 'var(--label-graphics)', ADJ = 'var(--label-adjustment)', NESTED = 'var(--label-nested)';
 export const KIND_COLORS = {
   video: VIDEO, image: VIDEO, gif: VIDEO, audio: AUDIO,
-  text: GFX, sticker: GFX, shape: GFX, motion: GFX, overlay: GFX, lottie: GFX, color: GFX, placeholder: GFX, model: GFX,
+  text: GFX, sticker: GFX, shape: GFX, motion: GFX, overlay: GFX, lottie: GFX, code: GFX, color: GFX, placeholder: GFX, model: GFX,
   adjustment: ADJ, null: ADJ, camera: ADJ, light: ADJ,
   compound: NESTED,
 };

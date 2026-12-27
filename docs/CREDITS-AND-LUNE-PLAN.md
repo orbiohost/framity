@@ -9,7 +9,7 @@ so every dollar bill is about 9% dearer than the app shows). Prices are without 
 | Shown to users | What it is | Who gets it | Good for |
 |---|---|---|---|
 | **Lune Lite** | Cueito `lune` | Free and paid | Titles, colours, cuts, captions, sound levels, questions |
-| **Lune High** | Google Gemini (`gemini-3.8-flash`, the only Google model since 2026-12-25) | Paid only | Large changes, layers, masks, animation, AI videos |
+| **Lune High** | Google Gemini (`gemini-helium`, the only Google model since 2026-12-27) | Paid only | Large changes, layers, masks, animation, AI videos |
 
 Paid users see **Auto / Lune Lite / Lune High**. Auto uses Lite for small changes and High for large ones. Free users see
 Lune High with a lock that opens the upgrade window.
@@ -40,7 +40,7 @@ Goal: 18 of 20 Basic requests at ₹0.60 or less.
 **Lune can't make AI videos.** It can't look at photos or clips, and a video plan is estimated at about 9,000 tokens, over
 its limit. AI videos therefore always use Lune High, with Flash-Lite looking at the files.
 
-Since 2026-12-25 `gemini-3.8-flash` is the only Google model: it plans, looks at the files, checks, does Lune
+Since 2026-12-27 `gemini-helium` is the only Google model (prices for AI videos: docs/AI-VIDEO-REBUILD-PLAN.md): it plans, looks at the files, checks, does Lune
 High's work, and stands in for Lite when Cueito is down. Whatever this file says about Flash-Lite and Helium is
 history. Its price until 31 December 2026: $0.75 read, $0.075 read again, $3.75 written per 1M tokens; from
 1 January 2027 $1.50, $0.15 and $7.50, which is what Admin -> AI Editor counts with already. When Google is

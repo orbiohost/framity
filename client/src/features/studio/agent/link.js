@@ -71,7 +71,7 @@ export function takeEdits(id, person = false) {
 
 // ---- requests ------------------------------------------------------------------------------------
 // heavy work, or work that must happen once: only one of the open editors does it
-const ONE_EDITOR = new Set(['script', 'review', 'silences', 'preview', 'text', 'audioKeys', 'zoom', 'work', 'sound']);
+const ONE_EDITOR = new Set(['script', 'review', 'silences', 'preview', 'text', 'audioKeys', 'zoom', 'work', 'sound', 'testCode']);
 
 /** The project as the assistant last saw it, with its last edit in it. */
 async function current(id, e) {
@@ -107,6 +107,12 @@ const ANSWERS = {
     const { compileShader } = await import('../engine/gpu/customShader');
     const r = await compileShader(String(e.source || ''));
     return { ok: r.ok, gpu: r.gpu, note: r.note, errors: r.errors.slice(0, 30), params: r.params.map(({ name, type, slot, min, max, def }) => ({ name, type, slot, min, max, def })) };
+  },
+  // code scenes tried out before they go into the project (codeTest.js)
+  testCode: async (id, e) => {
+    const doc = await current(id, e);
+    const { testCode } = await import('./codeTest');
+    return testCode(doc, e);
   },
   silences: async (id, e) => {
     const doc = await current(id, e);

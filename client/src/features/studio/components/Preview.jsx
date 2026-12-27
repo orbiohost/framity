@@ -1890,7 +1890,7 @@ function Interaction({ cssW, cssH }) {
     if (at === 0 && pts.length >= 3) return 'close';
     return 'add';
   })();
-  const isMedia = clip && ['video', 'image', 'gif', 'compound', 'lottie'].includes(clip.kind);
+  const isMedia = clip && ['video', 'image', 'gif', 'compound', 'lottie', 'code'].includes(clip.kind);
 
   return (
     <div

@@ -56,7 +56,7 @@ export function layerSize(clip, media, aspect) {
     return { w: s, h: s };
   }
   const box = clip.box || { w: 1, h: 1 };
-  if (['compound', 'color', 'placeholder', 'overlay'].includes(clip.kind)) return { w: box.w * 1080 * aspect, h: box.h * 1080 };
+  if (['compound', 'color', 'placeholder', 'overlay', 'code'].includes(clip.kind)) return { w: box.w * 1080 * aspect, h: box.h * 1080 };
   const { dw, dh } = drawnSize(clip, media, 1080 * aspect, 1080);
   const c = clip.crop || { l: 0, t: 0, r: 0, b: 0 };
   return { w: dw * (1 - c.l - c.r), h: dh * (1 - c.t - c.b) };

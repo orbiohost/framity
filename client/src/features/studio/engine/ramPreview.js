@@ -154,7 +154,7 @@ function visuallyDifferent(a, b, skip = NON_VISUAL) {
 }
 
 const hasExpr = (clips) => clips.some((c) => (c.expr && Object.values(c.expr).some((e) => e?.on !== false && e?.code)) || (c.nested && hasExpr(c.nested.clips)));
-const usesMediaIn = (c, ids) => ids.has(c.mediaId) || !!(c.nested && (c.kind === 'compound' ? withEssentials(c) : c.nested.clips).some((x) => usesMediaIn(x, ids)));
+const usesMediaIn = (c, ids) => ids.has(c.mediaId) || !!c.code?.media?.some((m) => ids.has(m.id)) || !!(c.nested && (c.kind === 'compound' ? withEssentials(c) : c.nested.clips).some((x) => usesMediaIn(x, ids)));
 const trDur = (c) => Math.max(c?.transitionIn?.duration || 0, c?.transitionOut?.duration || 0);
 
 /**

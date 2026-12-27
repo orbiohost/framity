@@ -29,7 +29,7 @@ const HiddenEditor = dynamic(() => import('@/features/studio/agent/HiddenEditor'
 
 const EMPTY = { wish: '', link: '', style: 'auto', options: AI_DEFAULTS, products: [] };
 const HEAD = {
-  start: ['What shall we make?', 'Add your clips, voice or product photos and say what you want. I do the edit, you keep every layer.'],
+  start: ['What shall we make?', 'Say it in one line, with or without files. Every scene is made for your idea, and you can change it all.'],
   working: ['I am on it', ''],
   check: ['Here is my plan', 'Change anything you like. Nothing is made or charged yet.'],
   ready: ['Your video is ready', ''],

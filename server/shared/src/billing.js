@@ -187,14 +187,15 @@ export const creditsWorth = (credits, ai, high = true) => ({
   cutouts: Math.floor(credits / 3),
   liteChanges: ai ? Math.floor(credits / USUAL_CHANGE.lite) : 0,
   highChanges: ai && high ? Math.floor(credits / USUAL_CHANGE.high) : 0,
-  videos: ai && (high ? ai.video : ai.liteVideo) > 0 ? Math.floor(credits / (high ? ai.video : ai.liteVideo)) : 0,
+  videos: ai?.liteVideo > 0 ? Math.floor(credits / ai.liteVideo) : 0, // with Lune Lite
+  highVideos: ai?.video > 0 && high ? Math.floor(credits / ai.video) : 0, // up to 15 seconds
 });
 export const planWorth = (plan, ai) => creditsWorth(plan.creditsPerMonth, ai, hasLuneHigh(plan));
 
 const some = (n, one, many = `${one}s`) => `${n.toLocaleString('en-IN')} ${n === 1 ? one : many}`;
-/** "95 minutes of captions, 237 small AI changes or 11 AI videos" */
+/** "95 minutes of captions, 237 small AI changes or 31 AI videos with Lune Lite" */
 export function worthInWords({ captionMinutes, liteChanges, videos }) {
-  const parts = [some(captionMinutes, 'minute of captions', 'minutes of captions'), liteChanges > 0 && some(liteChanges, 'small AI change'), videos > 0 && some(videos, 'AI video')].filter(Boolean);
+  const parts = [some(captionMinutes, 'minute of captions', 'minutes of captions'), liteChanges > 0 && some(liteChanges, 'small AI change'), videos > 0 && `${some(videos, 'AI video')} with Lune Lite`].filter(Boolean);
   return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} or ${parts.at(-1)}` : parts[0];
 }
 

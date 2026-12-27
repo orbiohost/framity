@@ -131,6 +131,7 @@ export const ClipView = memo(function ClipView({ clip, media, zoom, selected, lo
     : clip.kind === 'sticker' ? `${clip.sticker?.value || ''}`
     : clip.kind === 'shape' ? (clip.name || `Shape: ${clip.shape?.type}`)
     : clip.kind === 'motion' ? (clip.motion?.type === 'region' ? `Region: ${(clip.motion.highlights || []).map((h) => h.label || h.name).filter(Boolean).join(', ') || 'map'}` : clip.motion?.type === 'map' ? `Map: ${(clip.motion.stops || []).map((s) => s.name).filter(Boolean).join(' → ') || 'route'}` : clip.name || 'Motion graphic')
+    : clip.kind === 'code' ? clip.name || 'Scene'
     : clip.kind === 'adjustment' ? 'Adjustment layer'
     : clip.kind === 'overlay' ? `Overlay: ${clip.overlay}`
     : clip.name || media?.name || clip.kind;

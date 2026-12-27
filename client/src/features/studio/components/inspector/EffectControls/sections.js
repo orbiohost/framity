@@ -15,10 +15,10 @@ import { gpuStatus } from '../../../engine/gpu/device';
 const pct = (min, max, step = 0.5) => ({ scale: 100, suffix: '%', min, max, step });
 const raw = (min, max, step = 1, suffix = '') => ({ scale: 1, suffix, min, max, step });
 
-const VISUAL = ['video', 'image', 'gif', 'compound', 'placeholder', 'lottie', 'color', 'overlay', 'text', 'shape', 'sticker', 'motion', 'adjustment'];
+const VISUAL = ['video', 'image', 'gif', 'compound', 'placeholder', 'lottie', 'color', 'overlay', 'code', 'text', 'shape', 'sticker', 'motion', 'adjustment'];
 const CROPPABLE = ['video', 'image', 'gif', 'lottie'];
-const SPEEDY = ['video', 'audio', 'gif', 'compound', 'lottie'];
-const MASKABLE = ['video', 'image', 'gif', 'compound', 'lottie'];
+const SPEEDY = ['video', 'audio', 'gif', 'compound', 'lottie', 'code'];
+const MASKABLE = ['video', 'image', 'gif', 'compound', 'lottie', 'code'];
 
 /** Sections whose fx switch is stored in clip.fxOffSections (the renderer reads it). */
 export const SWITCHABLE = ['motion', 'opacity', 'crop'];

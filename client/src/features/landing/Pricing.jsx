@@ -369,9 +369,9 @@ function CompareTwo({ plans, cycle, offerState, diffOnly, top, ai }) {
 function CreditsGuide({ ai }) {
   const rows = [
     ...(ai ? [
-      ['An AI video with Lune Lite', `${ai.liteVideo} credits`, 'On every plan. With plan, titles, music and AI voice'],
-      ['An AI video with Lune High', `${ai.video} credits`, 'On paid plans. It plans more carefully and checks every scene closely'],
-      ['Another version of a video', `${ai.liteVersion} or ${ai.version} credits`, 'Shorter, another shape or another language'],
+      ['An AI video with Lune Lite', `${ai.liteVideo} credits`, 'On every plan, any length. Drawn and animated scenes, music and AI voice'],
+      ['An AI video with Lune High', `${ai.video} to ${ai.video60} credits`, `On paid plans. ${ai.video} up to 15 seconds, ${ai.video30} up to 30, ${ai.video60} for longer. It writes every scene, looks at it and improves it`],
+      ['Another version of a video', `from ${ai.liteVersion} credits`, 'Shorter, another shape or another language'],
       ['A change with Lune Lite', '1 to 5 credits', `Everyday changes in the Studio, on every plan. Never more than ${ai.liteMax}`],
       ['A change with Lune High', '15 to 40 credits', `On paid plans. It follows the work, and it asks before it uses more than ${ai.asksAt}`],
     ] : []),

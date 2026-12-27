@@ -13,7 +13,7 @@ const ABOUT = { [H]: ['HeyGen', 'Apache-2.0'], [E]: ['Ethan Barrett', 'MIT'], [G
 const agent = (n) => [H, `.agents/skills/${n}/SKILL.md`], block = (n) => [H, `registry/blocks/${n}/SKILL.md`], hyper = (n) => [H, `skills/${n}/SKILL.md`];
 const motion = (n) => [E, `plugins/skills-for-motion/skills/${n}/SKILL.md`], gsap = (n) => [G, `skills/${n}/SKILL.md`], frank = (n) => [F, `skills/${n}/SKILL.md`];
 
-const ALL = ['high', 'lite', 'editor', 'apps'], EDIT = ['high', 'lite', 'apps'], LARGE = ['high', 'apps'];
+const ALL = ['high', 'lite', 'editor', 'apps'], EDIT = ['high', 'lite', 'apps'], LARGE = ['high', 'apps'], WIDE = ['high', 'editor', 'apps'];
 
 const SKILLS = [
   // ---- movement ----
@@ -31,7 +31,8 @@ const SKILLS = [
     plan: 'Each scene follows from the one before ("therefore" or "but"), and one main direction and one kind of cut run through the whole video. A short quiet moment comes right before the most important scene.',
   },
   {
-    id: 'lib-cut-the-curve', from: [agent('cut-the-curve')], name: 'Cuts that carry the movement', about: 'Cut in the middle of a movement, so that the eye is carried over', on: EDIT,
+    id: 'lib-cut-the-curve', from: [agent('cut-the-curve')], name: 'Cuts that carry the movement', about: 'Cut in the middle of a movement, so that the eye is carried over', on: ALL,
+    plan: 'A scene ends in the middle of a movement and the next one takes that same movement on: same direction, same speed.',
     words: ['match cut', 'seamless transition', 'seamless transitions', 'seamless cut', 'cut on movement', 'zoom through', 'smooth cut', 'smooth cuts', 'movement across the cut', 'velocity transition'],
     text: `- The cut lies where both sides are fastest: what leaves speeds up, what comes in is already moving and slows down. Same direction, distance and length.
 - Titles and graphics, sideways: out x 0 to -0.12 in 0.3 s, ease [0.7, 0, 0.84, 0], opacity gone after the first 0.1 s; in from x 0.12 to 0 in 0.3 s, ease [0.16, 1, 0.3, 1], opacity from 0.35. Only 12% of the picture, never all the way out.
@@ -52,7 +53,8 @@ const SKILLS = [
     lite: 'Compare the end of each video with the start of the next in the list. Where there is a gap, use set_time to let the later one start exactly when the earlier one ends. No gap: set the background with video_shape to a dark colour that suits the video.', liteTools: ['video_shape'],
   },
   {
-    id: 'lib-timing-and-easing', from: [motion('timing-and-easing'), gsap('gsap-core'), gsap('gsap-timeline')], name: 'Timing and easing', about: 'Speed, order and overlap of animations', on: EDIT,
+    id: 'lib-timing-and-easing', from: [motion('timing-and-easing'), gsap('gsap-core'), gsap('gsap-timeline')], name: 'Timing and easing', about: 'Speed, order and overlap of animations', on: ALL,
+    plan: 'Things arrive fast and settle softly, overlapping by a few tenths of a second, the most important one last. Nothing starts or stops at an even speed, and nothing keeps the whole scene waiting.',
     words: ['easing', 'ease in', 'ease out', 'animation timing', 'timing of the animation', 'timing of the animations', 'animation too fast', 'animation too slow', 'animation feels stiff', 'looks robotic', 'feels robotic', 'feels mechanical', 'stagger', 'overlap the animations', 'one after another'],
     text: `- First say what each movement is for: come in, draw the eye, explain or leave. One without a job goes.
 - Coming in slows down ("easeOut"), leaving speeds up ("easeIn"), from place to place both ("easeInOut"). "linear" only for turning, counting and slow camera moves. Overshoot ("backOut") for one playful thing, never for text people read or for a chart.
@@ -64,7 +66,8 @@ const SKILLS = [
     lite: 'Several things one after another: ready_animation with one_by_one 0.08 and seconds 0.5, the same comes_in for all. Own movement: animate with ease "slow end" for coming in, "slow start" for leaving, "smooth" from place to place. Give all of a group the same length.', liteTools: ['ready_animation', 'animate'],
   },
   {
-    id: 'lib-directing-cameras', from: [motion('directing-cameras')], name: 'Camera moves', about: 'Push-in, pan, orbit and handheld with a reason', on: EDIT,
+    id: 'lib-directing-cameras', from: [motion('directing-cameras')], name: 'Camera moves', about: 'Push-in, pan, orbit and handheld with a reason', on: ALL,
+    plan: 'Every camera move has a reason: slowly in on a feeling or a detail, sideways to discover, out to show where we are. One move in each scene, near things passing faster than far ones.',
     words: ['camera movement', 'camera move', 'camera moves', 'push in', 'push-in', 'pull back', 'pull out slowly', 'dolly zoom', 'handheld look', 'orbit the camera', 'camera pan', 'ken burns', 'cinematic zoom', 'camera angle', 'camera ghumao'],
     text: `- A move has one job: closer = this matters, back = this is the whole, sideways = there is more. No job: hold still.
 - Decide what is seen first and last, and frame the last picture first. The face or product keeps room in the direction it looks.
@@ -76,7 +79,8 @@ const SKILLS = [
     lite: 'Slow push-in: animate what "size" from 1 to 1.06 over the whole clip, ease "linear". Drama: from 1 to 1.15 in 1.2 seconds. To the side: size 1.15 first, then animate x by at most 0.05, so that no edge shows. One move per clip, not all in the same way.', liteTools: ['animate'],
   },
   {
-    id: 'lib-animating-in-3d', from: [motion('animating-in-3d'), motion('developing-looks')], name: '3D and depth', about: '3D titles, objects, light and photos with depth', on: LARGE,
+    id: 'lib-animating-in-3d', from: [motion('animating-in-3d'), motion('developing-looks')], name: '3D and depth', about: '3D titles, objects, light and photos with depth', on: WIDE,
+    plan: 'Depth in every scene: something near and out of focus, the hero in the middle, a far background. Light comes from one side and shadows follow it.',
     words: ['3d text', '3d title', '3d scene', '3d look', '3d object', '3d camera', '3d effect', 'in 3d', 'parallax', 'parallax photo', '2.5d', 'add depth', 'more depth', '3d mein', 'थ्रीडी'],
     text: `- Start with the last camera picture and place everything for that. Rough first: positions and camera, then light, then the look.
 - 3D title or logo: set_layer three_d true with extrude and material, ry from -35 to 0 in 0.9 s, "easeOut". Text to be read ends facing the camera.
@@ -96,7 +100,8 @@ const SKILLS = [
 - Dark or plain background, one soft shadow (add_layer_effect "dropShadow").`,
   },
   {
-    id: 'lib-physics', from: [motion('simulating-physics')], name: 'Weight and falling', about: 'Things that drop, bounce, shatter or scatter believably', on: EDIT,
+    id: 'lib-physics', from: [motion('simulating-physics')], name: 'Weight and falling', about: 'Things that drop, bounce, shatter or scatter believably', on: ALL,
+    plan: 'Weight shows: falling things speed up, land, squash a little and bounce lower each time. Heavy things are slow to start and slow to stop, light ones drift and turn.',
     words: ['physics', 'gravity', 'falling objects', 'things fall', 'realistic bounce', 'realistic fall', 'drop and bounce', 'bouncing ball', 'shatter', 'break into pieces', 'explode into pieces', 'confetti', 'feels weightless', 'no weight'],
     text: `- Write down the event first: what causes it, when it hits, how it lies at the end. That matters more than detail.
 - A fall speeds up: y with "easeIn", 0.35 to 0.6 s. Each bounce is about half as high and shorter; two or three, then still. "bounceOut" does it in one keyframe.
@@ -109,7 +114,8 @@ const SKILLS = [
   },
   // ---- words ----
   {
-    id: 'lib-animating-text', from: [motion('animating-text'), gsap('gsap-plugins')], name: 'Text in motion', about: 'Kinetic typography that can still be read', on: EDIT,
+    id: 'lib-animating-text', from: [motion('animating-text'), gsap('gsap-plugins')], name: 'Text in motion', about: 'Kinetic typography that can still be read', on: ALL,
+    plan: 'Words come with their meaning: a heavy word drops, a quick one slides by, a quiet one fades in. One or two effects for the whole video, and every line stays still long enough to be read.',
     words: ['kinetic typography', 'kinetic text', 'animated text', 'text animation', 'animate the text', 'animate the title', 'animated title', 'lyrics video', 'lyric video', 'word by word', 'letter by letter', 'text animate karo', 'टेक्स्ट एनिमेशन'],
     text: `- Choose the largest piece that makes sense: a whole line for facts, words for a statement, letters only for one to three words.
 - The movement shows the meaning: "grow" gets bigger, "fast" flies, "quiet" fades. One idea for each text.
@@ -122,7 +128,8 @@ const SKILLS = [
     lite: 'change_text letters: "riseWords" for sentences, "popChars" for a loud hook of one to three words, "blurWords" for calm, "typeOn" for something typed. Hindi: only the ones by words. The same on all texts. Each text stands at least 0.3 seconds for every word: make it longer with set_time if needed.',
   },
   {
-    id: 'lib-title-reveals', from: [block('glass-shard-title'), block('code-slice-hero'), block('wireframe-portal-title'), block('canopy-part-title'), block('frost-sequence-camera-orbit')], name: 'Big title reveals', about: 'One title as an event: shards, flipping letters, a portal, leaves that part', on: EDIT,
+    id: 'lib-title-reveals', from: [block('glass-shard-title'), block('code-slice-hero'), block('wireframe-portal-title'), block('canopy-part-title'), block('frost-sequence-camera-orbit')], name: 'Big title reveals', about: 'One title as an event: shards, flipping letters, a portal, leaves that part', on: ALL,
+    plan: 'One title is an event of its own, built out of the subject: pieces that come together, a door or leaves that part, light that uncovers it. All other titles stay simple.',
     words: ['title reveal', 'text reveal', 'epic title', 'big title reveal', 'glass title', 'letters flip', 'flip into another word', 'word changes into', 'movie title', 'trailer title', 'dramatic title'],
     text: `- One to three words, up to about 18 letters, in a thick font, on a dark plain background. One such title in a video.
 - Three parts: something hides or gathers (1 to 1.5 s), it becomes the words (0.8 s, "easeOut"), the words stand still for 2 s or more. Then out, fast.
@@ -157,7 +164,8 @@ const SKILLS = [
 - mouseClick exactly on each click (add_sfx).`,
   },
   {
-    id: 'lib-animating-icons', from: [motion('animating-icons-and-badges')], name: 'Icons and badges', about: 'Small animated signs that are understood at once', on: EDIT,
+    id: 'lib-animating-icons', from: [motion('animating-icons-and-badges')], name: 'Icons and badges', about: 'Small animated signs that are understood at once', on: ALL,
+    plan: 'Small signs are drawn line by line or pop up one after the other, each moving in the way of the thing it shows. Afterwards only one of them stays alive.',
     words: ['animated icon', 'animated icons', 'icon animation', 'animate the icon', 'animate the icons', 'badge animation', 'animated badge', 'animated sticker', 'icons animate karo'],
     text: `- An icon has one thing to say, and its movement is what the thing does: a bell swings, an arrow goes its way, a heart beats, a tick draws itself.
 - It must be right as a still picture: draw the last state first, then animate towards it.
@@ -169,7 +177,8 @@ const SKILLS = [
     lite: 'ready_animation comes_in "pop" for icons and "stamp" for badges, 0.5 seconds, several with one_by_one 0.08. Only something live keeps moving: always "pulse". One icon that needs attention: once "tada" at that second.', liteTools: ['ready_animation'],
   },
   {
-    id: 'lib-animating-logos', from: [motion('animating-logos')], name: 'Logo drawn from its parts', about: 'A logo whose movement comes from its own shape', on: LARGE,
+    id: 'lib-animating-logos', from: [motion('animating-logos')], name: 'Logo drawn from its parts', about: 'A logo whose movement comes from its own shape', on: WIDE,
+    plan: 'A logo or name comes together from its own shapes and then rests for at least a second and a half.',
     words: ['logo draws itself', 'draw the logo', 'logo from lines', 'logo parts', 'logo morph', 'logo builds itself', 'assemble the logo', 'logo loop', 'loop the logo'],
     text: `- Look at the logo first: what is the one thing people know it by (a gap, an arrow, a circle, a letter)? That thing leads the movement and is complete first.
 - import_svg with layers "parts" (needs an SVG; ask for one). Lines draw with shape.trimEnd 0 to 1 in 0.7 s; surfaces grow from the middle; letters follow 0.05 s apart.
@@ -180,7 +189,8 @@ const SKILLS = [
 - One sound that belongs to it, on the moment it is complete.`,
   },
   {
-    id: 'lib-animating-data', from: [motion('animating-data')], name: 'A chart that changes', about: 'From one state of the numbers to the next, honest and easy to follow', on: LARGE,
+    id: 'lib-animating-data', from: [motion('animating-data')], name: 'A chart that changes', about: 'From one state of the numbers to the next, honest and easy to follow', on: WIDE,
+    plan: 'Numbers are drawn as something one can compare: bars that grow, a line that draws itself, a pile that rises. One fact in each scene, honest scales, and the number stands still at the end. Only numbers from the wish or the files.',
     words: ['chart changes', 'chart that changes', 'animate the chart', 'animated chart', 'compare two years', 'year by year', 'bar race', 'ranking video', 'change over time', 'from last year to this year', 'data story'],
     text: `- Write the question the chart answers in one sentence: that is the title. One question for each chart.
 - In steps, never all at once: what goes away fades; then the scale changes; then the bars move to their new values; then they change places; then new ones come in. 0.4 to 0.7 s each, with 0.5 s of rest after the scale and after the values.
@@ -205,7 +215,8 @@ const SKILLS = [
     plan: 'Each scene says one thing with at most three pieces of text. A full scene is followed by a calm one, and no two scenes in a row have the same layout.',
   },
   {
-    id: 'lib-procedural', from: [motion('animating-procedurally')], name: 'Moving backgrounds and patterns', about: 'Patterns, particles and gradients behind the content', on: LARGE,
+    id: 'lib-procedural', from: [motion('animating-procedurally')], name: 'Moving backgrounds and patterns', about: 'Patterns, particles and gradients behind the content', on: WIDE,
+    plan: 'The background lives by itself: slow waves, grains, flocks or gradients made from the subject, always quieter than what stands in front.',
     words: ['animated background', 'moving background', 'pattern background', 'background pattern', 'particle background', 'particles background', 'abstract background', 'gradient background', 'generative', 'background animate karo'],
     text: `- It stays behind: few colours close to each other, slow, and quietest where the words are. If you notice it before the title, make it weaker.
 - Gradient: add_layer solid with add_layer_effect "fourColorGradient" or "fractalNoise", moving over 8 to 12 s.
@@ -216,7 +227,8 @@ const SKILLS = [
 - Opacity 0.15 to 0.5, under all content. Check a word on top of it with get_frames.`,
   },
   {
-    id: 'lib-frame-by-frame', from: [motion('animating-frame-by-frame')], name: 'Hand-made look', about: 'Stop motion, hand-drawn and paper cut-out', on: LARGE,
+    id: 'lib-frame-by-frame', from: [motion('animating-frame-by-frame')], name: 'Hand-made look', about: 'Stop motion, hand-drawn and paper cut-out', on: WIDE,
+    plan: 'A look made by hand: paper edges, pencil or brush lines that tremble a little, about eight to twelve pictures a second, visible texture.',
     words: ['stop motion', 'stop-motion', 'hand drawn', 'hand-drawn', 'handdrawn', 'frame by frame', 'flipbook', 'sketch animation', 'paper cutout', 'paper cut out', 'claymation', 'scribble animation'],
     text: `- It moves in steps: put the parts in one composition (make_composition) and set_composition_timing fps 12, or 8 for paper and clay. Footage, captions and small text stay outside at the full rate.
 - Fast actions need more pictures: above 12 a second they look jumpy.
@@ -227,7 +239,8 @@ const SKILLS = [
 - pageTurn, pencil and pop as sounds, on the steps.`,
   },
   {
-    id: 'lib-characters', from: [motion('animating-characters')], name: 'Cartoon characters', about: 'A figure that seems to think before it moves', on: LARGE,
+    id: 'lib-characters', from: [motion('animating-characters')], name: 'Cartoon characters', about: 'A figure that seems to think before it moves', on: WIDE,
+    plan: 'A figure looks first, then thinks, then moves. Every feeling shows in the pose, the eyes and the pace, and before a big movement comes a small one the other way.',
     words: ['cartoon character', 'character animation', 'animated character', 'animate the character', 'cartoon person', 'mascot', 'explainer character', 'animated person', 'cartoon banao', 'cartoon wala', 'कार्टून'],
     text: `- One line first: what does the figure want, what is in the way, what changes? Each scene shows one of these.
 - add_character with move "idle", "wave", "walk" or "jump"; colours in the look of the video. For a pose of your own: move "none", then keyframes for the hand, foot and body handles it returns.
@@ -261,7 +274,8 @@ const SKILLS = [
 - Light in the new picture comes from the same side as on the person; if not, flip the background.`,
   },
   {
-    id: 'lib-grading-light', from: [motion('grading-colour-and-light')], name: 'Light and colour story', about: 'Day to night, matching shots, colours that follow the story', on: LARGE,
+    id: 'lib-grading-light', from: [motion('grading-colour-and-light')], name: 'Light and colour story', about: 'Day to night, matching shots, colours that follow the story', on: WIDE,
+    plan: 'Light tells the story: the colours and the time of day change with the feeling, colder and darker towards the hard moment, warm at the end.',
     words: ['day to night', 'night look', 'golden hour', 'light changes', 'mood lighting', 'relight', 'color story', 'colour story', 'match these shots', 'shots don\'t match', 'skin tone', 'skin tones', 'flickering light', 'raat jaisa'],
     text: `- Say what each part should feel like, then give it one colour and one brightness: calm parts weak, so that the strongest colour is left for the peak.
 - Matching shots: choose the best one as the measure. For the others exposure, then temperature and tint, then contrast (update_clip color). Compare them side by side with get_frames.
@@ -334,7 +348,8 @@ const SKILLS = [
 - Never more than three flashes in a second.`,
   },
   {
-    id: 'lib-syncing-to-sound', from: [motion('syncing-to-sound')], name: 'Picture that reacts to sound', about: 'Visualisers and movement driven by music or voice', on: LARGE,
+    id: 'lib-syncing-to-sound', from: [motion('syncing-to-sound')], name: 'Picture that reacts to sound', about: 'Visualisers and movement driven by music or voice', on: WIDE,
+    plan: 'Scene changes, big words and impacts fall on the beat; between them the picture breathes with the music.',
     words: ['audio reactive', 'react to the music', 'reacts to the music', 'react to the bass', 'moves with the music', 'move with the voice', 'pulse with the music', 'visualizer', 'visualiser', 'music visualizer', 'waveform', 'audio spectrum', 'sound waves'],
     text: `- Decide what the picture answers to: the bass (large, slow things), the voice (words, a ring round a photo), or single hits (cuts, flashes). One for each thing.
 - Drawn wave or bars: add_layer_effect "audioWaveform" or "audioSpectrum" on a solid.

@@ -666,7 +666,7 @@ function useUiZoom(root, scale) {
 function Workspace() {
   const t = useT();
   const prefs = useStudio((s) => s.prefs);
-  const [tool, setTool] = useState('media');
+  const [picked, setTool] = useState('media');
   const [modal, setModal] = useState(null);
   const [tour, setTour] = useState(!prefs.toured);
   const rootRef = useRef(null);
@@ -778,6 +778,7 @@ function Workspace() {
   const assistantOn = useAssistantOn();
   useLayoutEffect(() => { useStudio.setState({ assistantOn }); }, [assistantOn]);
   const TOOLS = assistantOn ? ALL_TOOLS : ALL_TOOLS.filter(([x]) => x !== 'assistant');
+  const tool = TOOLS.some(([x]) => x === picked) ? picked : 'media'; // (the Assistant can be switched off while it is open)
   // phones: back (the app's, the browser's, the arrow) closes what is open before it leaves the project
   useEffect(() => {
     if (mode !== 'mobile') return undefined;

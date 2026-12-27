@@ -19,6 +19,7 @@ import { upd, useLocal } from './common';
 import { TextAnimTab, TextStyleTab } from './TextInspector';
 import { VideoBasicTab, VideoSpeedTab } from './VideoInspector';
 import { ProjectSettings } from './ProjectInspector';
+import { CodeTab } from './CodeInspector';
 import { MotionTab } from './MotionInspector';
 import { MovesCard } from './MovesCard';
 import { EffectControls } from './EffectControls';
@@ -61,6 +62,7 @@ function baseTabs(clip) {
   if (k === 'text') return [['text', 'Text'], ['textanim', 'Animate'], ['video', 'Transform']];
   if (k === 'motion') return [['motion', 'Motion'], move, ['video', 'Transform']];
   if (k === 'sticker' || k === 'shape') return [['element', 'Element'], move, ['video', 'Transform']];
+  if (k === 'code') return [['code', 'Scene'], ['speed', 'Speed'], move, ['video', 'Transform'], ['color', 'Colour']];
   const tabs = [['video', 'Video'], move, ['color', 'Colour']];
   if (['video', 'gif', 'compound', 'lottie'].includes(k)) tabs.splice(1, 0, ['speed', 'Speed']);
   if (k === 'video') tabs.splice(1, 0, ['audio', 'Audio']);
@@ -182,6 +184,7 @@ function ClipInspector({ clip, tab }) {
     case 'anim': return <div className="st-cards"><MovesCard clip={clip} /></div>;
     case 'textanim': return <TextAnimTab clip={clip} />;
     case 'element': return <ElementTab clip={clip} />;
+    case 'code': return <CodeTab clip={clip} />;
     case 'motion': return <MotionTab clip={clip} />;
     case 'controls': return <EffectControls clip={clip} />;
     case 'ess': return <EssentialControls clip={clip} advanced={advanced} />;

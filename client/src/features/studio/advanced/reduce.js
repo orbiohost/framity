@@ -11,6 +11,7 @@ export function usedMediaIds(doc, templates = []) {
       if (c.mediaId) ids.add(c.mediaId);
       if (c.bgFill?.mediaId) ids.add(c.bgFill.mediaId);
       if (c.roto?.mediaId) ids.add(c.roto.mediaId);
+      for (const m of c.code?.media || []) ids.add(m.id);
       if (c.nested) walk(c.nested.clips);
     }
   };

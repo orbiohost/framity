@@ -149,7 +149,7 @@ const rowsOf = (ai) => [
   ['Credits', 'Credits', (p) => `${p.creditsPerMonth.toLocaleString('en-IN')} / month`],
   // the same credits, spent on one thing or the other
   ['for captions', 'for captions', (p) => `up to ${planWorth(p, ai).captionMinutes} min`],
-  ...(ai ? [['or small AI changes', 'or AI changes', (p) => `up to ${planWorth(p, ai).liteChanges}`], ['or AI videos', 'or AI videos', (p) => `up to ${planWorth(p, ai).videos}`]] : []),
+  ...(ai ? [['or small AI changes', 'or AI changes', (p) => `up to ${planWorth(p, ai).liteChanges}`], ['or AI videos with Lune Lite', 'or AI videos', (p) => `up to ${planWorth(p, ai).videos}`]] : []),
   ['AI models', 'AI models', (p) => (hasLuneHigh(p) ? 'Lune Lite and High' : 'Lune Lite')],
   ['Storage', 'Storage', (p) => formatMb(p.storageMb)],
   ['Export quality', 'Export', (p) => RES[p.maxResolution] || p.maxResolution],

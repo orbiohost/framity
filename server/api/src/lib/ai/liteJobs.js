@@ -2,6 +2,7 @@
 // loses its way in such a chain, so it only says what the job is about and the steps are done here, with the
 // real tools and in the right order. A job that fails half way takes back what it did and says so: a face that
 // is still seen may never be called hidden. Only shown with the skill that needs them (assistant.js: liteList).
+import { DRAW_TOOL, drawScene } from './drawScene.js';
 import { Unclear, pick, round } from './lite.js';
 
 const str = (description) => ({ type: 'string', description });
@@ -14,7 +15,7 @@ export const JOB_TOOLS = [
   T('template_words', 'The words of the template just added, all in one call.', { words: { type: 'array', items: { type: 'string' }, description: 'One for each line, in the same order. "" takes a line out' } }, ['words']),
   T('mix_sound', 'Voice clear, music quiet under it and quieter still while someone speaks.', { voice: CLIPS('Clips in which someone speaks: a voice, or a video of a person talking'), music: CLIPS('The music clips'), music_level: { type: 'number', description: '0.1 to 1, only when the user said how loud' } }, ['voice', 'music']),
 ];
-export const JOB_NAMES = new Set(JOB_TOOLS.map((t) => t.name));
+export const JOB_NAMES = new Set([DRAW_TOOL, ...JOB_TOOLS].map((t) => t.name));
 
 /** An edit that did not work; what it had done is taken back. */
 class Failed extends Error {}
@@ -25,7 +26,7 @@ const edits = (list) => ['batch_edit', { edits: list.map(([tool, args]) => ({ to
  * ctx: { stage, names, comp, memo (kept for the whole request), run(tool, args) -> { failed, text, data }, back(changed) }.
  * Resolves to a text for the model. Throws Unclear when nothing was done and it should ask differently.
  */
-export const runJob = (name, a, ctx) => ({ hide_face: hideFace, use_template: useTemplate, template_words: templateWords, mix_sound: mixSound }[name](a || {}, ctx));
+export const runJob = (name, a, ctx) => ({ draw_scene: drawScene, hide_face: hideFace, use_template: useTemplate, template_words: templateWords, mix_sound: mixSound }[name](a || {}, ctx));
 
 // ---- a face ----
 

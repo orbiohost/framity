@@ -33,6 +33,7 @@ import { TEXT_TOOLS } from './textTools.js';
 import { SAAS_TOOLS, describeFlow } from './saasTools.js';
 import { STUDIO_TOOLS, animatorCatalog, describeAnimators } from './studioTools.js';
 import { workTools } from './workTools.js';
+import { CODE_TOOLS } from './codeTools.js';
 import { SHADER_TOOLS } from './shaderTools.js';
 import { SOUND_TOOLS, soundCatalog } from './soundTools.js';
 import { PHOTO_TOOLS } from './photoTools.js';
@@ -43,7 +44,8 @@ import { ACCOUNT_TOOLS } from './accountTools.js';
 import { skillTools } from './skillTools.js';
 import { findTools } from './findTools.js';
 import { ANIM_TOOLS, clipAnimations, describeMoves } from './animTools.js';
-import { NOTE_TOOLS, partOf, remember, sinceVersion } from './noteTools.js';
+import { seenIn, summaryOf } from '../projectSummary.js';
+import { partOf, remember, sinceVersion } from './projectReads.js';
 import { describeTool } from './about.js';
 import { EFFECT_ABOUT, FILTER_ABOUT, FONT_ABOUT, LOOP_ANIM_ABOUT, TEXT_ANIM_ABOUT, TEXT_STYLE_ABOUT, TRANSITION_ABOUT } from './catalogAbout.js';
 import { didYouMean } from './closest.js';
@@ -220,12 +222,13 @@ export const TOOLS = [
   {
     name: 'get_project',
     title: 'Read a project',
-    description: 'One project: settings, tracks (top of the list is drawn on top) with their clips, media, compositions, markers and captions summary. With comp_id: the inside of one composition instead. Use the ids it returns with the other tools. Returns `version` for base_version. It can be long: get_design_notes is the short way in. from and to give only the clips of that part; since_version only what changed since the version you have read.',
+    description: 'One project: settings, tracks (top of the list is drawn on top) with their clips, media, compositions, markers and captions summary. With comp_id: the inside of one composition instead. Use the ids it returns with the other tools. Returns `version` for base_version. It can be long: summary: true gives the video in short (colours, fonts, usual animation, sound, and each part with its times, clip id, what it shows and what is said), the best way in. from and to give only the clips of that part; since_version only what changed since the version you have read.',
     scope: 'read',
-    inputSchema: obj({ ...P, comp_id: COMP_ARG, from: { type: 'number', description: 'Timeline seconds: only the clips from here' }, to: { type: 'number', description: 'to here' }, since_version: { type: 'integer', description: 'The version you read before: only what is different comes back' } }, ['project_id']),
+    inputSchema: obj({ ...P, summary: { type: 'boolean', description: 'The project in short, as text' }, comp_id: COMP_ARG, from: { type: 'number', description: 'Timeline seconds: only the clips from here' }, to: { type: 'number', description: 'to here' }, since_version: { type: 'integer', description: 'The version you read before: only what is different comes back' } }, ['project_id']),
     annotations: { readOnlyHint: true },
     run: async (user, a) => {
       const { project, doc } = await loadProject(user.id, projectId(a));
+      if (a.summary === true && !a.comp_id) return { version: project.version, summary: summaryOf(doc, seenIn(project)) };
       const view = readDoc(doc, a);
       if (view !== doc) return { ...describe(view, project.version), comp_id: a.comp_id, name: doc.comps.find((e) => e.id === a.comp_id).name };
       const uploads = uploadsOf(user.id, doc.id);
@@ -816,13 +819,13 @@ export const TOOLS = [
   ...SAAS_TOOLS,
   ...STUDIO_TOOLS,
   ...workTools(asPicture),
+  ...CODE_TOOLS,
   ...SHADER_TOOLS,
   ...SOUND_TOOLS,
   ...VOICE_TOOLS,
   ...PHOTO_TOOLS,
   ...ACCOUNT_TOOLS,
   ...skillTools(() => TOOLS_BY_NAME),
-  ...NOTE_TOOLS,
   ...ANIM_TOOLS,
   {
     name: 'batch_edit',

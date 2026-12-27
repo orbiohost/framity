@@ -33,6 +33,9 @@ export function findClipDeep(doc, id) {
 const propClip = (doc, id) => byId(doc, id) || findClipDeep(doc, id);
 const trackOf = (doc, id) => doc.tracks.find((t) => t.id === id);
 
+/** How long a code scene plays in its own time (until it is cut: as long as its clip). */
+export const sceneLength = (clip) => clip.code?.len || (clip.in || 0) + clip.duration * (clip.speed || 1);
+
 /** Longest the clip may be given its source (images / text are unlimited). */
 export function maxDurationFor(clip, media) {
   if (!media || !['video', 'audio'].includes(clip.kind) || clip.freeze) return Infinity;
@@ -257,7 +260,8 @@ export function trimClip(doc, id, edge, time, mediaOf, ripple = false) {
   if (edge === 'start') {
     // clamp first, then move the source in-point by exactly what the edge moved, so picture and edge stay in sync
     let newStart = Math.max(prevEnd, Math.min(time, oldEnd - min));
-    const sourced = ['video', 'audio', 'compound'].includes(clip.kind) && !clip.freeze;
+    const sourced = ['video', 'audio', 'compound', 'code'].includes(clip.kind) && !clip.freeze;
+    if (clip.kind === 'code') clip.code = { ...clip.code, len: sceneLength(clip) };
     if (sourced && newStart < clip.start) {
       // extending: no further back than the source has footage
       const room = clip.reverse ? (media ? media.duration - clip.in - sourceLength(clip) : Infinity) : clip.in;
@@ -304,7 +308,9 @@ export function splitAt(doc, time, ids) {
       clip.whole = right.whole = clip.duration;
       clip.in = 0;
     }
-    if (['video', 'audio', 'compound'].includes(clip.kind) && !clip.freeze && !clip.ramp) {
+    // a code scene: both halves go on playing the scene at the length it had
+    if (clip.kind === 'code') clip.code = right.code = { ...clip.code, len: sceneLength(clip) };
+    if (['video', 'audio', 'compound', 'code'].includes(clip.kind) && !clip.freeze && !clip.ramp) {
       if (clip.reverse) {
         // reversed: the left part plays the end of the source range
         const len = sourceLength(clip);

@@ -37,7 +37,7 @@ export function ContextBar({ clip, openInspector }) {
   };
   const k = clip.kind;
   const visual = k !== 'audio';
-  const media = ['video', 'image', 'gif', 'compound', 'lottie'].includes(k);
+  const media = ['video', 'image', 'gif', 'compound', 'lottie', 'code'].includes(k);
 
   // at most 11 (12 with Done), most used first: what the clip is made of, cutting, then its look.
   // Two buttons never open the same page

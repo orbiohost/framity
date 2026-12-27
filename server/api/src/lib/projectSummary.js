@@ -1,62 +1,40 @@
-// The design notes of a Studio project: what the Assistant and connected apps read first, so an edit
-// starts with knowing the video instead of looking at all of it again.
-//
-// The facts (shape, colours, fonts, the parts of the video, usual animation, sound) are made here from
-// the project itself each time they are read: no AI, no credits, never out of date. Kept in
-// StudioProject.notes is only what can't be read from it:
-//   { own: the user's lines, made: [{ id, text, from, at }] decisions the AI wrote down, seen: what the
-//     files show (ai/sight.js) }
-// `from` is the Assistant's request, so undoing it takes its decisions back.
+// A Studio project in short, for the Assistant: its shape, colours, fonts, usual animation, sound and
+// parts. Made from the project itself each time it is read: no AI, no credits, never out of date. The
+// user never sees it. Kept in StudioProject.notes is only `seen`: what the files show (ai/sight.js).
 import { clipEnd, clipsOnTrack, frameSize, projectDuration } from '@framity/shared/studio/model';
 import { timelineSegments } from '@framity/shared/studio/transcript';
 import { prisma } from '../db.js';
-import { badRequest } from './errors.js';
 import { parseJson } from './studioProjects.js';
 import { shotsOf } from './ai/shots.js';
 
-export const NOTES_MOST = 3000, NOTES_SHORT = 1500, OWN_MOST = 1500;
-const MOST_MADE = 24, MADE_LONG = 160;
+export const SUMMARY_MOST = 3000, SUMMARY_SHORT = 1500;
 const round = (n) => Math.round(n * 100) / 100;
 // eslint-disable-next-line no-control-regex
 const line = (s, max) => { const t = String(s ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim(); return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t; };
 const key = (userId, clientId) => ({ userId_clientId: { userId, clientId } });
 
-const clean = (n) => ({ own: typeof n?.own === 'string' ? n.own : '', made: Array.isArray(n?.made) ? n.made : [], seen: n?.seen && typeof n.seen === 'object' ? n.seen : {} });
-export const notesIn = (row) => clean(parseJson(row?.notes, {}));
+/** What was seen in the files: { media id: { about, shots, looked } }. */
+export const seenIn = (row) => { const s = parseJson(row?.notes, {})?.seen; return s && typeof s === 'object' ? s : {}; };
 
 const turns = new Map(); // "user:project" -> the last change in line, so two at once don't lose one
-/** change(notes) alters them in place. Never makes a new version of the project. */
-export async function changeNotes(userId, clientId, change) {
+/** Adds to what was seen. Never makes a new version of the project. Resolves to all of it. */
+export async function addSeen(userId, clientId, seen) {
   const id = `${userId}:${clientId}`, work = async () => {
     const row = await prisma.studioProject.findUnique({ where: key(userId, clientId), select: { notes: true } });
     if (!row) return null;
-    const notes = notesIn(row), before = JSON.stringify(notes);
-    change(notes);
-    notes.made = notes.made.slice(-MOST_MADE);
-    if (JSON.stringify(notes) !== before) await prisma.studioProject.update({ where: key(userId, clientId), data: { notes: JSON.stringify(notes) } });
-    return notes;
+    const all = Object.fromEntries(Object.entries({ ...seenIn(row), ...seen }).slice(-120));
+    await prisma.studioProject.update({ where: key(userId, clientId), data: { notes: JSON.stringify({ ...parseJson(row.notes, {}), seen: all }) } });
+    return all;
   };
   const turn = (turns.get(id) || Promise.resolve()).then(work, work);
   turns.set(id, turn);
   try { return await turn; } finally { if (turns.get(id) === turn) turns.delete(id); }
 }
 
-const same = (a, b) => a.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim() === b.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-/** A decision worth knowing at the next edit. from: the Assistant's request, or 'app'. */
-export function addDecision(userId, clientId, text, from) {
-  const t = line(text, MADE_LONG);
-  if (!t) throw badRequest('Say what was decided');
-  return changeNotes(userId, clientId, (n) => { n.made = [...n.made.filter((m) => !same(m.text, t)), { id: Math.random().toString(36).slice(2, 10), text: t, from, at: Date.now() }]; });
-}
-export const dropDecisions = (userId, clientId, from) => changeNotes(userId, clientId, (n) => { n.made = n.made.filter((m) => m.from !== from); });
-export const setOwn = (userId, clientId, text) => changeNotes(userId, clientId, (n) => { n.own = String(text ?? '').replace(/\r/g, '').slice(0, OWN_MOST).trim(); });
-export const removeDecision = (userId, clientId, id) => changeNotes(userId, clientId, (n) => { n.made = n.made.filter((m) => m.id !== id); });
-export const addSeen = (userId, clientId, seen) => changeNotes(userId, clientId, (n) => { n.seen = Object.fromEntries(Object.entries({ ...n.seen, ...seen }).slice(-120)); });
-/** A copy of a project takes its notes along; its files have new ids. */
-export async function copyNotes(userId, from, to, map) {
-  const was = notesIn(await prisma.studioProject.findUnique({ where: key(userId, from), select: { notes: true } }));
-  if (!was.own && !was.made.length && !Object.keys(was.seen).length) return;
-  await changeNotes(userId, to, (n) => Object.assign(n, { own: was.own, made: was.made.map((m) => ({ ...m, from: 'copy' })), seen: Object.fromEntries(Object.entries(was.seen).map(([id, s]) => [map[id] || id, s])) }));
+/** A copy of a project takes it along; its files have new ids. */
+export async function copySeen(userId, from, to, map) {
+  const was = Object.entries(seenIn(await prisma.studioProject.findUnique({ where: key(userId, from), select: { notes: true } })));
+  if (was.length) await addSeen(userId, to, Object.fromEntries(was.map(([id, s]) => [map[id] || id, s])));
 }
 
 // ---- the facts ---
@@ -113,23 +91,10 @@ function fit(lines, max) {
   return [...head, `- (${lines.length - head.length - tail.length} more parts)`, ...tail].join('\n');
 }
 
-/** The user's lines and the decisions: the newest in full, the older ones shorter. */
-function decisions(notes, max) {
-  const own = line(notes.own.replace(/\n+/g, '; '), Math.round(max * 0.6)), out = own ? [`- The user wrote: ${own}`] : [], list = notes.made.map((m, i) => `- ${line(m.text, i >= notes.made.length - 8 ? MADE_LONG : 60)}`);
-  let left = max - own.length;
-  const kept = [];
-  for (const l of list.reverse()) { if (l.length + 1 > left) break; left -= l.length + 1; kept.unshift(l); }
-  return [...out, ...kept];
-}
-
-/**
- * The notes as text, at most `max` characters. parts: false leaves out what the Assistant's own list of
- * clips says anyway.
- */
-export function notesText(doc, notes, { max = NOTES_MOST, parts = true, name = doc.name } = {}) {
-  const decided = decisions(notes, Math.round(max * 0.4)), out = [`# ${line(name || 'Untitled project', 80)}`];
-  if (decided.length) out.push('', '## Decided', ...decided);
-  out.push('', '## Style', ...fit(styleOf(doc), Math.round(max * 0.35)).split('\n'));
-  if (parts) { const left = max - out.join('\n').length - 14, n = Math.max(1, doc.clips.length); out.push('', '## Parts', fit(partsOf(doc, notes.seen, Math.max(40, Math.min(160, Math.round(left / n)))), left)); }
+/** All of it as text, at most `max` characters. parts: false leaves out what the Assistant's own list of clips says anyway. */
+export function summaryOf(doc, seen = {}, { max = SUMMARY_MOST, parts = true, name = doc.name } = {}) {
+  const out = [`# ${line(name || 'Untitled project', 80)}`];
+  out.push('', '## Style', ...fit(styleOf(doc), Math.round(max * 0.4)).split('\n'));
+  if (parts) { const left = max - out.join('\n').length - 14, n = Math.max(1, doc.clips.length); out.push('', '## Parts', fit(partsOf(doc, seen, Math.max(40, Math.min(160, Math.round(left / n)))), left)); }
   return out.join('\n').slice(0, max);
 }

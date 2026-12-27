@@ -33,9 +33,15 @@ const cueito = http.createServer((req, res) => {
     if (req.url === '/v1/chat/completions') {
       asked.push(JSON.parse(Buffer.concat(chunks)));
       const scenes = [{ type: 'title', title: 'New cakes', seconds: 3 }, { type: 'contact', title: 'Order now', seconds: 3 }];
+      const form = asked.at(-1).response_format?.json_schema.schema.properties || {};
+      if (form.things) { // directions for one scene
+        const text = JSON.stringify({ place: 'village', time: 'dawn', weather: 'none', camera: 'in', effects: [], things: [{ what: 'raja', at: 'early', x: 'center', y: 'bottom', size: 'large', pose: 'walk', then: '', mood: 'calm', enter: 'rise', does: 'none' }], words: 'top', drawings: [] });
+        res.setHeader('Content-Type', 'application/json');
+        return res.end(JSON.stringify({ choices: [{ message: { content: text } }], usage: { prompt_tokens: 3000, completion_tokens: 300, total_tokens: 3300 } }));
+      }
       const args = JSON.stringify({ style: 'promo', title: 'Cakes', language: 'en', products: [], questions: [], hooks: ['Look'], scenes, music: 'none', captions: false, cutout: 'auto', post: {} });
       res.setHeader('Content-Type', 'application/json');
-      return res.end(JSON.stringify({ choices: [{ message: { content: null, tool_calls: [{ id: 'a', type: 'function', function: { name: 'answer', arguments: args } }] } }], usage: { prompt_tokens: 5000, completion_tokens: 900, total_tokens: 5900 } }));
+      return res.end(JSON.stringify({ choices: [{ message: { content: args } }], usage: { prompt_tokens: 5000, completion_tokens: 900, total_tokens: 5900 } }));
     }
     const body = Buffer.concat(chunks), name = Object.keys(jpegs).find((k) => body.includes(jpegs[k]));
     sent.push(name);
@@ -232,25 +238,83 @@ await check('the Free plan makes videos with Lune Lite for its price, and not wi
   const wish = { wish: 'A video for my bakery' };
   assert.deepEqual((({ status, code }) => [status, code])(await ask(`/edits/${id}/start`, { ...wish, model: 'high' })), [403, 'UPGRADE']);
   const { edit, error: why } = await ask(`/edits/${id}/start`, wish); // no model: what the plan has
-  assert.deepEqual([edit?.model, edit?.credits], ['lite', 40], why);
+  assert.deepEqual([edit?.model, edit?.credits], ['lite', 30], why);
   let now;
   for (const end = Date.now() + 15_000; (now = (await ask(`/edits/${id}`)).edit).status === 'working' && Date.now() < end;) await new Promise((r) => setTimeout(r, 40));
   assert.deepEqual([now.status, now.plan?.title, now.error || ''], ['check', 'Cakes', '']);
-  assert.deepEqual([asked.length, asked[0].model, asked[0].tool_choice.function.name], [1, 'lune', 'answer']);
+  assert.ok(asked[0].response_format.json_schema.schema.properties.numbers, 'skills first, then the idea and the look, then the scenes');
+  asked.shift();
+  assert.deepEqual([asked.length, asked[0].model, !!asked[0].response_format.json_schema.schema.properties.ideas, !!asked[1].response_format.json_schema.schema.properties.scenes], [2, 'lune', true, true]);
   assert.equal((await ask(`/edits/${id}/make`, {})).status, 200);
   stopEdit(id);
-  Object.assign(tables.user[0], { creditsUsed: 20 });
+  Object.assign(tables.user[0], { creditsUsed: 25 });
   await prisma.aiEdit.update({ where: { id }, data: { status: 'cancelled' } });
   const next = await ask('/edits', { projectId: 'p_lite2' });
   assert.equal((await ask(`/edits/${next.id}/start`, { ...wish, model: 'lite' })).status, 402);
   Object.assign(tables.user[0], { plan: 'plus', planExpiresAt: new Date(Date.now() + 9e8), creditsUsed: 890 }); // 60 left: too few for High
   const few = await ask(`/edits/${next.id}/start`, { ...wish, model: 'high' });
-  assert.ok(few.status === 402 && /Lune Lite makes it for 40/.test(few.error), few.error);
+  assert.ok(few.status === 402 && /Lune Lite makes it for 30/.test(few.error), JSON.stringify(few).slice(0, 400));
   Object.assign(tables.user[0], { creditsUsed: 0 });
   const high = await ask(`/edits/${next.id}/start`, wish);
-  assert.deepEqual([high.edit?.model, high.edit?.credits], ['high', 80], high.error);
+  assert.deepEqual([high.edit?.model, high.edit?.credits], ['high', 240], high.error); // (Auto is about half a minute)
   stopEdit(next.id);
   await prisma.aiEdit.update({ where: { id: next.id }, data: { status: 'cancelled' } });
+});
+
+await check('Lune Lite: the offer the right way round, the user\'s own words and colours, and a product that can be recognised', async () => {
+  const { fieldsOf, cleanStage } = await import('../src/lib/ai/scenes.js'), { cleanLook } = await import('../src/lib/ai/plan.js'), scene = (n, x) => ({ id: `s${n}`, type: 'code', shows: 'A room.', shot: 'wide', title: '', text: '', files: [], seconds: 4, ...x });
+  const make = (wish, scenes, raw = {}) => { const { ctx } = material([]); Object.assign(ctx, { wish, strict: true, known: undefined }); return cleanPlan({ style: 'promo', title: 'Glow', language: 'en', products: [], scenes, hooks: [], questions: [], music: 'none', post: {}, look: { colors: [] }, ...raw }, ctx); };
+  // "1299 was 899", a currency written as a word, the name of a scene, a price that is read twice
+  const sale = make('Diwali offer: cotton kurta 899 rupees instead of 1299. Call 98765 43210', [scene(1, { title: 'The Price Reveal', text: 'Diwali' }), scene(2, { title: '1299 was 899', lines: ['899'] }), scene(3), scene(4, { title: 'Call 98765 43210', text: '{phone}' })], { products: [{ id: 'p1', name: 'Cotton kurta', price: 899, was: 1299, currency: 'rupees', line: 'p1.line', files: [], from: 'typed' }], phone: '98765 43210' });
+  assert.deepEqual([sale.facts.products[0].currency, sale.facts.products[0].line], ['₹', '']);
+  const read = (plan, i) => fieldsOf(plan, plan.scenes[i]).filter((f) => f.type === 'text').map((f) => f.value);
+  assert.deepEqual([read(sale, 0), read(sale, 1), read(sale, 3)], [['Diwali'], ['₹899 was ₹1,299'], ['Call 98765 43210']]);
+  assert.notEqual(sale.look.colors.join(), '#0d1021,#f5efe6,#ff6b35');
+  const { stage } = cleanStage({ setting: 'room', things: [{ what: 'drawing', name: 'cloth' }], drawings: [{ name: 'cloth', code: 'circle(ctx, 0, 0, 50, { fill: f.accent });' }] }, { shows: 'A kurta.', id: 's1', product: 'Cotton kurta' });
+  assert.deepEqual([stage.things[0].what, stage.things[0].x], ['kurta', 0.5]);
+  // a price in the photo is only shown when the wish is about selling, and never after "no prices"
+  const film = (wish) => { const { ctx } = material(['kurta'], { seen: { kurta: { words: ['MRP 1299 899'] } } }); Object.assign(ctx, { wish, strict: true }); return cleanPlan({ style: 'story', title: 'Film', language: 'en', products: [{ id: 'p1', name: 'kurta', price: 899, was: 1299, currency: '₹', line: 'केवल ₹899', files: ctx.files.map((f) => f.id), from: 'picture' }], scenes: [scene(1, { title: 'Cotton | {p1.price} (was {p1.was})', product: 'p1', uses: ['product'] })], hooks: [], questions: [], music: 'none', post: {} }, ctx); };
+  for (const wish of ['Show my new kurta like a fashion film', 'A sale film for my shop, no prices', 'My kurta in a 15 second film']) { const p = film(wish); assert.deepEqual([p.facts.products[0].price, p.facts.products[0].line, /899|1.?299|\{/.test(read(p, 0).join())], [0, '', false], wish); }
+  assert.equal(film('Diwali sale, show my kurta').facts.products[0].price, 899);
+  const real = cleanStage({ setting: 'room', things: [{ what: 'kurta' }] }, { shows: 'A kurta.', id: 's2', product: 'kurta', media: ['photo1'] }).stage.things;
+  assert.deepEqual(real.map((o) => o.what), ['photo']);
+  const slid = cleanStage({ setting: 'room', words: 'bottom', things: [{ what: 'photo', x: 0.2, toX: 0.9 }] }, { shows: 'A kurta.', id: 's2', product: 'kurta', media: ['photo1'] }).stage;
+  assert.deepEqual([slid.things[0].x, slid.things[0].toX, slid.words], [0.5, undefined, 'top']);
+  // every uploaded photo is seen, also when the plan forgot it
+  { const { ctx } = material(['saree-red', 'kurta-blue', 'mug']); Object.assign(ctx, { wish: 'A film with my things', strict: true, known: undefined });
+    const p = cleanPlan({ style: 'story', title: 'Film', language: 'en', products: [], scenes: [scene(1, { shows: 'A red silk from saree-red.jpg floats.', title: 'Red' }), scene(2, { shows: 'The blue one.', title: 'Kurta' }), scene(3, { shows: 'Light.', title: 'End' })], hooks: [], questions: [], music: 'none', post: {} }, ctx);
+    assert.deepEqual(p.scenes.map((s) => s.files), [['m_saree-red0'], ['m_kurta-blue1'], ['m_mug2']]); }
+  // only letters: the sentences of the user, in their colours
+  const type = make('Kinetic typography: Stop scrolling. Start building. Your first video takes one minute. Bold, black and yellow', [1, 2, 3, 4].map((n) => scene(n, { title: 'BUILD VIDEO' })));
+  assert.deepEqual([type.scenes.map((s) => s.title), type.look.typography, type.look.colors[0], type.look.colors.at(-1)], [['Stop scrolling.', 'Start building.', 'Your first video takes one minute.'], true, '#0b0b10', '#ffd23f']);
+  // a child is small, and nobody has green hair
+  const { people } = cleanLook({ colors: ['#102030', '#ffeecc', '#ff6600'], people: [{ name: 'Old man', hair: '#222222', top: '#886644' }, { name: 'little girl', hair: '#00aa00', skin: '#ffffff', top: '#886644' }] }, 'promo', {}, 'en', 'An old farmer and a small girl');
+  assert.deepEqual([people[0].old, people[1].child, people[1].hair, people[1].style, people[1].shirt !== people[0].shirt], [true, true, '#1d1410', 'pony', true]);
+});
+
+await check('the drawing kit and the program that runs it fit together', async () => {
+  const { readFile } = await import('node:fs/promises'), { Script } = await import('node:vm'), read = (n) => readFile(new URL(`../../../client/public/code-scene/${n}.js`, import.meta.url), 'utf8');
+  assert.ok(new Script(`${await read('kit')}\n${await read('worker')}`)); // (one name used by both, and every scene stays black)
+});
+
+await check('scenes are drawn as code, tried out, and what does not work becomes a plain scene', async () => {
+  const { safeScene, writeScene, fieldsOf, headOf } = await import('../src/lib/ai/scenes.js'), { checkCode } = await import('@framity/shared/studio/codeScene');
+  const look = { art: 'paper cut-outs', colors: ['#102030', '#ffeecc', '#ff6600', '#22aa88', '#ffcc00'], font: 'Syne', world: 'a village', people: [{ name: 'raja', skin: '#b97a50', hair: '#1d1410', style: 'crown', shirt: '#aa2222', pants: '#222222', accent: '#ffcc00', dress: false, beard: true, old: false }] };
+  const scenes = [1, 2, 3].map((n) => ({ id: `s${n}`, type: 'code', shows: 'The king walks through a village at dawn.', shot: 'wide', title: `Scene ${n}`, text: '', say: '', files: [], seconds: 4, cut: '', product: '', products: [] }));
+  const plan = { ...material(['bottle']).plan, title: 'King', look, scenes, cutout: false, captions: false, music: 'none' };
+  const src = await writeScene(plan, scenes[0], { model: 'lune', job: null }, { shape: '9:16', seconds: 4, media: [], captions: false, cast: '', voice: '' });
+  assert.ok(src && !checkCode(`${headOf(plan)}\n${src}`), src?.slice(0, 200));
+  assert.equal(checkCode(safeScene(scenes[0], [])), null);
+  assert.deepEqual(fieldsOf(plan, scenes[0]).map((f) => f.id), ['title', 'bg', 'c1', 'c2', 'c3', 'accent']);
+  const { id } = await prisma.aiEdit.create({ data: { userId: 'u1', projectId: 'p_drawn', status: 'working', step: 'draw', title: 'King', language: 'en', input: JSON.stringify({ model: 'lite', files: [], options: { ...AI_DEFAULTS, voice: 'off' }, wish: 'a story', shop: {}, direct: true }), prep: '[]', facts: JSON.stringify({ seen: {}, voices: {} }), plan: JSON.stringify(plan) } });
+  const { doc, edit } = await quiet(() => finish(id)), clips = doc.clips.filter((c) => c.kind === 'code');
+  assert.deepEqual([clips.length, clips.map((c) => c.start), clips[1].code.fields[0].value, clips[0].code.font], [3, [0, 4, 8], 'Scene 2', 'Syne']);
+  assert.ok(Object.values(edit.facts.codes).every((c) => c.src && c.mark && !c.plain));
+  // other words only: nothing is written again
+  const before = asked.length; edit.plan.scenes[1].title = 'Other words';
+  await prisma.aiEdit.update({ where: { id }, data: { status: 'working', step: 'draw', claimedAt: null, result: null, plan: JSON.stringify(edit.plan) } });
+  const again = await quiet(() => finish(id));
+  assert.deepEqual([asked.length - before, again.doc.clips.filter((c) => c.kind === 'code')[1].code.fields[0].value], [0, 'Other words']);
 });
 
 await check('a cutout made by hand still takes its credits', async () => {

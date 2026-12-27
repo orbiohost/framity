@@ -7,9 +7,9 @@
 //   GET  /health
 //
 // Each project gets its own Chromium with an empty profile that is deleted afterwards. Its only way
-// out is the proxy below, which knows three places: the project's page (http://<secret>.localhost),
-// the API behind it (with the project's ticket added here, so the page never sees it) and Google's
-// model files for the cut-out effects. Everything else is refused, so a project document can't make
+// out is the proxy below, which knows four places: the project's page (http://<secret>.localhost),
+// the API behind it (with the project's ticket added here, so the page never sees it), Google's
+// model files for the cut-out effects, and Google Fonts for titles and code scenes. Everything else is refused, so a project document can't make
 // this server call other addresses.
 //
 // No packages needed: Node and a Chromium.
@@ -31,7 +31,7 @@ const MAX_SESSIONS = Math.max(1, Number(env.RENDERER_SESSIONS) || 2);
 const IDLE_MS = 90_000;
 const MAX_BUSY_MS = 15 * 60_000;
 const MAX_LIFE_MS = 60 * 60_000; // a fresh browser now and then
-const OUTSIDE = new Set(['storage.googleapis.com:443']);
+const OUTSIDE = new Set(['storage.googleapis.com:443', 'fonts.googleapis.com:443', 'fonts.gstatic.com:443']); // (the last two: the fonts of titles and code scenes)
 
 const chromium = env.CHROMIUM_PATH || [
   '/usr/bin/chromium', '/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',

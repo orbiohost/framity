@@ -41,7 +41,7 @@ import { AlignButtons, useAlign } from '../AlignTools';
 import { pairKeys, pathKeys, smoothPath, straightPath } from '@framity/shared/studio/motionPath';
 
 const S = () => useStudio.getState();
-const VISUAL_MEDIA = ['video', 'image', 'gif', 'compound', 'placeholder', 'lottie', 'color', 'overlay'];
+const VISUAL_MEDIA = ['video', 'image', 'gif', 'compound', 'placeholder', 'lottie', 'color', 'overlay', 'code'];
 
 const KB_PRESETS = {
   zoomIn: { from: { scale: 1, x: 0, y: 0 }, to: { scale: 1.25, x: 0, y: 0 } },

@@ -18,13 +18,13 @@ const alone = (seen) => !!seen && !seen.logo && (seen.alone ?? (!!seen.product &
 export function photosToCut(plan, { files, prep, seen }) {
   const all = new Map(files.map((f) => [f.id, { ...prep.find((p) => p.id === f.id), ...f }]));
   const out = new Set();
+  const fits = (f) => f?.kind === 'image' && f.role === 'photo' && !f.error && alone(seen[f.id]) && !(f.size > CUTOUT_MAX_BYTES) && (f.width || 0) * (f.height || 0) <= CUTOUT_MAX_PIXELS;
   for (const scene of plan.scenes) {
+    if (scene.type === 'code') { if (!scene.original) for (const id of scene.files || []) if (fits(all.get(id))) out.add(id); continue; }
     const ids = scene.type === 'product' ? [scene.product] : scene.type === 'products' ? scene.products : [];
     for (const id of ids) {
       const product = plan.facts.products.find((p) => p.id === id), f = product && photoFor(product, scene.type === 'product' ? scene : null, all);
-      if (f?.kind !== 'image' || f.role !== 'photo' || f.error || !alone(seen[f.id])) continue;
-      if (f.size > CUTOUT_MAX_BYTES || (f.width || 0) * (f.height || 0) > CUTOUT_MAX_PIXELS) continue;
-      out.add(f.id);
+      if (fits(f)) out.add(f.id);
     }
   }
   return [...out].slice(0, AI_CUTOUTS);

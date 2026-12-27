@@ -41,7 +41,7 @@ export const MEDIA_TIMINGS = [
 // a solid ('color') is a stand-in box: what replaces it fills that box; a pre-comp layer can be
 // swapped for media or another pre-comp
 // a shape layer (a rectangle drawn as a slot) works like a solid
-const REPLACEABLE = ['video', 'image', 'gif', 'placeholder', 'color', 'shape', 'compound'];
+const REPLACEABLE = ['video', 'image', 'gif', 'placeholder', 'color', 'shape', 'compound', 'code'];
 export const isReplaceable = (c) => !!c && REPLACEABLE.includes(c.kind) && (c.kind !== 'shape' || c.shape?.type === 'rect' || c.shape?.type === 'roundRect');
 /** Media types a media hook takes (it also takes a pre-comp: see compHookValue). */
 export const HOOK_MEDIA = ['video', 'image', 'gif'];

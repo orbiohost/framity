@@ -60,7 +60,7 @@ const { heldOf, creditsFor } = await import('../src/lib/ai/credits.js');
 const { setPauseUnit } = await import('../src/lib/ai/gemini.js');
 const { wakeLune } = await import('../src/lib/ai/lune.js');
 const { LITE_TOOLS, listOf, nameClips, stageOf } = await import('../src/lib/ai/lite.js');
-const { NOTES_MOST, NOTES_SHORT, notesIn, notesText } = await import('../src/lib/designNotes.js');
+const { SUMMARY_MOST, SUMMARY_SHORT, summaryOf } = await import('../src/lib/projectSummary.js');
 const { costOf } = await import('../src/lib/ai/spend.js');
 const { DEFAULT_AI_EDITOR, GOOGLE_MODEL, getAiEditor, saveAiEditor } = await import('../src/lib/settings.js');
 const { TOOLS_BY_NAME } = await import('../src/lib/mcp/tools.js');
@@ -116,7 +116,7 @@ async function checks() {
   });
   await check('text Google still had is counted at its own price', () => {
     const usage = { total_input_tokens: 1e6, total_cached_tokens: 8e5, total_output_tokens: 0 };
-    assert.ok(Math.abs(costOf(GOOGLE_MODEL, usage, DEFAULT_AI_EDITOR) - (0.2 * 1.5 + 0.8 * 0.15)) < 1e-9);
+    assert.ok(Math.abs(costOf(GOOGLE_MODEL, usage, DEFAULT_AI_EDITOR) - (0.2 * 1.5 + 0.8 * 0.075)) < 1e-9);
   });
   await check('every tool it may use exists, and the list in front of the model stays short', () => {
     assert.ok(JSON.stringify(toolList()).length < 48_000, `${JSON.stringify(toolList()).length} characters`);
@@ -247,14 +247,14 @@ async function checks() {
     assert.deepEqual([j.status, j.model, j.credits, scaleOf(u, d.id)], ['done', 'lite', 1, 1.15]);
     assert.match(j.reply, /bigger\. \(Lune High is not available/);
   });
-  await check('only Gemini 3.8 Flash at Google, whatever names were saved before', async () => {
-    await saveAiEditor({ planModel: 'gemini-helium', watchModel: 'gemini-3.5-flash-lite', liteModel: 'gemini-3.7-flash' });
+  await check('only Gemini Helium at Google, whatever names were saved before', async () => {
+    await saveAiEditor({ planModel: 'gemini-3.8-flash', watchModel: 'gemini-3.5-flash-lite', liteModel: 'gemini-3.7-flash' });
     const s = await getAiEditor();
-    assert.deepEqual([s.liteModel, s.planModel, s.watchModel], ['gemini-3.8-flash', undefined, undefined]);
+    assert.deepEqual([s.liteModel, s.planModel, s.watchModel], ['gemini-helium', undefined, undefined]);
     const u = await person(), d = await project(u);
     script = [small, { text: 'ok' }];
     const j = await until(u, (await ask(u, d.id, 'Title bigger')).id);
-    assert.deepEqual([asked.map((a) => a.model), j.model], [['gemini-3.8-flash', 'gemini-3.8-flash'], 'lite']);
+    assert.deepEqual([asked.map((a) => a.model), j.model], [['gemini-helium', 'gemini-helium'], 'lite']);
     await saveAiEditor({ liteModel: 'lune' });
   });
   await check('both models get the canvas, the layers and every clip with its place', async () => {
@@ -526,17 +526,6 @@ async function checks() {
     assert.match(list, /in short.*video "Take 30" 75-77/);
     assert.equal((list.match(/Take \d+"/g) || []).length, 60);
   });
-  await check('a decision goes to the design notes, not to the user, is read next time, and goes when undone', async () => {
-    const u = await person(), d = await project(u);
-    script = [small, { text: 'The title is bigger.\nNOTE: Titles are always yellow.' }];
-    const j = await until(u, (await ask(u, d.id, 'Title bigger, and always yellow')).id);
-    assert.equal(j.reply, 'The title is bigger.');
-    script = [{ text: 'CANNOT no' }];
-    await until(u, (await ask(u, d.id, 'x', { mode: 'lite' })).id);
-    assert.match(JSON.stringify(asked.at(-1).messages), /## Decided\\n- Titles are always yellow/);
-    await markUndone(u.id, j.id);
-    assert.deepEqual(notesIn(tables.studioProject.find((p) => p.userId === u.id)).made, []);
-  });
   await check('text cut off by the change is measured and put right once', async () => {
     const u = await person(), d = await project(u);
     script = [{ calls: [['place', { clips: ['t1'], size: 3 }]] }, { text: 'Bigger.' }, (q) => { assert.match(q.messages.at(-1).content, /Diwali Sale.*\(t1\).*cut off/); return { calls: [['place', { clips: ['t1'], size: 0.35 }]] }; }, { text: 'The title is bigger.' }];
@@ -552,13 +541,13 @@ async function checks() {
     await new Promise((r) => setTimeout(r, 30));
     assert.deepEqual((await talkOf(u.id, d.id))[0].plan.length, 2);
   });
-  await check('design notes: short, with every part, whatever the size of the project', () => {
+  await check('the project in short: every part, whatever its size', () => {
     const d = advert();
-    assert.match(notesText(d, { own: 'Always yellow titles', made: [], seen: { m_a: { about: 'x', shots: [{ from: 0, to: 9, what: 'a shop front' }] } } }), /Always yellow titles[\s\S]*0-5 s Shop front.mp4 \[c_a\]; shows a shop front/);
+    assert.match(summaryOf(d, { m_a: { about: 'x', shots: [{ from: 0, to: 9, what: 'a shop front' }] } }), /0-5 s Shop front.mp4 \[c_a\]; shows a shop front/);
     for (let i = 0; i < 400; i++) d.clips.push({ ...structuredClone(d.clips[0]), id: `c_x${i}`, start: 15 + i * 2, duration: 2, name: `Take number ${i}` });
-    const long = notesText(d, { own: 'x'.repeat(1500), made: Array.from({ length: 24 }, (_, i) => ({ id: String(i), text: `Decision ${i} ${'y'.repeat(140)}` })), seen: {} });
-    assert.ok(long.length <= NOTES_MOST && /more parts/.test(long) && /Decision 23/.test(long), `${long.length}`);
-    assert.ok(notesText(d, { own: '', made: [], seen: {} }, { max: NOTES_SHORT, parts: false }).length <= NOTES_SHORT);
+    const long = summaryOf(d);
+    assert.ok(long.length <= SUMMARY_MOST && /more parts/.test(long), `${long.length}`);
+    assert.ok(summaryOf(d, {}, { max: SUMMARY_SHORT, parts: false }).length <= SUMMARY_SHORT);
   });
 
   await check('one user has a limit for the day', async () => {

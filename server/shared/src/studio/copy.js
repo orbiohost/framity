@@ -8,6 +8,7 @@ export function remapMedia(doc, idMap) {
       if (c.mediaId && idMap[c.mediaId]) c.mediaId = idMap[c.mediaId];
       if (c.bgFill?.mediaId && idMap[c.bgFill.mediaId]) c.bgFill.mediaId = idMap[c.bgFill.mediaId];
       if (c.roto?.mediaId && idMap[c.roto.mediaId]) c.roto.mediaId = idMap[c.roto.mediaId];
+      for (const m of c.code?.media || []) if (idMap[m.id]) m.id = idMap[m.id];
       if (c.nested) remap(c.nested.clips);
     }
   };

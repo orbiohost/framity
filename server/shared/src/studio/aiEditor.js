@@ -34,6 +34,12 @@ export const languageName = (id) => AI_LANGUAGES.find(([k]) => k === id)?.[1] ||
 /** Languages Montserrat and the other Latin fonts can't write, with a font of ours that can. */
 export const AI_SCRIPT_FONTS = { hi: 'Mukta', mr: 'Mukta' };
 
+/**
+ * What a video (or another version) takes at a length: a longer one has more scenes to draw. prices: { video, version,
+ * long: { 30, 60 } } of one model, from GET /api/ai. Seconds 0 is "Auto", about half a minute.
+ */
+export const priceAt = (prices, kind, seconds) => ((seconds > 0 && seconds <= 15 ? null : prices.long?.[seconds > 30 ? 60 : 30]) || prices)[kind];
+
 export const AI_DEFAULTS = { shape: '9:16', seconds: 0, language: 'auto', captions: 'auto', voice: 'auto', music: 'auto', cutout: 'auto' };
 
 /** Photos cut out for one video, at most: they are part of its price. */
@@ -57,7 +63,7 @@ export const AI_SCENES = [
   ['contact', 'Call to action', 'the last scene: what to do now, shop name, phone, address, logo'],
 ];
 export const AI_SCENE_IDS = AI_SCENES.map(([id]) => id);
-export const sceneName = (id) => AI_SCENES.find(([k]) => k === id)?.[1] || id;
+export const sceneName = (id) => (id === 'code' ? 'Drawn and animated' : AI_SCENES.find(([k]) => k === id)?.[1] || id);
 
 /*
  * recipe: words for the AI that writes the plan. The rest is used by the code that builds it:
@@ -116,6 +122,7 @@ export const AI_STEPS = [
   ['plan', 'Writing the plan'],
   ['voice', 'Recording the voice'],
   ['cutout', 'Preparing product photos'],
+  ['draw', 'Drawing the scenes'],
   ['build', 'Building your video'],
   ['check', 'Checking the result'],
   ['sound', 'Adding music and sounds'],

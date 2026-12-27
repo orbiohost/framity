@@ -35,7 +35,7 @@ function sizeOf(doc, c, W, H) {
     const box = MOTION_GRAPHICS.find((m) => m.id === c.motion?.type)?.box;
     return box ? { w: (box[0] * H) / 1080, h: (box[1] * H) / 1080 } : null;
   }
-  if (c.kind === 'compound') return { w: (c.box?.w ?? 1) * W, h: (c.box?.h ?? 1) * H };
+  if (['compound', 'code'].includes(c.kind)) return { w: (c.box?.w ?? 1) * W, h: (c.box?.h ?? 1) * H };
   return contentSize(doc, c, W, H, 0);
 }
 

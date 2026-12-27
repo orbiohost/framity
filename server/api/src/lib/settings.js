@@ -101,7 +101,7 @@ export async function getTranscriptionStatus() {
 
 // Admin -> AI Editor (lib/ai). Off until an admin turns it on; admins can always use it, to try it out.
 /** The only model of Google's that is used, for everything. Not a setting: an old name that was saved can't bring another one back. */
-export const GOOGLE_MODEL = 'gemini-3.8-flash';
+export const GOOGLE_MODEL = 'gemini-helium';
 
 export const DEFAULT_AI_EDITOR = {
   enabled: false,
@@ -112,13 +112,17 @@ export const DEFAULT_AI_EDITOR = {
   liteModel: 'lune',
   dailyDollars: 20, // no new videos for the rest of the day (UTC) once this much is spent
   // prices in credits
-  videoCredits: 80,
-  versionCredits: 50, // another version of a video
+  videoCredits: 150, // Lune High, up to 15 seconds: every scene is written, looked at and improved
+  videoCredits30: 240,
+  videoCredits60: 380,
+  versionCredits: 90, // another version of a video
+  versionCredits30: 140,
+  versionCredits60: 220,
   replanCredits: 40, // another plan, after the free ones
   sceneCredits: 12, // one scene of a plan again, after the free ones
   // the same with Lune Lite, which is on every plan
-  liteVideoCredits: 40,
-  liteVersionCredits: 25,
+  liteVideoCredits: 30,
+  liteVersionCredits: 20,
   liteReplanCredits: 5,
   liteSceneCredits: 2,
   freeReplans: 1, // per video
@@ -132,7 +136,7 @@ export const DEFAULT_AI_EDITOR = {
   userDailyDollars: 1.5, // the most one user's requests cost us in a day (UTC)
   // dollars per million tokens: read, read again (Google's discount; Cueito has none), written
   liteIn: 0.2, liteAgain: 0.2, liteOut: 0.2,
-  googleIn: 1.5, googleAgain: 0.15, googleOut: 7.5, // gemini-3.8-flash from 1 January 2027 (half of it until then)
+  googleIn: 1.5, googleAgain: 0.075, googleOut: 7.5, // gemini-helium
 };
 const AI_PRICES = ['liteIn', 'liteAgain', 'liteOut', 'googleIn', 'googleAgain', 'googleOut'];
 
@@ -140,15 +144,19 @@ export async function getAiEditor() {
   return cleanAiEditor(await read('aiEditor'));
 }
 
+// Prices saved before a new way of making videos came: those nobody had changed follow the new ones.
+const OLD_PRICES = { videoCredits: 80, versionCredits: 50, liteVideoCredits: 40, liteVersionCredits: 25 };
+
 function cleanAiEditor(values = {}) {
+  if (values.prices !== 2) values = Object.fromEntries(Object.entries(values).filter(([k, v]) => OLD_PRICES[k] !== Number(v)));
   const v = { ...DEFAULT_AI_EDITOR, ...values };
   const number = (k, max) => (Number.isFinite(Number(v[k])) && v[k] !== '' && v[k] !== null ? Math.min(max, Math.max(0, Number(v[k]))) : DEFAULT_AI_EDITOR[k]);
   return {
-    enabled: v.enabled === true,
+    enabled: v.enabled === true, prices: 2,
     emails: [...new Set((Array.isArray(v.emails) ? v.emails : String(v.emails || '').split(/[\s,;]+/)).map((e) => String(e).trim().toLowerCase()).filter((e) => e.includes('@')))].slice(0, 500),
     liteModel: String(v.liteModel || 'lune').trim() === 'lune' ? 'lune' : GOOGLE_MODEL,
     dailyDollars: number('dailyDollars', 10_000),
-    ...Object.fromEntries(['videoCredits', 'versionCredits', 'replanCredits', 'sceneCredits', 'liteVideoCredits', 'liteVersionCredits', 'liteReplanCredits', 'liteSceneCredits'].map((k) => [k, Math.round(number(k, 10_000))])),
+    ...Object.fromEntries(['videoCredits', 'videoCredits30', 'videoCredits60', 'versionCredits', 'versionCredits30', 'versionCredits60', 'replanCredits', 'sceneCredits', 'liteVideoCredits', 'liteVersionCredits', 'liteReplanCredits', 'liteSceneCredits'].map((k) => [k, Math.round(number(k, 10_000))])),
     freeReplans: Math.round(number('freeReplans', 100)), freeScenes: Math.round(number('freeScenes', 100)), freeVideos: Math.round(number('freeVideos', 100)),
     rupeesPerCredit: Math.max(0.01, number('rupeesPerCredit', 100)),
     ...Object.fromEntries(['requestCredits', 'askCredits', 'liteCredits'].map((k) => [k, Math.max(1, Math.round(number(k, 1000)))])),

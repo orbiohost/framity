@@ -7,8 +7,9 @@
 //   plan      Gemini fills in the plan (plan.js); the user looks at it, unless they asked not to
 //   voice     the AI voice, when the plan has one
 //   cutout    product photos without their background, for the cards (cutouts.js)
+//   draw      the AI writes each scene as code (scenes.js)
 //   build     the Studio project (build.js)
-//   check     a look at the pictures, and one round of corrections (review.js)
+//   check     every scene is run and looked at; what fails or looks weak is written again (and review.js for scenes of footage)
 //   sound     music and effects, made by an editor
 //   preview   the small video on the page, and the cover
 //
@@ -19,7 +20,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { AI_LIMITS, styleOf } from '@framity/shared/studio/aiEditor';
+import { AI_LIMITS, styleOf, priceAt } from '@framity/shared/studio/aiEditor';
 import { projectDuration, uid } from '@framity/shared/studio/model';
 import { DEFAULT_VOICE } from '@framity/shared/studio/voices';
 import { prisma } from '../../db.js';
@@ -43,6 +44,8 @@ import { fill, makePlan } from './plan.js';
 import { fetchProduct } from './productLink.js';
 import { AiBusy } from './gemini.js';
 import { reviewVideo } from './review.js';
+import { LUNE } from './lune.js';
+import { direct, fixScene, headOf, isCode, markOf, mediaOf, fieldsOf, safeScene, writeCast, writeScene } from './scenes.js';
 import { addVideo } from './spend.js';
 
 const MAX_ACTIVE = 12; // most of the time they wait for others: Google, the voice, an editor
@@ -50,7 +53,9 @@ const BEAT_MS = 20_000;
 const LOST_MS = 90_000; // no sign of life for so long: whoever worked on it is gone
 const PREPARE_MS = 40 * 60_000;
 const MAX_TRIES = 3;
-const MAX_COST = 0.75; // dollars for one video, far above a normal one
+const MAX_COST = 1.4; // dollars for one video, far above a normal one
+const DRAW_AT_ONCE = { [LUNE]: 3, other: 5 };
+const GOOD = 7; // of 10: a scene the art director is happy with
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const active = new Map(); // id -> { userId, stop }
 
@@ -64,6 +69,8 @@ export async function writeEdit(id, data) {
 }
 
 class Stopped extends Error {}
+/** Not even a plain scene can be drawn: the fault is ours, and nobody gets (or pays for) a black video. */
+class NothingDrawn extends HttpError { constructor() { super(503, 'The scenes could not be drawn just now. Nothing was charged. Try again in a while.'); } }
 
 /** What an edit is made with: files, what is known of them, the wish. */
 export function contextOf(edit) {
@@ -197,7 +204,7 @@ const STEPS = {
   async look(s) {
     const { edit } = s, { files } = edit.input;
     if (!edit.facts.seen) {
-      const seen = await lookAtFiles(files, edit.prep, { job: s.job, report: s.report });
+      const seen = await lookAtFiles(files, edit.prep, { model: plannerOf(s.settings, edit.input).model, job: s.job, report: s.report });
       await s.save({ facts: { ...edit.facts, seen }, prep: edit.prep });
     }
     await dropCopies(edit);
@@ -208,11 +215,14 @@ const STEPS = {
     const { edit } = s;
     if (!edit.plan) {
       s.report(0.1, 'Thinking about the best way to show this');
-      const plan = await makePlan(contextOf(edit), { ...plannerOf(s.settings, edit.input), job: s.job, change: edit.input.change, previous: edit.input.previous });
+      const before = await prisma.aiEdit.findMany({ where: { userId: edit.userId, id: { not: edit.id }, plan: { not: null } }, orderBy: { createdAt: 'desc' }, take: 5, select: { plan: true } });
+      const recent = edit.parentId ? [] : before.map((r) => parseJson(r.plan)).filter((p) => p?.look).map((p) => `${p.title}: ${p.idea || p.why || ''} Look: ${p.look.art}`.slice(0, 260));
+      const plan = await makePlan({ ...contextOf(edit), recent }, { ...plannerOf(s.settings, edit.input), job: s.job, change: edit.input.change, previous: edit.input.previous });
       await s.save({ plan, title: plan.title, skills: s.job.skills || [] });
     }
     const { plan, input } = s.edit;
-    const doubt = plan.questions.length || plan.facts.products.some((p) => p.check);
+    // (who asked not to be shown the plan is only stopped by something that could be wrong, never by a question of taste)
+    const doubt = plan.questions.some((q) => !input.direct || q.about) || plan.facts.products.some((p) => p.check);
     if (!input.direct || doubt) {
       await s.save({ status: 'check', progress: 1, claimedAt: null, note: null });
       return null;
@@ -257,10 +267,10 @@ const STEPS = {
   // card shows the photo as it is.
   async cutout(s) {
     const { edit } = s, { plan } = edit;
-    if (!plan.cutout || !hasCutout()) return 'build';
+    if (!plan.cutout || !hasCutout()) return 'draw';
     // a photo that was tried is not sent again: { media, stands }, or {} when it was no good
     const have = { ...edit.facts.cut }, wanted = photosToCut(plan, contextOf(edit)), todo = wanted.filter((id) => !have[id]);
-    if (!todo.length) return 'build';
+    if (!todo.length) return 'draw';
     const rows = await prisma.studioMedia.findMany({ where: { userId: edit.userId, mediaId: { in: todo } } });
     const note = `Cutting out ${todo.length === 1 ? 'the product photo' : `${todo.length} product photos`}`;
     let done = 0;
@@ -284,6 +294,41 @@ const STEPS = {
     }));
     if (s.stopped() || ended.some((r) => r.status === 'rejected')) throw new Stopped();
     await s.save({ facts: { ...s.edit.facts, cut: have } });
+    return 'draw';
+  },
+
+  // Each scene as a program. One that is there already and still fits its scene is kept: after a
+  // restart, for another version, or when only words and colours changed.
+  async draw(s) {
+    const { edit } = s, { plan, facts } = edit, list = plan.scenes.filter(isCode);
+    if (!list.length) return 'build';
+    const who = { model: plannerOf(s.settings, edit.input).model, job: s.job }, { shape } = edit.input.options;
+    const have = { ...facts.codes }, marks = Object.fromEntries(list.map((x) => [x.id, markOf(plan, x, shape)]));
+    let { cast } = facts;
+    if (cast?.mark !== castMark(plan, shape)) {
+      s.report(0.02, 'Drawing what comes back in every scene');
+      cast = { mark: castMark(plan, shape), src: await writeCast(plan, who, shape) };
+      await s.save({ facts: { ...s.edit.facts, cast } });
+    }
+    const todo = list.filter((x) => have[x.id]?.mark !== marks[x.id]);
+    let next = 0, done = 0, made = 0;
+    const note = () => `Drawing scene ${Math.min(todo.length, done + 1)} of ${todo.length}`;
+    s.report(0.05, note());
+    const hand = async () => {
+      while (next < todo.length) {
+        const scene = todo[next++], about = aboutScene(s, scene, cast.src), src = await writeScene(plan, scene, who, about);
+        if (s.stopped()) return;
+        if (src) made++;
+        have[scene.id] = { mark: marks[scene.id], src: src || safeScene(scene, about.media), media: about.media.map(({ name, id, in: from }) => ({ name, id, ...(from ? { in: from } : {}) })), ...(src ? {} : { plain: true }) };
+        s.report(0.05 + (++done / todo.length) * 0.93, note());
+        // (a plain stand-in is not kept over a restart: then it is tried again)
+        if (src) await s.save({ facts: { ...s.edit.facts, codes: Object.fromEntries(Object.entries(have).filter(([, c]) => !c.plain)) } });
+      }
+    };
+    await Promise.all(Array.from({ length: DRAW_AT_ONCE[who.model] || DRAW_AT_ONCE.other }, hand));
+    if (s.stopped()) throw new Stopped();
+    if (todo.length && !made) throw new HttpError(503, 'The AI that draws the scenes is too busy right now. Nothing was taken from your credits. Please try again in a few minutes.');
+    await s.save({ facts: { ...s.edit.facts, codes: Object.fromEntries(list.map((x) => [x.id, have[x.id]])) } });
     return 'build';
   },
 
@@ -299,16 +344,18 @@ const STEPS = {
     try {
       s.report(0.2, 'Looking at every scene');
       const { result, plan } = s.edit;
-      const seen = await withEditor(s, () => reviewVideo(s.user, s.edit.projectId, plan, result.scenes, { job: s.job }));
-      let next = result;
+      const drawn = plan.scenes.some(isCode) ? await checkScenes(s) : null;
+      const seen = plan.scenes.every(isCode) ? { plan, fixed: 0, cover: null } : await withEditor(s, () => reviewVideo(s.user, s.edit.projectId, plan, result.scenes, { job: s.job }));
+      if (drawn) { seen.fixed += drawn.fixed; seen.cover ??= drawn.cover; }
+      let next = { ...result, ...(drawn ? { plain: drawn.plain } : {}) };
       if (seen.fixed) {
         await s.save({ plan: seen.plan, note: 'Correcting what was not right' });
         const made = await build(s);
-        next = { ...result, scenes: made.scenes, duration: made.duration, sound: made.sound };
+        next = { ...next, scenes: made.scenes, duration: made.duration, sound: made.sound };
       }
       await s.save({ result: { ...next, checked: true, fixed: seen.fixed, cover: seen.cover } });
     } catch (err) {
-      if (err instanceof Stopped) throw err;
+      if (err instanceof Stopped || err instanceof NothingDrawn) throw err;
       console.warn('ai: not checked', s.edit.id, err.message);
       await s.save({ result: { ...s.edit.result, checked: false } });
     }
@@ -324,7 +371,7 @@ const STEPS = {
     await addPreview(s);
     const { edit, settings, user } = s;
     if (!edit.charged) {
-      const credits = edit.free ? 0 : edit.credits || videoPrices(settings, edit.input.model)[edit.parentId ? 'version' : 'video'];
+      const credits = edit.free ? 0 : edit.credits || priceAt(videoPrices(settings, edit.input.model), edit.parentId ? 'version' : 'video', edit.input.options?.seconds);
       await s.save({ charged: true }); // first, so a restart here can't take them twice
       if (credits > 0) await charge(user.id, credits, { projectId: null, title: edit.plan.title, kind: 'ai-video' });
       await addVideo().catch(() => {});
@@ -337,6 +384,81 @@ const STEPS = {
     return null;
   },
 };
+
+const castMark = (plan, shape) => crypto.createHash('sha256').update(JSON.stringify([shape, plan.look?.art, plan.look?.world])).digest('hex').slice(0, 16);
+
+/** What the writer of a scene has to know of the video. */
+function aboutScene(s, scene, cast) {
+  const { edit } = s, { plan, facts, input } = edit, voice = facts.said?.[facts.voices?.[scene.id]];
+  const files = new Map(input.files.map((f) => [f.id, { ...edit.prep?.find((p) => p.id === f.id), ...f, about: facts.seen?.[f.id]?.about }]));
+  const cuts = Object.fromEntries(Object.entries(facts.cut || {}).filter(([, c]) => c.media));
+  return { shape: input.options.shape, seconds: voice ? Math.max(voice.seconds + 0.35, Math.min(scene.seconds, voice.seconds + 1.2)) : scene.seconds, media: mediaOf(scene, files, cuts, plan.cutout !== false && !scene.original), captions: plan.captions && !!voice, cast, voice: voice ? fill(scene.say, plan.facts) : '' };
+}
+
+/**
+ * Runs every scene in an editor and looks at it. What fails, or what the art director finds weak, is written
+ * again: up to three times when it fails, once for its looks. The better one stays; what never worked becomes a plain
+ * scene. Returns { fixed, cover, plain: ids }.
+ */
+async function checkScenes(s) {
+  const { plan } = s.edit, who = { model: plannerOf(s.settings, s.edit.input).model, job: s.job }, codes = structuredClone(s.edit.facts.codes || {}), cast = s.edit.facts.cast?.src || '';
+  const list = plan.scenes.filter((x) => isCode(x) && codes[x.id]), best = new Map(), head = headOf(plan, cast), font = plan.look?.font;
+  const lines = head ? head.split('\n').length : 0;
+  const t0 = Date.now();
+  let fixed = 0, todo = list.filter((x) => !x.locked || codes[x.id].plain !== true);
+  const test = async (some) => {
+    const out = new Map();
+    for (let i = 0; i < some.length; i += 3) { // (three at a time: a call to an editor may not take long)
+      const group = some.slice(i, i + 3);
+      const r = await withEditor(s, () => ask(s.edit.userId, s.edit.projectId, 'testCode', { scenes: group.map((x) => ({ duration: aboutScene(s, x, cast).seconds, code: { src: [head, codes[x.id].src].filter(Boolean).join('\n'), fields: fieldsOf(plan, x), media: codes[x.id].media, len: aboutScene(s, x, cast).seconds, font } })) }, 60_000));
+      group.forEach((x, k) => out.set(x.id, r.scenes?.[k] || { ok: false, error: 'It could not be run' }));
+    }
+    return out;
+  };
+  for (let round = 0; round < 3 && todo.length; round++) {
+    s.report(0.08 + round * 0.3, round ? 'Looking at the improved scenes' : 'Trying out every scene');
+    const tests = await test(todo);
+    if (!round && todo.length === list.length && todo.every((x) => !tests.get(x.id).ok)) {
+      const kept = codes[list[0].id]; codes[list[0].id] = { ...kept, src: safeScene(list[0], kept.media.map((m) => ({ ...m }))) };
+      const plain = (await test([list[0]])).get(list[0].id); codes[list[0].id] = kept;
+      if (!plain.ok) { console.error('ai: the drawing kit does not run:', plain.error); throw new NothingDrawn(); }
+    }
+    const shots = todo.filter((x) => tests.get(x.id).ok && tests.get(x.id).image && !tests.get(x.id).layers).map((x) => ({ scene: x, image: tests.get(x.id).image }));
+    const notes = round < 2 && shots.length ? await direct(plan, shots, who) : new Map();
+    const again = [];
+    for (const x of todo) {
+      const r = tests.get(x.id), n = notes.get(x.id), broken = (r.layers || []).length, score = !r.ok ? 0 : (n?.score ?? 6) - Math.min(3, (r.problems || []).length) - broken * 2, was = best.get(x.id);
+      if (was && was.score > score) codes[x.id] = was.code; else { if (was) fixed++; best.set(x.id, { score, code: { ...codes[x.id] } }); }
+      const bad = !r.ok || broken || (r.problems || []).length || (n && n.score < GOOD);
+      // looks are improved once, what doesn't work twice
+      if (bad && !codes[x.id].plain && (round < 1 || (round < 2 && (!r.ok || broken)))) again.push({ x, r, n });
+    }
+    // (a slow day of the AI: what is there is good enough, and only what fails is put right)
+    if (Date.now() - t0 > 150_000) again.splice(0, again.length, ...again.filter((q) => !q.r.ok || q.r.layers?.length));
+    if (!again.length) break;
+    s.report(0.22 + round * 0.3, `Improving ${again.length === 1 ? 'one scene' : `${again.length} scenes`}`);
+    const waiting = [...again], next = [];
+    await Promise.all(Array.from({ length: DRAW_AT_ONCE[who.model] || DRAW_AT_ONCE.other }, async () => {
+      while (waiting.length) {
+        const { x, r, n } = waiting.shift();
+        const src = await fixScene(plan, x, who, aboutScene(s, x, cast), { src: codes[x.id].src, layers: r.layers || [], near: r.near, image: r.image, problems: [...(r.error ? [`It does not run: ${r.error}${r.line > lines ? ` (line ${r.line - lines})` : ''}`] : []), ...(r.problems || []), ...(n && n.score < GOOD && n.notes ? [n.notes] : [])] });
+        if (s.stopped()) return;
+        if (src && src !== codes[x.id].src) { codes[x.id] = { ...codes[x.id], src }; next.push(x); }
+      }
+    }));
+    if (s.stopped()) throw new Stopped();
+    await s.save({});
+    todo = next;
+  }
+  for (const x of list) {
+    const b = best.get(x.id);
+    if (b) codes[x.id] = b.code;
+    if (b?.score === 0) { codes[x.id] = { ...codes[x.id], src: safeScene(x, codes[x.id].media.map((m) => ({ ...m }))), plain: true }; fixed++; }
+  }
+  await s.save({ facts: { ...s.edit.facts, codes } });
+  const top = [...best].sort((a, b) => b[1].score - a[1].score)[0], where = top && s.edit.result.scenes.find((x) => x.id === top[0]);
+  return { fixed, cover: where ? where.start + where.duration * 0.6 : null, plain: list.filter((x) => codes[x.id].plain).map((x) => x.id) };
+}
 
 /** The cutout as a file of the project. Trimmed, so the Studio doesn't lay it where the whole photo was. */
 async function keepCutout(edit, photo, bytes) {
@@ -364,7 +486,7 @@ async function build(s) {
   for (const v of Object.values(voices)) media[v.media.id] = v.media;
   const cutouts = plan.cutout ? Object.fromEntries(Object.entries(facts.cut || {}).filter(([id, c]) => c.media && media[id])) : {};
   for (const c of Object.values(cutouts)) media[c.media.id] = c.media;
-  const made = buildVideo(plan, { ...contextOf(edit), media }, { id: edit.projectId, voices, cutouts, name: plan.title });
+  const made = buildVideo(plan, { ...contextOf(edit), media }, { id: edit.projectId, voices, cutouts, codes: facts.codes || {}, cast: facts.cast?.src || '', name: plan.title });
   made.doc.ai = { edit: edit.id, ...(plan.facts.offer.date ? { until: plan.facts.offer.date } : {}) };
   await saveProject(edit.userId, edit.projectId, made.doc, { source: 'mcp', force: true });
   return { ...made, duration: Math.round(projectDuration(made.doc) * 100) / 100 };

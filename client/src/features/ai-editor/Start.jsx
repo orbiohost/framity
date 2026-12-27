@@ -2,7 +2,7 @@
 /* Step 1: files, a wish, a style. */
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, Link2, Loader2, Mic, Paperclip, Square, X } from 'lucide-react';
-import { AI_LIMITS, rolesFor } from '@framity/shared/studio/aiEditor';
+import { AI_LIMITS, priceAt, rolesFor } from '@framity/shared/studio/aiEditor';
 import { toast } from '@/components/ui/dialogs';
 import { useUpgrade } from '@/features/billing/UpgradeDialog';
 import { AI_ACCEPT, aiApi } from './api';
@@ -13,11 +13,12 @@ import { startRecording } from './record';
 import { ShopDialog } from './ShopDialog';
 
 const EXAMPLES = [
+  'The story of a proud king who tried to stop the wind…',
+  'A launch film for my invoicing app, calm and precise, in 3D…',
   'Make a reel for my new kurta collection, starting at ₹799…',
+  'Explain how black holes bend light, for children…',
+  'एक किसान की कहानी, जिसने बारिश का इंतज़ार किया…',
   'Cut the pauses, add captions and small zooms…',
-  'Diwali offer, 20% off everything until Sunday…',
-  'Show each photo with its price, fast, on the beat…',
-  'दिवाली ऑफर की रील बनाओ, दाम बड़े दिखाओ…',
 ];
 
 /** What a new video is made with: the choice, as far as the plan has it. */
@@ -84,7 +85,7 @@ export function Start({ home, draft, setDraft, files, addFiles, setRole, removeF
   };
   const custom = { home, options, onOptions: (v) => set('options', v), style, onStyle: (v) => set('style', v), products, onList: readList };
   const { openUpgrade } = useUpgrade();
-  const model = modelFor(draft, home), takes = home.credits[model].video * (list ? products.length : 1);
+  const model = modelFor(draft, home), takes = priceAt(home.credits[model], 'video', options.seconds) * (list ? products.length : 1);
   // nothing left on the Free plan, whose credits don't come back
   const locked = home.high === false && !(home.free > 0) && home.credits.left < takes;
   const cost = home.free > 0 && !list ? 'Your first one is free' : `${takes} credits · you have ${home.credits.left}`;
@@ -126,7 +127,7 @@ export function Start({ home, draft, setDraft, files, addFiles, setRole, removeF
             {hearing ? <Loader2 className="w-4 h-4 animate-spin" /> : rec ? <Square className="w-4 h-4 fill-current text-brand" /> : <Mic className="w-4 h-4" />}
           </button>
           <Customize {...custom} onStyles={onStyles} onShop={() => setShopOpen(true)} />
-          <ModelSwitch value={model} onChange={(v) => set('model', v)} prices={home.credits} high={home.high !== false} onLocked={openUpgrade} />
+          <ModelSwitch value={model} onChange={(v) => set('model', v)} prices={home.credits} seconds={options.seconds} high={home.high !== false} onLocked={openUpgrade} />
           <button type="button" className="aie-btn aie-main ml-auto !h-11 !px-5" disabled={!locked && (!!why || busy)} title={(!locked && why) || undefined} onClick={() => (locked ? openUpgrade() : list ? onBatch() : onStart(false))}>
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowUp className="w-4 h-4" />}{locked ? 'See the plans' : list ? `Make ${products.length} videos` : 'Plan my video'}
           </button>

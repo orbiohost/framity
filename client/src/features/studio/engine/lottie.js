@@ -216,7 +216,7 @@ class Exporter {
       if (c.ramp || c.keyframes?.remap?.length) this.skip('Speed ramps / time remapping on pre-comps', c.name || 'Pre-comp');
       L = { ...base, ty: 0, refId: id, w: W, h: H, sr: r3(1 / (c.speed || 1)), st: r3((c.start - t0 - (c.in || 0) / (c.speed || 1)) * fps), ks: this.transform(c, [W / 2, H / 2], t0) };
     } else {
-      this.skip({ video: 'Video', image: 'Images', gif: 'GIFs', audio: 'Audio', sticker: 'Stickers', motion: 'Motion graphics', lottie: 'Lottie layers', model: '3D models', overlay: 'Overlays' }[c.kind] || c.kind, c.name || c.kind);
+      this.skip({ video: 'Video', image: 'Images', gif: 'GIFs', audio: 'Audio', sticker: 'Stickers', motion: 'Motion graphics', lottie: 'Lottie layers', model: '3D models', code: 'Code scenes', overlay: 'Overlays' }[c.kind] || c.kind, c.name || c.kind);
       return null;
     }
     const masks = this.masks(c, t0);

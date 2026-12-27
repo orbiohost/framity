@@ -20,11 +20,10 @@
 //   POST   /api/ai/assist                   { projectId, text, mode, selected, time, comp, range } -> { request }
 //   GET    /api/ai/assist/:id               how far it is; DELETE stops it
 //   POST   /api/ai/assist/:id/go-on | undone
-//   GET    /api/ai/notes?project=           the design notes of a project; PUT { projectId, own } | { projectId, remove }
 //
 // The steps themselves: lib/ai/runner.js. The switch and the prices: Admin -> AI Editor.
 import express, { Router } from 'express';
-import { AI_DEFAULTS, AI_LANGUAGES, AI_LENGTHS, AI_LIMITS, AI_ROLES, AI_SHAPES, AI_STYLES } from '@framity/shared/studio/aiEditor';
+import { AI_DEFAULTS, AI_LANGUAGES, AI_LENGTHS, AI_LIMITS, AI_ROLES, AI_SHAPES, AI_STYLES, priceAt } from '@framity/shared/studio/aiEditor';
 import { FONT_FAMILIES } from '@framity/shared/studio/catalog';
 import { uid } from '@framity/shared/studio/model';
 import { hasLuneHigh } from '@framity/shared';
@@ -34,9 +33,9 @@ import { assistJob, forget, goOn, markUndone, startAssist, stopAssist, talkOf } 
 import { inLine, inWords, creditsLeft, videoPrices } from '../lib/ai/credits.js';
 import { photosToCut } from '../lib/ai/cutouts.js';
 import { generate, hasGemini } from '../lib/ai/gemini.js';
+import { hasLune } from '../lib/ai/lune.js';
 import { answerQuestion, editPlan, fill, makePlan, planSeconds, remakeScene } from '../lib/ai/plan.js';
 import { cleanLink } from '../lib/ai/productLink.js';
-import { notesIn, notesText, removeDecision, setOwn } from '../lib/designNotes.js';
 import { contextOf, dropFiles, finishVideo, plannerOf, readEdit, stopEdit, wake, writeEdit } from '../lib/ai/runner.js';
 import { spentToday } from '../lib/ai/spend.js';
 import { HttpError, badRequest, notFound } from '../lib/errors.js';
@@ -59,7 +58,7 @@ const MAX_WAITING = 60;
 
 async function open(req) {
   const settings = await getAiEditor();
-  if (!hasGemini() || !aiEditorFor(req.user, settings)) throw new HttpError(503, 'The AI Editor is not available yet.');
+  if (!(hasGemini() || hasLune()) || !aiEditorFor(req.user, settings)) throw new HttpError(503, 'The AI Editor is not available yet.');
   return settings;
 }
 async function assertBudget(settings, who = 'The AI Editor') {
@@ -67,8 +66,8 @@ async function assertBudget(settings, who = 'The AI Editor') {
 }
 
 /** What this video will take: { credits, free }. Throws when there are not enough credits left. model: 'lite' | 'high'. */
-async function priceFor(req, settings, { version = false, model } = {}) {
-  const credits = videoPrices(settings, model)[version ? 'version' : 'video'];
+async function priceFor(req, settings, { version = false, model, seconds = 0 } = {}) {
+  const credits = priceAt(videoPrices(settings, model), version ? 'version' : 'video', seconds);
   if (isAdmin(req)) return { credits, free: false };
   if (!version && (await freeLeft(req.user.id, settings)) > 0) return { credits: 0, free: true };
   const { left, usage } = await creditsLeft(req.user.id, req.params.id);
@@ -110,7 +109,7 @@ function view(edit) {
     ...card({ ...edit, input, plan, result }), wish: input.wish || '', options: input.options || AI_DEFAULTS, again: { plans: 0, scenes: 0, ...input.again }, link: input.link || '', direct: !!input.direct, model: input.model || 'high', credits: edit.credits, free: edit.free, files, prepared: edit.prepDone,
     plan: plan && { ...plan, seconds: planSeconds(plan), cutouts: hasCutout() ? photosToCut(plan, contextOf(edit)).length : 0, scenes: plan.scenes.map((s) => ({ ...s, shown: { title: fill(s.title, plan.facts), text: fill(s.text, plan.facts), say: fill(s.say, plan.facts) } })), hooksShown: plan.hooks.map((h) => fill(h, plan.facts)) },
     result: {
-      duration: result.duration || 0, scenes: result.scenes || [], fixed: result.fixed || 0, checked: result.checked ?? null, needsEditor: !!result.needsEditor, todo: result.todo || [], caption: result.caption || '', hashtags: result.hashtags || [],
+      plain: result.plain || [], duration: result.duration || 0, scenes: result.scenes || [], fixed: result.fixed || 0, checked: result.checked ?? null, needsEditor: !!result.needsEditor, todo: result.todo || [], caption: result.caption || '', hashtags: result.hashtags || [],
       preview: result.previewId ? `/api/mcp/previews/${result.previewId}.mp4` : '', cover: result.coverKey ? `/api/media/${result.coverKey}` : '',
     },
   };
@@ -118,7 +117,7 @@ function view(edit) {
 
 router.get('/', async (req, res) => {
   const settings = await getAiEditor();
-  const on = hasGemini() && aiEditorFor(req.user, settings);
+  const on = (hasGemini() || hasLune()) && aiEditorFor(req.user, settings);
   if (!on) return res.json({ on: false });
   const [profile, usage, rows, free] = await Promise.all([
     profileOf(req.user.id), currentUsage(req.user.id),
@@ -255,14 +254,14 @@ router.post('/edits/:id/start', perUser('start', 120), async (req, res) => {
   if ((await prisma.aiEdit.count({ where: { userId, status: 'working' } })) >= MAX_WAITING) throw badRequest(`${MAX_WAITING} videos are already waiting. Let some of them finish first.`);
   const shop = b.shop === false ? {} : saved;
   // (a page from before the switch sends no model: what the plan has)
-  const which = oneOf(b.model, ['lite', 'high'], null) || (isAdmin(req) || hasLuneHigh((await currentUsage(userId)).plan) ? 'high' : 'lite');
+  const which = !hasGemini() ? 'lite' : oneOf(b.model, ['lite', 'high'], null) || (isAdmin(req) || hasLuneHigh((await currentUsage(userId)).plan) ? 'high' : 'lite');
   const { brand, logo } = b.shop === false ? { brand: {} } : await brandFor(userId, edit.projectId, saved, files);
   const input = {
     model: which, wish, link, options, files: logo ? [...files, logo] : files, direct: b.direct === true, brand, styles: styles.filter((s) => s.id === options.style),
     shop: { name: shop.name, phone: shop.phone, whatsapp: shop.whatsapp, address: shop.address, website: shop.website },
   };
   // (one after the other: two videos can't both take the free try, or the same last credits)
-  await inLine(userId, async () => writeEdit(edit.id, { input, status: 'working', step: 'prepare', progress: 0, claimedAt: null, tries: 0, ...(await priceFor(req, settings, { model: which })), language: ['auto', 'hinglish'].includes(options.language) ? 'auto' : options.language, title: wish.slice(0, 60) || files[0]?.name || 'AI video' }));
+  await inLine(userId, async () => writeEdit(edit.id, { input, status: 'working', step: 'prepare', progress: 0, claimedAt: null, tries: 0, ...(await priceFor(req, settings, { model: which, seconds: options.seconds })), language: ['auto', 'hinglish'].includes(options.language) ? 'auto' : options.language, title: wish.slice(0, 60) || files[0]?.name || 'AI video' }));
   wake();
   res.json({ edit: view(await mine(req)) });
 });
@@ -325,12 +324,13 @@ router.post('/edits/:id/scene', perUser('scene', 40), (req, res) => think(req, r
 }));
 
 router.post('/edits/:id/replan', perUser('replan', 20), (req, res) => think(req, res, 'plans', async (edit, ctx, m) => {
-  const wish = str(req.body?.wish, 500), kept = edit.plan.scenes.filter((s) => s.locked);
+  const { ideas = [] } = edit.plan, picked = Number.isInteger(req.body?.idea) ? ideas[req.body.idea] : null;
+  const wish = picked ? `Make this idea instead of the one it is now, with a look that suits it: ${picked.title}. ${picked.pitch}` : str(req.body?.wish, 500), kept = edit.plan.scenes.filter((s) => s.locked);
   const { facts, ...previous } = edit.plan;
   const next = await makePlan(ctx, { ...m, change: `${wish || 'Make a clearly different plan: another opening, another order or other parts of the files.'}${kept.length ? ` Keep the scenes ${kept.map((s) => s.id).join(', ')} exactly as they are.` : ''}`, previous: { ...previous, ...facts } });
   // (makePlan keeps the prices and contacts the user corrected); locked scenes come back as they were
   const scenes = next.scenes.map((s) => kept.find((k) => k.id === s.id && k.type === s.type) || s);
-  return { ...next, scenes };
+  return { ...next, scenes, ...(picked ? { ideas, idea: req.body.idea } : {}) };
 }));
 
 router.post('/edits/:id/make', perUser('make', 120), async (req, res) => {
@@ -340,7 +340,7 @@ router.post('/edits/:id/make', perUser('make', 120), async (req, res) => {
   if (thinking.has(edit.id)) throw badRequest('One moment, the last change is still being made');
   if (edit.plan.facts.products.some((p) => p.check)) throw badRequest('Please check the marked price first');
   await inLine(req.user.id, async () => {
-    if (!isAdmin(req) && !edit.free) await priceFor(req, settings, { version: !!edit.parentId, model: edit.input.model });
+    if (!isAdmin(req) && !edit.free) await priceFor(req, settings, { version: !!edit.parentId, model: edit.input.model, seconds: edit.input.options.seconds });
     await writeEdit(edit.id, { plan: { ...edit.plan, questions: [] }, status: 'working', step: 'voice', progress: 0, claimedAt: null, tries: 0, facts: { ...edit.facts, voices: null } });
   });
   wake();
@@ -354,7 +354,8 @@ router.post('/edits/:id/version', perUser('version', 60), async (req, res) => {
   await assertBudget(settings);
   const edit = await mine(req), b = req.body || {}, userId = req.user.id;
   needs(edit, 'ready');
-  await priceFor(req, settings, { version: true, model: edit.input.model }); // (said before anything is copied)
+  const long = AI_LENGTHS.some(([n]) => n && n === b.seconds) ? b.seconds : edit.input.options.seconds;
+  await priceFor(req, settings, { version: true, model: edit.input.model, seconds: long }); // (said before anything is copied)
   const plan = structuredClone(edit.plan), options = { ...edit.input.options }, changes = [];
   if (Number.isInteger(b.hook) && plan.hooks[b.hook]) {
     plan.hook = b.hook;
@@ -386,9 +387,9 @@ router.post('/edits/:id/version', perUser('version', 60), async (req, res) => {
   const again = changes.length > 0, { questions: _q, ...previous } = plan;
   const row = await inLine(userId, async () => prisma.aiEdit.create({
     data: {
-      userId, projectId, parentId: edit.id, status: 'working', step: again ? 'plan' : 'voice', title: edit.title, language: edit.language, credits: (await priceFor(req, settings, { version: true, model: edit.input.model })).credits, free: false, prepStatus: 'done', prepDone: 1,
+      userId, projectId, parentId: edit.id, status: 'working', step: again ? 'plan' : 'voice', title: edit.title, language: edit.language, credits: (await priceFor(req, settings, { version: true, model: edit.input.model, seconds: long })).credits, free: false, prepStatus: 'done', prepDone: 1,
       input: JSON.stringify({ ...renamed(edit.input), options, again: undefined, direct: true, change: again ? changes.join(' ') : undefined, previous: again ? { ...renamed(previous), facts: undefined, ...renamed(plan.facts) } : undefined }),
-      prep: JSON.stringify(renamed(edit.prep)), facts: JSON.stringify({ link: edit.facts.link, seen, cut: cuts }), plan: again ? null : JSON.stringify(renamed(plan)),
+      prep: JSON.stringify(renamed(edit.prep)), facts: JSON.stringify({ link: edit.facts.link, seen, cut: cuts, codes: renamed(edit.facts.codes) || undefined, cast: edit.facts.cast }), plan: again ? null : JSON.stringify(renamed(plan)),
     },
   }));
   wake();
@@ -408,8 +409,8 @@ router.post('/edits/:id/retry', perUser('retry', 30), async (req, res) => {
   const edit = await mine(req);
   needs(edit, 'failed', 'cancelled');
   // the plan and what was found are kept; opening the files starts again when that is what failed
-  const cost = await priceFor(req, settings, { version: !!edit.parentId, model: edit.input.model });
-  await writeEdit(edit.id, { status: 'working', error: null, claimedAt: null, tries: 0, step: edit.plan ? (edit.result.scenes ? 'build' : 'plan') : edit.facts.seen ? 'plan' : 'prepare', ...(edit.facts.seen ? {} : { prepStatus: null }), ...cost });
+  const cost = await priceFor(req, settings, { version: !!edit.parentId, model: edit.input.model, seconds: edit.input.options.seconds });
+  await writeEdit(edit.id, { status: 'working', error: null, claimedAt: null, tries: 0, step: edit.plan ? (edit.result.scenes ? 'draw' : 'plan') : edit.facts.seen ? 'plan' : 'prepare', ...(edit.facts.seen ? {} : { prepStatus: null }), ...cost });
   wake();
   res.json({ edit: view(await mine(req)) });
 });
@@ -461,16 +462,5 @@ router.get('/assist/:id', async (req, res) => res.json({ request: await assistJo
 router.delete('/assist/:id', (req, res) => { stopAssist(req.user.id, req.params.id); res.json({ ok: true }); });
 router.post('/assist/:id/go-on', (req, res) => { goOn(req.user.id, req.params.id); res.json({ ok: true }); });
 router.post('/assist/:id/undone', async (req, res) => { await markUndone(req.user.id, req.params.id); res.json({ ok: true }); });
-
-// ---- design notes ---
-
-const notesOut = (row) => { const n = notesIn(row), doc = parseJson(row.doc, {}); return { own: n.own, made: n.made.map(({ id, text, from }) => ({ id, text, from: from === 'app' ? 'app' : 'assistant' })), text: notesText(doc, n) }; };
-router.get('/notes', async (req, res) => res.json(notesOut((await loadProject(req.user.id, cleanId(req.query.project, 'project'))).project)));
-router.put('/notes', async (req, res) => {
-  const b = req.body || {}, id = cleanId(b.projectId, 'project');
-  if (typeof b.own === 'string') await setOwn(req.user.id, id, b.own);
-  if (b.remove) await removeDecision(req.user.id, id, String(b.remove).slice(0, 40));
-  res.json(notesOut((await loadProject(req.user.id, id)).project));
-});
 
 export default router;

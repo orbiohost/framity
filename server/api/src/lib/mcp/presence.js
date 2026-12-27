@@ -61,6 +61,8 @@ const LABELS = {
   remove_words: 'Cutting words out',
   remove_silence: 'Cutting the pauses',
   set_custom_shader: 'Writing a shader',
+  add_code_scene: 'Drawing a scene',
+  update_code_scene: 'Changing a drawn scene',
   review_video: 'Reviewing the video',
   preview_video: 'Making a preview',
   get_preview: 'Looking at the preview',

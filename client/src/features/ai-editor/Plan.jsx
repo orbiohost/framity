@@ -2,8 +2,8 @@
 /* Step 2: what I found, and the plan, before anything is paid for. */
 import { useEffect, useRef, useState } from 'react';
 import { Reorder, useDragControls } from 'motion/react';
-import { ChevronDown, ChevronUp, GripVertical, Loader2, Lock, LockOpen, RefreshCw, Sparkles, Trash2, Volume2 } from 'lucide-react';
-import { percentOff, priceText, sceneName, styleOf } from '@framity/shared/studio/aiEditor';
+import { Check, ChevronDown, ChevronUp, GripVertical, Loader2, Lock, LockOpen, RefreshCw, Sparkles, Trash2, Volume2 } from 'lucide-react';
+import { percentOff, priceAt, priceText, sceneName, styleOf } from '@framity/shared/studio/aiEditor';
 import { toast } from '@/components/ui/dialogs';
 import { aiApi } from './api';
 import { clock, Field, KindIcon, modelName } from './parts';
@@ -21,7 +21,10 @@ function Line({ value, onSave, multi, label, className = '', ...props }) {
   );
 }
 
-function Scene({ s, i, n, thumbs, files, edit, facts, busy, price, onMove, onDrop }) {
+/** Where nothing was filmed or photographed: a small card in the colours of the video. */
+const paint = (look, i) => { const c = look?.colors || []; return c.length > 1 ? { backgroundImage: `radial-gradient(circle at ${30 + ((i * 37) % 50)}% ${25 + ((i * 23) % 40)}%, ${c[2] || c[1]} 0 22%, transparent 23%), linear-gradient(${140 + i * 25}deg, ${c[0]}, ${c[1]})` } : undefined; };
+
+function Scene({ s, i, n, look, thumbs, files, edit, facts, busy, price, onMove, onDrop }) {
   const drag = useDragControls();
   const [redo, setRedo] = useState(false), [wish, setWish] = useState('');
   const file = files.find((f) => f.id === s.files?.[0]), kind = file?.kind, pic = thumbs[s.files?.[0]] || file?.pic;
@@ -30,11 +33,12 @@ function Scene({ s, i, n, thumbs, files, edit, facts, busy, price, onMove, onDro
   return (
     <Reorder.Item value={s.id} dragListener={false} dragControls={drag} className="aie-scene" data-locked={s.locked || undefined} onDragEnd={onDrop} as="li">
       <span className="aie-grip pt-6 cursor-grab touch-none text-white/25 hover:text-white/60" onPointerDown={(e) => drag.start(e)} aria-hidden><GripVertical className="w-4 h-4" /></span>
-      <div className="aie-thumb" style={pic ? { backgroundImage: `url(${pic})` } : undefined}>{!pic && (kind ? <KindIcon kind={kind} className="w-5 h-5" /> : <Sparkles className="w-5 h-5" />)}</div>
+      <div className="aie-thumb" style={pic ? { backgroundImage: `url(${pic})` } : paint(look, i)}>{!pic && (kind ? <KindIcon kind={kind} className="w-5 h-5" /> : !look && <Sparkles className="w-5 h-5" />)}</div>
       <div className="min-w-0">
         <div className="aie-kind flex items-center gap-2 pr-[150px] min-h-[24px] text-[11.5px] font-medium text-white/45"><span className="truncate">{sceneName(s.type)}</span><span className="tabular-nums whitespace-nowrap">{Math.round(s.seconds * 10) / 10} s</span></div>
-        {s.type !== 'talk' && <Line label={`Title of scene ${i + 1}`} value={s.shown.title} placeholder="No title" maxLength={140} className="text-[14.5px] font-semibold" onSave={(title) => change({ title })} />}
-        {(s.text || !['talk', 'clip'].includes(s.type)) && <Line label={`Small text of scene ${i + 1}`} value={s.shown.text} placeholder="No second line" maxLength={140} className="text-[13px] !text-white/70" onSave={(text) => change({ text })} />}
+        {s.type === 'code' && <Line multi label={`What scene ${i + 1} shows`} value={s.shows} placeholder="What happens in the picture" maxLength={900} className="text-[13.5px] leading-relaxed !text-white/85" onSave={(shows) => change({ shows })} />}
+        {s.type !== 'talk' && <Line label={`Title of scene ${i + 1}`} value={s.shown.title} placeholder={s.type === 'code' ? 'No words on screen' : 'No title'} maxLength={140} className="text-[14.5px] font-semibold" onSave={(title) => change({ title })} />}
+        {(s.text || !['talk', 'clip', 'code'].includes(s.type)) && <Line label={`Small text of scene ${i + 1}`} value={s.shown.text} placeholder="No second line" maxLength={140} className="text-[13px] !text-white/70" onSave={(text) => change({ text })} />}
         {product && <span className="mt-1 inline-block text-[12.5px] text-white/60">{product.name}{product.price > 0 && <b className="ml-1.5 text-brand-amber">{priceText(product.price, product.currency)}</b>}</span>}
         {s.say && <div className="mt-1 flex gap-1.5 text-white/55"><Volume2 className="w-3.5 h-3.5 mt-1 shrink-0" aria-hidden /><Line multi label={`What the voice says in scene ${i + 1}`} value={s.shown.say} maxLength={600} className="text-[13px] !text-white/70" onSave={(say) => change({ say })} /></div>}
         {redo && (
@@ -76,10 +80,11 @@ export function Plan({ edit, setEdit, thumbs, home, onCancel }) {
   const product = (id, fields) => change({ facts: { products: facts.products.map((p) => (p.id === id ? { id, ...fields } : { id: p.id })) } });
   const move = (from, to) => { const ids = order.slice(); ids.splice(to, 0, ...ids.splice(from, 1)); setOrder(ids); change({ scenes: ids.map((id) => ({ id })) }); };
   const drop = () => { if (order.join() !== plan.scenes.map((s) => s.id).join()) change({ scenes: order.map((id) => ({ id })) }); };
+  const { look, ideas = [] } = plan, sells = facts.products.length > 0 || !!(facts.offer?.text || facts.shop || facts.phone);
   const check = facts.products.filter((p) => p.check);
   // the first ones are free
   const priceOf = (kind) => { const m = { ...home.credits, ...home.credits[edit.model] }, [free, cost] = kind === 'plans' ? [m.freeReplans, m.replan] : [m.freeScenes, m.scene]; return (edit.again?.[kind] || 0) < free || !cost ? '' : `${cost} credits`; };
-  const credits = home.credits[edit.model][edit.parentId ? 'version' : 'video'];
+  const credits = edit.credits || priceAt(home.credits[edit.model], edit.parentId ? 'version' : 'video', edit.options.seconds);
 
   return (
     <div className="grid xl:grid-cols-[minmax(0,1fr)_330px] gap-6 items-start">
@@ -87,9 +92,23 @@ export function Plan({ edit, setEdit, thumbs, home, onCancel }) {
         <div className="flex flex-wrap items-end justify-between gap-3 mb-3">
           <div className="min-w-0">
             <h2 id="aie-plan" className="text-[19px] font-semibold truncate">{plan.title}</h2>
-            <p className="mt-0.5 text-[13px] text-white/55">{styleOf(plan.style).name} · {clock(plan.seconds)} · {plan.scenes.length} scenes. {plan.why}</p>
+            <p className="mt-0.5 text-[13px] text-white/55">{!look && `${styleOf(plan.style).name} · `}{clock(plan.seconds)} · {plan.scenes.length} scenes{!ideas.length && plan.why && `. ${plan.why}`}</p>
           </div>
         </div>
+
+        {ideas.length > 1 && (
+          <fieldset className="mb-5" disabled={!!busy}>
+            <legend className="aie-label">The idea{priceOf('plans') && <span className="text-white/35"> · another one takes {priceOf('plans')}</span>}</legend>
+            <div className="grid sm:grid-cols-3 gap-2">
+              {ideas.map((x, i) => (
+                <button key={x.title} type="button" className="aie-style p-3 text-left disabled:opacity-60" aria-pressed={plan.idea === i} onClick={() => plan.idea !== i && run(`idea${i}`, () => aiApi.idea(edit.id, i))}>
+                  <span className="flex items-start justify-between gap-2 text-[13.5px] leading-snug font-semibold">{x.title}{busy === `idea${i}` ? <Loader2 className="w-4 h-4 shrink-0 animate-spin" /> : plan.idea === i && <Check className="w-4 h-4 shrink-0 text-brand" aria-hidden />}</span>
+                  <span className="mt-1 block text-[12.5px] leading-relaxed text-white/60 line-clamp-5" title={x.pitch}>{x.pitch}</span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
 
         {plan.hooksShown.length > 1 && (
           <fieldset className="mb-4">
@@ -103,7 +122,7 @@ export function Plan({ edit, setEdit, thumbs, home, onCancel }) {
         )}
 
         <Reorder.Group axis="y" values={order} onReorder={setOrder} as="ol" className="space-y-2">
-          {order.map((id, i) => { const s = plan.scenes.find((x) => x.id === id); return s && <Scene key={id} s={s} i={i} n={order.length} thumbs={thumbs} files={files} edit={actions} facts={facts} busy={!!busy} price={priceOf('scenes')} onMove={move} onDrop={drop} />; })}
+          {order.map((id, i) => { const s = plan.scenes.find((x) => x.id === id); return s && <Scene key={id} s={s} i={i} n={order.length} look={look} thumbs={thumbs} files={files} edit={actions} facts={facts} busy={!!busy} price={priceOf('scenes')} onMove={move} onDrop={drop} />; })}
         </Reorder.Group>
 
         <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); const w = wish; setWish(''); run('plan', () => aiApi.replan(edit.id, w)); }}>
@@ -121,7 +140,16 @@ export function Plan({ edit, setEdit, thumbs, home, onCancel }) {
           </div>
         ))}
 
-        <div className="aie-panel p-4 space-y-3">
+        {look && (
+          <div className="aie-panel p-4">
+            <h3 className="text-[14px] font-semibold">The look</h3>
+            <div className="mt-2.5 flex h-8 overflow-hidden rounded-lg" role="img" aria-label={`Colours: ${look.colors.join(', ')}`}>{look.colors.map((c, i) => <span key={c + i} className="flex-1" style={{ background: c }} />)}</div>
+            <p className="mt-2.5 text-[12.5px] leading-relaxed text-white/65">{look.art}</p>
+            {look.font && <p className="mt-1.5 text-[12px] text-white/45">Letters: {look.font}</p>}
+          </div>
+        )}
+
+        {(sells || !look) && <div className="aie-panel p-4 space-y-3">
           <h3 className="text-[14px] font-semibold">What I found</h3>
           {facts.products.map((p) => (
             <div key={p.id} className="space-y-1.5">
@@ -138,12 +166,12 @@ export function Plan({ edit, setEdit, thumbs, home, onCancel }) {
           <Lazy label="Offer ends" type="date" value={facts.offer?.date} onSave={(date) => change({ facts: { offer: { date, until: date ? new Date(`${date}T12:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long' }) : '' } } })} />
           <Lazy label="Shop" value={facts.shop} onSave={(shop) => change({ facts: { shop } })} />
           <Lazy label="Phone" value={facts.phone} onSave={(phone) => change({ facts: { phone } })} />
-        </div>
+        </div>}
 
         {plan.cutouts > 0 && (
           <label className="aie-panel p-4 flex items-start gap-2.5 text-[13px] leading-relaxed cursor-pointer">
             <input type="checkbox" className="mt-[3px] accent-[rgb(255,107,53)] w-4 h-4 shrink-0" checked={!!plan.cutout} disabled={!!busy} onChange={(e) => change({ cutout: e.target.checked })} />
-            <span><span className="font-medium">Remove the background of {plan.cutouts === 1 ? 'the product photo' : `${plan.cutouts} product photos`}</span><span className="block text-[12px] text-white/50">On the product cards. Included in the price.</span></span>
+            <span><span className="font-medium">Remove the background of {plan.cutouts === 1 ? 'the product photo' : `${plan.cutouts} product photos`}</span><span className="block text-[12px] text-white/50">Included in the price.</span></span>
           </label>
         )}
 

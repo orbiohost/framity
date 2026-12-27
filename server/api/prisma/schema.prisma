@@ -351,7 +351,7 @@ model StudioProject {
   doc          String
   version      Int      @default(1) // goes up on every save; a save based on an older one is a conflict
   docUpdatedAt Float // the browser's updatedAt (ms) of the saved copy
-  notes        String? // JSON: the design notes the AI reads first (lib/designNotes.js)
+  notes        String? // JSON { seen }: what the files show, for the AI (lib/projectSummary.js)
   // caption projects (Project.id) this edit's transcripts come from, so every device opening one
   // of them finds this edit instead of making another
   capflowIds   String[]

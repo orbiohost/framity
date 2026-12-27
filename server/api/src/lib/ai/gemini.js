@@ -64,7 +64,7 @@ async function send(url, init, { timeout = 120_000, tries = TRIES } = {}) {
 const words = (steps) => steps.filter((s) => s.type === 'model_output').flatMap((s) => s.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
 
 /**
- * One call of Gemini 3.8 Flash, the only model used here. input: a text, or parts and steps as Google's docs name them. schema: the answer is JSON
+ * One call of Gemini Helium, the only model used here. input: a text, or parts and steps as Google's docs name them. schema: the answer is JSON
  * of that shape, parsed. tools: functions it may ask for; they come back in `calls`, and `steps` is
  * what to put in front of their results in the next call.
  */

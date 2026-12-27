@@ -1,6 +1,6 @@
 // The features page: every feature as a tile that shows it at work. One tile = a picture, a name, at most 8 words.
 import Link from 'next/link';
-import { ArrowRight, Check, Download, MessageCircle } from 'lucide-react';
+import { ArrowRight, Download, MessageCircle } from 'lucide-react';
 import { TemplatePreview } from '@/features/captions/TemplatePreview';
 import { CaptionFontFaces } from '@/features/captions/CaptionText';
 import { TEMPLATES } from '@framity/shared';
@@ -139,7 +139,7 @@ export function FeatureTiles({ n, voices, aiEditor }) {
 
       <Part id="ai" title="AI">
         {aiEditor && (
-          <Tile wide title="AI Editor" text="Photos in, finished video out." href="/features/ai-editor"><Still name="ai-result" alt="A finished video by the AI Editor" className="origin-[42%_52%] scale-[1.7]" /></Tile>
+          <Tile wide title="AI Editor" text="An idea in, a finished video out." href="/features/ai-editor"><Still name="ai-result" alt="A finished video by the AI Editor" className="origin-[42%_52%] scale-[1.7]" /></Tile>
         )}
         <Tile wide title="Assistant" text="Ask for a change. Watch it happen." href="/features/ai-assistants">
           <Still name="tile-before" alt="A drawn camp at night" />
@@ -149,12 +149,8 @@ export function FeatureTiles({ n, voices, aiEditor }) {
         <Tile wide title="Claude and ChatGPT" text="They edit in your open project." href="/features/ai-assistants">
           <Middle className="flex-col !items-stretch gap-2.5 max-w-[420px] mx-auto"><Bubble mine>Cut the pauses and add captions</Bubble><Bubble>Done. The video is 9 seconds shorter and has captions.</Bubble></Middle>
         </Tile>
-        <Tile wide title="Design notes" text="It remembers your fonts, colours and wishes.">
-          <Middle>
-            <div className="w-full max-w-[300px] rounded-2xl bg-[#fff8ec] p-4 text-[14px] text-black/80 shadow-xl -rotate-1">
-              {['Titles in Montserrat', 'Warm colours, no neon', 'Logo at the end'].map((x) => <p key={x} className="flex items-center gap-2 py-1"><Check className="w-4 h-4 text-[#d9480f]" aria-hidden />{x}</p>)}
-            </div>
-          </Middle>
+        <Tile wide title="Drawn scenes" text="Ask for any scene. The AI animates it.">
+          <Middle className="flex-col !items-stretch gap-2.5 max-w-[420px] mx-auto"><Bubble mine>A paper boat in the rain, at night</Bubble><Bubble>Drawn and moving. Its words and colours are yours to change.</Bubble></Middle>
         </Tile>
       </Part>
 

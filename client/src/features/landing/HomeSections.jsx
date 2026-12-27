@@ -32,8 +32,8 @@ export function SeeItWork({ n, voices, aiEditor }) {
   const icon = (Icon) => <Icon className="w-4 h-4" aria-hidden />;
   const tabs = [
     aiEditor && {
-      id: 'ai-editor', label: 'AI Editor', icon: icon(Wand2), title: 'Photos in, finished video out', text: 'Say what you want and check the plan. The AI makes the video.', link: ['/features/ai-editor', 'About the AI Editor'],
-      media: <Show wide={<Screen name="ai-editor" alt="The AI Editor: a plan with scenes, products and prices, and a button to make the video" />} phone={<Screen name="ai-editor-phone" half alt="The AI Editor with the plan of a video" />} />,
+      id: 'ai-editor', label: 'AI Editor', icon: icon(Wand2), title: 'An idea in, a finished video out', text: 'Say what you want and check the plan. The AI draws every scene.', link: ['/features/ai-editor', 'About the AI Editor'],
+      media: <Show wide={<Screen name="ai-editor" alt="The AI Editor: a plan with three ideas and the scenes the AI will draw" />} phone={<Screen name="ai-editor-phone" half alt="The AI Editor with the plan of a video" />} />,
     },
     {
       id: 'captions', label: 'Captions', icon: icon(Captions), title: 'Captions that write themselves', text: 'Hindi, Hinglish and English, timed to every word.', link: ['/caption-generator', 'About AI captions'],

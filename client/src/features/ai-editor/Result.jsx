@@ -2,7 +2,7 @@
 /* Step 4: the video, and everything one may want to do with it next. */
 import { useState } from 'react';
 import { Check, Clapperboard, Copy, Download, Loader2, Plus, Send, Sparkles, Star } from 'lucide-react';
-import { AI_LANGUAGES, AI_LENGTHS, AI_SHAPES } from '@framity/shared/studio/aiEditor';
+import { AI_LANGUAGES, AI_LENGTHS, AI_SHAPES, priceAt } from '@framity/shared/studio/aiEditor';
 import { toast } from '@/components/ui/dialogs';
 import { aiApi } from './api';
 import { clock } from './parts';
@@ -28,6 +28,7 @@ export function Result({ edit, home, onVersion, onStyle, onNew, onFinish }) {
           <h2 className="text-[22px] leading-tight font-semibold">{edit.title}</h2>
           <p className="mt-1 text-[13px] text-white/55">{clock(result.duration)} · {result.scenes.length} scenes{result.fixed > 0 && ` · checked, ${result.fixed} thing${result.fixed === 1 ? '' : 's'} improved`}</p>
           {over && <p className="mt-2 text-[13px] text-brand-amber">The offer in this video has ended. Change the date before you post it.</p>}
+          {result.plain?.length > 0 && <p className="mt-2 text-[13px] text-white/60">{result.plain.length === 1 ? 'One scene is' : `${result.plain.length} scenes are`} simpler than planned, because the drawing did not work out. In Studio the Assistant can draw {result.plain.length === 1 ? 'it' : 'them'} again.</p>}
           {result.todo.length > 0 && <p className="mt-2 text-[13px] text-white/60">{result.todo.map((t) => ({ sound: 'The music and sounds are not in yet.', preview: 'The preview is not made yet.' })[t]).join(' ')} <button type="button" className="underline underline-offset-2 hover:text-white" onClick={onFinish}>Finish it now</button></p>}
           <div className="mt-4 flex flex-wrap gap-2">
             <a href={studio} className="aie-btn aie-main !h-11 !px-5"><Clapperboard className="w-4 h-4" />Open in Studio</a>
@@ -37,15 +38,15 @@ export function Result({ edit, home, onVersion, onStyle, onNew, onFinish }) {
         </div>
 
         <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) again({ wish: text }); }}>
-          <label className="aie-label" htmlFor="aie-change">Change something <span className="text-white/35">· {home.credits[edit.model].version} credits, this one stays</span></label>
+          <label className="aie-label" htmlFor="aie-change">Change something <span className="text-white/35">· {priceAt(home.credits[edit.model], 'version', options.seconds)} credits, this one stays</span></label>
           <div className="flex gap-2">
-            <input id="aie-change" className="aie-field !h-11" value={text} maxLength={500} onChange={(e) => setText(e.target.value)} placeholder="Shorter opening, bigger prices, calmer music…" />
+            <input id="aie-change" className="aie-field !h-11" value={text} maxLength={500} onChange={(e) => setText(e.target.value)} placeholder="Another ending, brighter colours, calmer music…" />
             <button className="aie-btn !h-11" disabled={busy || !text.trim()} aria-label="Make it">{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}</button>
           </div>
         </form>
 
         <div>
-          <h3 className="aie-label">More versions <span className="text-white/35">· {home.credits[edit.model].version} credits each, this one stays</span></h3>
+          <h3 className="aie-label">More versions <span className="text-white/35">· {priceAt(home.credits[edit.model], 'version', options.seconds)} credits each, this one stays</span></h3>
           <div className="flex flex-wrap gap-2">
             {plan?.hooksShown.map((t, i) => i !== plan.hook && <button key={i} type="button" className="aie-chip max-w-full" disabled={busy} onClick={() => again({ hook: i })}><Sparkles className="w-3.5 h-3.5 shrink-0" /><span className="truncate">Opens with “{t}”</span></button>)}
             {AI_SHAPES.map(([id, name]) => id !== options.shape && <button key={id} type="button" className="aie-chip" disabled={busy} onClick={() => again({ shape: id })}>{name}</button>)}

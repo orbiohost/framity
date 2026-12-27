@@ -1,7 +1,7 @@
 // A copy of a project for its owner. The media get new ids that point at the same stored files, so a
 // copy takes no extra storage, and deleting one project leaves the other's files alone.
 import { prisma } from '../../db.js';
-import { copyNotes } from '../designNotes.js';
+import { copySeen } from '../projectSummary.js';
 import { saveProject } from '../studioProjects.js';
 import { uid } from '@framity/shared/studio/model';
 import { remapMedia, unlinkCaptions } from '@framity/shared/studio/copy';
@@ -24,7 +24,7 @@ export async function copyProject(user, doc, name) {
       if (row) made.push(await prisma.studioMedia.create({ data: { userId: user.id, projectId: doc.id, mediaId: map[id], key: row.key, size: row.size } }));
     }
     const { version } = await saveProject(user.id, doc.id, doc, { source: 'mcp' });
-    await copyNotes(user.id, from, doc.id, map).catch((err) => console.warn('studio: notes not copied', err.message));
+    await copySeen(user.id, from, doc.id, map).catch((err) => console.warn('studio: notes not copied', err.message));
     return { version, missing };
   } catch (err) {
     for (const row of made) await prisma.studioMedia.delete({ where: { id: row.id } }).catch(() => {});

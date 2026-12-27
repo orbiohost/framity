@@ -9,13 +9,14 @@ export function Making({ edit, thumbs, onCancel, canNotify, onNotify }) {
   const at = AI_STEPS.findIndex(([id]) => id === edit.step), scenes = edit.plan?.scenes || [];
   const looking = at <= 1;
   // the first two steps look at the files; the rest build the scenes
-  const steps = edit.plan ? AI_STEPS.slice(edit.parentId ? 2 : 3) : AI_STEPS.slice(0, 3);
-  const built = at < 4 ? 0 : at > 4 ? scenes.length : Math.max(1, Math.round((edit.progress || 0) * scenes.length));
+  const drawn = scenes.some((s) => s.type === 'code'), draws = AI_STEPS.findIndex(([id]) => id === (drawn ? 'draw' : 'build'));
+  const steps = (edit.plan ? AI_STEPS.slice(edit.parentId ? 2 : 3) : AI_STEPS.slice(0, 3)).filter(([id]) => (id === 'draw' ? drawn : id !== 'cutout' || edit.step === 'cutout' || edit.plan?.cutouts > 0));
+  const built = at < draws ? 0 : at > draws ? scenes.length : Math.round((edit.progress || 0) * scenes.length);
   return (
     <div className="max-w-[720px] mx-auto">
       {scenes.length > 0 ? (
         <div className="aie-tl" role="img" aria-label={`${scenes.length} scenes`}>
-          {scenes.map((s, i) => <span key={s.id} title={sceneName(s.type)} style={{ flex: s.seconds }} data-on={i < built} data-now={at >= 3 && at <= 4 && i === built} />)}
+          {scenes.map((s, i) => <span key={s.id} title={sceneName(s.type)} style={{ flex: s.seconds }} data-on={i < built} data-now={at === draws && i === built} />)}
         </div>
       ) : edit.files.length > 0 && (
         <ul className="flex flex-wrap justify-center gap-3">

@@ -120,7 +120,7 @@ export function relayout(doc) {
       const g = MOTION_GRAPHICS.find((m) => m.id === c.motion?.type);
       return g?.box ? { w: g.box[0], h: g.box[1] } : null;
     }
-    const s = ['compound', 'color', 'placeholder', 'overlay'].includes(c.kind) ? { w: (c.box?.w ?? 1) * W, h: (c.box?.h ?? 1) * H } : contentSize(doc, c, W, H, 0);
+    const s = ['compound', 'code', 'color', 'placeholder', 'overlay'].includes(c.kind) ? { w: (c.box?.w ?? 1) * W, h: (c.box?.h ?? 1) * H } : contentSize(doc, c, W, H, 0);
     return s && { w: (s.w * 1080) / H, h: (s.h * 1080) / H };
   };
   doc.clips = layoutClips(doc.clips, sizeOf, W / H);
@@ -215,7 +215,7 @@ export function describeFlow(doc, box) {
 
 const sizeInFrame = (doc, clip) => {
   const { width: W, height: H } = frameSize(doc.settings);
-  if (['compound', 'color', 'placeholder', 'overlay', 'motion'].includes(clip.kind)) return { w: clip.box?.w || 1, h: clip.box?.h || 1 };
+  if (['compound', 'code', 'color', 'placeholder', 'overlay', 'motion'].includes(clip.kind)) return { w: clip.box?.w || 1, h: clip.box?.h || 1 };
   const s = contentSize(doc, clip, W, H, 0);
   return s ? { w: s.w / W, h: s.h / H } : { w: 1, h: 1 };
 };

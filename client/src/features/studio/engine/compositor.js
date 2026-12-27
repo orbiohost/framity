@@ -15,6 +15,7 @@ import { flatOutline, hasSoftPoints } from '@framity/shared/studio/maskShape';
 import { cornerRect, drawLensFlare, drawOverlay, drawSocial, drawText, drawTransition, hash, stickerAnim, tracePath } from './draw';
 import { drawCaptions, drawWatermark } from './captionRender';
 import { drawMotion } from './motion';
+import { codeFrame } from './code/host';
 import { perfProfile } from './perf';
 import { LITE_ECHOES, LITE_SHUTTER, SAMPLED_FX } from './gpuGuard';
 import { CAPTIONS_ID } from '../captions';
@@ -60,7 +61,7 @@ import { anyCollapsed, openCollapsed } from './collapse';
 // effect("Gaussian Blur")("Blurriness") in an expression
 setEffectDefs((e) => (GFX_BY_TYPE[e.type] ? { name: GFX_BY_TYPE[e.type].name, params: effectParams(GFX_BY_TYPE[e.type], e) } : null));
 
-const MEDIA_KINDS = ['video', 'image', 'gif', 'lottie', 'compound', 'placeholder', 'color', 'overlay'];
+const MEDIA_KINDS = ['video', 'image', 'gif', 'lottie', 'compound', 'placeholder', 'color', 'overlay', 'code'];
 
 // offscreen canvases: each nesting depth (compound clips / pre-comps) gets its own block, so a
 // nested comp never draws into a canvas its parent is still using
@@ -1321,6 +1322,11 @@ export class Compositor {
       case 'lottie': {
         const c = assetLottie(clip.mediaId, sourceTimeAt(clip, local));
         return c ? { src: c, w: c.width, h: c.height } : null;
+      }
+      case 'code': {
+        // an animation written as code, drawn by its own runtime (code/host.js)
+        const pic = codeFrame(clip, local, W, H, doc, { pending: this.pending, live: opts.preview ? !!opts.playing : undefined });
+        return pic ? { src: pic, w: W, h: H } : null;
       }
       case 'compound': {
         if (depth > 3 || pastEnd(clip.nested, sourceTimeAt(clip, local))) return null;

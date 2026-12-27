@@ -13,23 +13,27 @@ const namesOf = (kind) => FORMATS.filter((f) => f.kind === kind).map((f) => f.na
 export const AI_EDITOR_PAGE = {
   slug: 'ai-editor',
   nav: 'AI Editor',
-  about: 'Upload photos, clips or a voice recording and get a finished video to change or post.',
-  title: 'AI Video Maker from Photos, Clips & Voice | Framity',
-  description: 'Upload product photos, clips or a voice recording. The AI Editor finds prices and offers, plans the scenes and makes a video you can edit. Hindi and English.',
+  about: 'Type an idea, or add photos, clips or a voice recording, and get a finished video to change or post.',
+  title: 'AI Video Maker from Text, Photos & Clips | Framity',
+  description: 'Type a story, a product or any idea. The AI Editor plans the video, draws and animates every scene, adds voice and music, and you can edit it all. Hindi and English.',
   keywords: ['AI video maker', 'AI video editor', 'product video maker', 'photo to video AI', 'promo video maker', 'Diwali offer video maker', 'AI reel maker', 'video maker for shop'],
   h1: 'The AI video maker that shows you the plan first',
-  intro: 'Upload product photos, clips or a voice recording and say what you want in one line. You see every scene before the video is made.',
-  screen: { name: 'ai-editor', phone: 'ai-editor-phone', alt: 'The AI Editor in Framity: a plan with scenes, the products and prices it found, and a button to make the video' },
+  intro: 'A story, a product, an explainer: say what you want in one line, with or without files. You see every scene before the video is made.',
+  screen: { name: 'ai-editor', phone: 'ai-editor-phone', alt: 'The AI Editor in Framity: a plan with three ideas to choose from and the scenes the AI will draw' },
   parts: [
+    {
+      title: 'Every scene is made for your idea',
+      text: 'There are no templates to fill in. The AI writes the animation of each scene from your words: people, places, weather, charts, type in motion. The words and colours of a scene stay yours to change.',
+    },
     {
       title: 'A finished video, not a mystery',
       text: 'Titles, price tags, music, sounds and an AI voice are placed on a normal timeline. Open it in the Studio and change any clip, word or colour, or type what should be different.',
-      screen: { name: 'ai-result', alt: 'A finished shop video in the AI Editor, with buttons to open it in the Studio, export it or make other versions' },
+      screen: { name: 'ai-result', alt: 'A finished animated story in the AI Editor, with buttons to open it in the Studio, export it or make other versions' },
     },
   ],
   lists: [
     ['Styles', ['Promotion', 'Product showcase', 'Many products', 'Festival', 'Talking video', 'Voice story', 'Explainer', 'Fast reel', 'Customer review', 'Before and after', 'Property or place', 'Cinematic', 'Your own']],
-    ['What you can give it', ['Product photos', 'Video clips', 'A voice recording', 'Your logo', 'Your own music', 'A product link', 'A list of products (CSV)', 'Only an idea']],
+    ['What you can give it', ['Product photos', 'Video clips', 'A voice recording', 'Your logo', 'Your own music', 'A product link', 'A list of products (CSV)', 'Only an idea', 'A story']],
   ],
   points: [
     ['It reads your prices', 'Prices come from your photos, your words or your product page. It asks when two of them differ.'],
@@ -45,11 +49,11 @@ export const AI_EDITOR_PAGE = {
     ['Make and post', 'Watch the preview, change it by typing or in the Studio, then export.'],
   ],
   faqs: [
-    { q: 'What does an AI video cost?', a: 'It uses credits from your plan. You choose between Lune Lite, on every plan, and Lune High, which plans more carefully and comes with every paid plan. The exact number is shown on the button before you confirm, and the first plan is free.' },
+    { q: 'What does an AI video cost?', a: 'It uses credits from your plan. You choose between Lune Lite, on every plan, and Lune High, which writes and improves every scene itself, comes with every paid plan and takes more for a longer video. The exact number is shown on the button before you confirm, and the first plan is free.' },
     { q: 'Can I edit the video afterwards?', a: 'Yes. It is an ordinary Framity project with clips, titles, voice and music on a timeline. Nothing is locked.' },
     { q: 'Will it make up prices or offers?', a: 'It only uses numbers from your files, your words and your product page. If a price is not certain, it is marked and you confirm it before the video is made.' },
-    { q: 'Do I need video clips?', a: 'No. A few photos are enough, and with only an idea it makes a video from text, graphics, an AI voice and music.' },
-    { q: 'Where do my files go?', a: 'They are stored in your Framity account. To understand them, small copies are sent to Google\u2019s Gemini service and removed from there after they have been looked at. With Lune Lite, a description of them goes to Cueito, which writes the plan. When the background of a product photo is removed, that photo is sent to Cueito, the service that does it.' },
+    { q: 'Do I need video clips?', a: 'No. You need no files at all. With only an idea it draws and animates every scene in code, and adds an AI voice and music.' },
+    { q: 'Where do my files go?', a: 'They are stored in your Framity account. To understand them, small copies are sent to Google\u2019s Gemini service and removed from there after they have been looked at. With Lune Lite, they and a description of them go to Cueito, which looks at them and writes the plan. When the background of a product photo is removed, that photo is sent to Cueito, the service that does it.' },
   ],
   captions: ['instagram-reels', 'hindi'],
 };

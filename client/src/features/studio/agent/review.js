@@ -51,7 +51,7 @@ async function sound(doc, from, to) {
 }
 
 async function missingFiles(doc) {
-  const used = new Set(doc.clips.map((c) => c.mediaId).filter(Boolean));
+  const used = new Set(doc.clips.flatMap((c) => [c.mediaId, ...(c.code?.media || []).map((m) => m.id)]).filter(Boolean));
   const out = [];
   for (const m of doc.media) if (used.has(m.id) && !(await db.hasBlob(m.id))) out.push({ media_id: m.id, name: m.name });
   return out;

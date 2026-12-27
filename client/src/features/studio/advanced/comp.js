@@ -72,7 +72,8 @@ function trimTo(cd, comp, c, edge, time) {
   const end = clipEnd(c);
   if (edge === 'start') {
     let start = Math.max(0, Math.min(time, end - min));
-    const sourced = ['video', 'audio', 'compound'].includes(c.kind) && !c.freeze;
+    const sourced = ['video', 'audio', 'compound', 'code'].includes(c.kind) && !c.freeze;
+    if (c.kind === 'code') c.code = { ...c.code, len: ops.sceneLength(c) };
     if (sourced && start < c.start) {
       const room = c.reverse ? (media ? media.duration - c.in - sourceLength(c) : Infinity) : c.in;
       start = Math.max(start, c.start - Math.max(0, room) / c.speed);
