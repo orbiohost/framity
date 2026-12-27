@@ -62,6 +62,7 @@ export const WordSchema = z.object({
   end: z.number().min(0),
   confidence: z.number().optional(),
   punct: z.string().optional(),
+  speaker: z.string().max(40).optional(),
 });
 
 export const SegmentSchema = z.object({

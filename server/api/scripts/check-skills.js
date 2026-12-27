@@ -36,7 +36,7 @@ let bad = 0;
 const check = async (name, run) => { try { clearSkills(); await run(); console.log(`ok   ${name}`); } catch (err) { bad++; console.error(`FAIL ${name}\n     ${err.stack?.split('\n').slice(0, 4).join('\n     ')}`); } };
 
 await check('our own skills have nothing wrong with them, and every recipe works', () => {
-  assert.equal(OURS.filter((s) => s.type === 'skill').length, 34);
+  assert.equal(OURS.filter((s) => s.type === 'skill').length, 35);
   assert.equal(new Set(OWN.map((s) => s.id)).size, OWN.length);
   for (const s of OWN) assert.deepEqual(checkSkill(cleanSkill(s, s.type)).problems, [], s.id);
   for (const s of OWN) assert.deepEqual(cleanSkill(s, s.type).recipe, s.recipe, `${s.id}: saving it would change its steps`);
@@ -78,7 +78,7 @@ const ASKS = [
   ['put AI voice in hindi', 'ai-voice', 'add_voiceover'], ['change the voice emotion', 'ai-voice', 'update_voiceover'], ['mix the audio, lower music under voice', 'sound-mix', 'update_clip'],
   ['cut out the product photo', 'cut-out', 'cut_out_photo'], ['track the face and blur it', 'follow-object', 'track_video'], ['blur the background', null, 'set_layer'], ['remove the watermark object', null, 'remove_object'], ['split the screen', null, 'set_mask'],
   ['go back to the earlier version', null, 'restore_checkpoint'], ['countdown timer', null, 'add_motion'], ['make a vertical version', null, 'duplicate_project'],
-  ['translate captions to english', 'hinglish-captions', 'make_captions'], ['add my logo and brand colours', 'brand-look', 'apply_brand_kit'], ['slow motion with smooth frames', null, 'update_clip'], ['make me a video from these photos', null, 'add_media_clip'],
+  ['mark who is speaking in my podcast', 'speaker-names', 'find_speakers'], ['add speaker labels', 'speaker-names', 'find_speakers'], ['show the speaker names in the captions', 'speaker-names', 'update_captions'], ['translate captions to english', 'hinglish-captions', 'make_captions'], ['add my logo and brand colours', 'brand-look', 'apply_brand_kit'], ['slow motion with smooth frames', null, 'update_clip'], ['make me a video from these photos', null, 'add_media_clip'],
 ];
 const NONE = ['Slide the title in from the left', 'Split at the cursor', 'Title slides in too late', 'Text ko 3 second baad lao', 'Make the logo smaller', 'Save a new version', 'Zoom in a bit', 'Make the title yellow', 'Delete this', 'Price ko 699 kar do', 'Music thoda kam karo', 'Move the text up', 'Title bigger', 'Undo that', 'Make the second clip 2 seconds shorter', 'टाइटल बड़ा करो', 'Change the phone number to 98200 12345', 'Remove the captions', 'Hello', 'What can you do?', 'Mute the video', 'Split here', 'Is this ready to post?',
   'Cut out the pause in the middle', 'Cut out the first 3 seconds', 'Delete the first 2 seconds', 'Delete the track', 'Mute the voiceover', 'Make the subscribe button bigger', 'Change the animation in the title', 'Move the text to the end of the screen', 'Delete the follow button', 'Make the webcam video smaller', 'Rename the project', 'Play the video slower'];

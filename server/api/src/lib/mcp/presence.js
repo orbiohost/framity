@@ -103,6 +103,7 @@ const LABELS = {
   remove_object: 'Removing an object',
   ai_video: 'Running an AI model on a video',
   make_captions: 'Listening to the speech',
+  find_speakers: 'Finding who says what',
   detect_beats: 'Finding the beats',
   add_sfx: 'Adding sound effects',
   add_music: 'Adding music',

@@ -358,6 +358,19 @@ Checked against https://cueito.com/docs and with the real API.
 - **Slow to wake up:** the first track took 117 s, and another was refused with 504 until the machine was awake. Then 15 s of
   song took 16 s. The server tries again and works in the background, so the panel says it can take a few minutes.
 - **Voices:** 10 new ones (42 now), with samples.
-- **Not used:** speaker labels (they work, but our captions have no place for them yet, and pieces of one recording number
-  their speakers separately), async jobs, streaming, copies of one's own voice (made by hand in Cueito's dashboard, three for
+- **Speaker labels:** see below. **Not used:** streaming, copies of one's own voice (made by hand in Cueito's dashboard, three for
   the whole account). Still `feature_unavailable`: vocabulary, smart mode, translation, language hints.
+
+### Speaker labels in captions
+
+- Captions panel -> "Find the speakers" (or "Speakers" in the settings before captions are made), and the tool `find_speakers`
+  with the skill `speaker-names`. 3 credits a minute; the same sound again within an hour is free. Up to 90 minutes, 8 people.
+- The browser sends only the sound (Opus, 32 kbit/s) to `POST /api/studio/speakers`; the server uses Cueito's queue
+  (`/audio/jobs`), because a direct call ends after 120 s: 11 minutes of sound took 150 s. It answers with turns, and the
+  browser puts the name on every word it has (`word.speaker`, shared/studio/speakers.js), so corrected captions stay.
+- A change of speaker moves to the end of a sentence or a pause close by. Measured with our own voices joined without any
+  pause: 94 to 95 % of the words right in English and over 11 minutes, 90 % with Hindi and English mixed.
+- What shows is in `captions.speakers` ({ names, colors, palette }). A caption never holds two speakers (grouping.js and
+  grouping.py). Files: SRT gets "Name: ", WebVTT `<v Name>`, CSV and JSON a field. "To text" keeps colours, not the names.
+- Some recordings fail at Cueito every time with `internal_error` (one of our own voices followed by another did, also
+  without labels). The user is told, and nothing is charged.

@@ -1139,13 +1139,13 @@ if (typeof window !== 'undefined' && process.env.NODE_ENV !== 'production') {
  * the Captions panel, or undo). One undo step. split: 'caption' | 'line' | 'word'.
  */
 export async function convertCaptionsToText(split = 'caption') {
-  const [{ timelineCaptions, captionStyle }, { captionsToTextClips }, { isGradient }] = await Promise.all([import('./captions'), import('./captionsToText'), import('./engine/paint')]);
+  const [{ timelineCaptions, captionStyle, speakerStyle }, { captionsToTextClips }, { isGradient }] = await Promise.all([import('./captions'), import('./captionsToText'), import('./engine/paint')]);
   const doc = S().doc;
   const caps = timelineCaptions(doc);
   if (!caps.length) return S().notify('There are no captions to convert yet', 'error');
   const cap = doc.captions;
   const style = captionStyle(cap.style);
-  const items = captionsToTextClips(caps, style, { split, gradient: isGradient(cap.textGradient) ? cap.textGradient : null });
+  const items = captionsToTextClips(caps, style, { split, gradient: isGradient(cap.textGradient) ? cap.textGradient : null, ...(cap.speakers?.colors ? { styleOf: (c) => speakerStyle(cap, style, c) } : {}) });
   if (!items.length) return S().notify('There are no caption words to convert', 'error');
   const ids = S().commit((d) => {
     const lanes = [];

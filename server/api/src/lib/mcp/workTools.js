@@ -8,6 +8,7 @@ import { backTo } from '@framity/shared/studio/checkpoint';
 import { clipEnd, clipsOnTrack, projectDuration } from '@framity/shared/studio/model';
 import { activeGuide, guideById, guideFits, outsideSides, safeRect } from '@framity/shared/studio/guides';
 import { FILLER_WORDS, cutOut, findWords, hasAnyCaptions, timelineSegments } from '@framity/shared/studio/transcript';
+import { lineSpeaker } from '@framity/shared/studio/speakers';
 import { soloHides, soloTest } from '@framity/shared/studio/visibility';
 import { edit } from './edit.js';
 import { ask } from './editorLink.js';
@@ -183,7 +184,7 @@ export const workTools = (asPicture) => [
       const max = a.words ? MAX_LINES / 4 : MAX_LINES;
       return {
         version: project.version,
-        lines: lines.slice(0, max).map((s) => ({ ...span(s), text: s.text, ...(a.words ? { words: (s.words || []).map((w) => [round(w.start), round(w.end), w.word]) } : {}) })),
+        lines: lines.slice(0, max).map((s) => ({ ...span(s), ...(lineSpeaker(s) ? { speaker: lineSpeaker(s) } : {}), text: s.text, ...(a.words ? { words: (s.words || []).map((w) => [round(w.start), round(w.end), w.word]) } : {}) })),
         ...(lines.length > max ? { next_from: round(lines[max].start), lines_left: lines.length - max } : {}),
       };
     },

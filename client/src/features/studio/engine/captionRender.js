@@ -13,7 +13,7 @@ import {
   captionFontStack, captionFontWeight, containsDevanagari, effectiveCaptionFont, fontLineHeight, getActiveWordIndex,
   getContrastTextColor, splitWordsIntoLines,
 } from '@framity/shared';
-import { captionStyle, findIndexAt, timelineCaptions } from '../captions';
+import { captionStyle, findIndexAt, speakerOf, speakerStyle, timelineCaptions } from '../captions';
 import { designFontSpecs, drawDesignCaption } from '@/features/motion/engine/renderDesign';
 import { getDesign } from '@/features/motion/registry';
 import '@/features/captions/captions.css';
@@ -192,10 +192,34 @@ export function drawCaptions(ctx, doc, t, W, H) {
   if (index < 0) return null;
   const caption = captions[index];
   // the studio's own gradient fill for the words (the captions app's styles have no gradients)
-  const style = isGradient(cap.textGradient) ? { ...captionStyle(cap.style), textGradient: cap.textGradient } : captionStyle(cap.style);
+  const look = isGradient(cap.textGradient) ? { ...captionStyle(cap.style), textGradient: cap.textGradient } : captionStyle(cap.style);
+  const style = speakerStyle(cap, look, caption);
   const activeWordIndex = getActiveWordIndex(caption, t);
   const lines = splitWordsIntoLines(caption.words, style.maxWordsPerLine, style.maxCharsPerLine);
-  return drawCaption(ctx, style, caption, activeWordIndex, lines, t, W, H, { captions, index });
+  const box = drawCaption(ctx, style, caption, activeWordIndex, lines, t, W, H, { captions, index });
+  const who = box && cap.speakers?.names ? speakerOf(cap, caption) : null;
+  if (who) drawSpeakerName(ctx, style, who, box, H);
+  return box;
+}
+
+/** The name of who speaks, on a small label above the caption (below it when there is no room). */
+function drawSpeakerName(ctx, style, { name, color }, box, H) {
+  const family = effectiveCaptionFont(style.fontFamily, name);
+  const px = Math.max(8, style.fontSize * 0.5 * (H / 1920)), padX = px * 0.55, high = px * 1.6, gap = px * 0.45;
+  ctx.save();
+  ctx.font = `${Math.max(600, Number(captionFontWeight(style.fontFamily, style.fontWeight)) || 0)} ${px}px ${captionFontStack(family)}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  const wide = ctx.measureText(name).width + padX * 2;
+  const x = style.alignment === 'left' ? box.x0 : style.alignment === 'right' ? box.x1 - wide : (box.x0 + box.x1 - wide) / 2;
+  const y = box.y0 - gap - high >= 0 ? box.y0 - gap - high : box.y1 + gap;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.roundRect(x, y, wide, high, high * 0.28);
+  ctx.fill();
+  ctx.fillStyle = getContrastTextColor(color);
+  ctx.fillText(name, x + padX, y + high * 0.53);
+  ctx.restore();
 }
 
 export function drawCaption(ctx, style, caption, activeWordIndex, lines, t, W, H, around = {}) {

@@ -8,6 +8,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { AudioLines, Captions, Check, ChevronDown, Clock, Crosshair, Download, Eye, EyeOff, Film, Languages, Loader2, Merge, Mic2, MoreHorizontal, Palette, Pencil, Play, Plus, Replace, Scissors, Search, Settings2, SplitSquareVertical, Trash2, Upload, X, Type } from 'lucide-react';
 import { SPOKEN_LANGUAGES } from '@framity/shared';
+import { lineSpeaker } from '@framity/shared/studio/speakers';
 import { LanguageModal } from '@/features/captions/editor/components/LanguageModal';
 import { CaptionFilesExport } from '@/features/captions/editor/components/CaptionFilesExport';
 import { useLanguageTools } from '@/features/captions/editor/hooks/useLanguageTools';
@@ -22,12 +23,16 @@ import { friendly, generateFor, serverProgress, setTranscript } from '../../capt
 import { projectDuration, uid } from '../../model';
 import { askConvertCaptions } from '../captionConvert';
 import { useT } from '../../i18n';
+import { LineSpeaker, SpeakerBar, speakerMenuItem } from './Speakers';
 import { Dropdown, InfoTip, Modal, askConfirm, openMenu, pickFiles } from '../ui';
 
 const S = () => useStudio.getState();
 const PREF_LANG = 'capflow:studio:caption-lang';
 const PREF_WRITING = 'capflow:studio:caption-writing';
+const PREF_SPEAKERS = 'capflow:studio:caption-speakers';
 const WRITING = [['native', 'Native script'], ['roman', 'Hinglish (Roman)'], ['english', 'English translation']];
+
+const SPEAKERS = [['off', 'Don’t mark them'], ['auto', 'Mark who speaks'], ...[2, 3, 4, 5, 6, 7, 8].map((n) => [String(n), `Mark ${n} people`])];
 
 const readPref = (k, d) => (typeof window !== 'undefined' && localStorage.getItem(k)) || d;
 const writePref = (k, v) => {
@@ -73,6 +78,7 @@ export function CaptionsPanel() {
   const tasks = useStudio((s) => s.tasks);
   const [lang, setLang] = useState(() => readPref(PREF_LANG, 'auto'));
   const [writing, setWriting] = useState(() => readPref(PREF_WRITING, 'native'));
+  const [speakers, setSpeakers] = useState(() => readPref(PREF_SPEAKERS, 'off'));
   const [showSettings, setShowSettings] = useState(false);
   const [modal, setModal] = useState(null);
   const tools = useLanguageTools();
@@ -84,7 +90,7 @@ export function CaptionsPanel() {
   const anyBusy = tasks.some((x) => x.kind === 'captions');
   const generate = async (mediaId) => {
     if (transcriptOf(cap, mediaId) && !(await askConfirm({ title: 'Re-generate captions?', message: 'The current captions of this video, including your edits, are replaced by a new transcription.', confirmLabel: 'Re-generate' }))) return;
-    generateFor(mediaId, { lang, writing });
+    generateFor(mediaId, { lang, writing, speakers: speakers === 'off' ? null : speakers });
   };
 
   // the selected clip's video has no captions yet: offer them right away
@@ -140,6 +146,7 @@ export function CaptionsPanel() {
   const sourceMenu = (e, m, tr) => openMenu(e, [
     { label: tr ? 'Re-generate captions' : 'Generate captions', icon: Mic2, disabled: !!taskFor(m.id), onClick: () => generate(m.id) },
     tr && cap.mediaId !== m.id && { label: 'Edit these captions', icon: Pencil, onClick: () => S().commit((d) => (d.captions = activateTranscript(d.captions, m.id))) },
+    speakerMenuItem(m, tr, !!taskFor(m.id)),
     tr && '-',
     tr && { label: 'Remove captions', icon: Trash2, onClick: async () => (await askConfirm({ title: 'Remove captions?', message: `The captions of "${m.name}" are deleted.`, confirmLabel: 'Remove', danger: true })) && S().commit((d) => (d.captions = removeTranscript(d.captions, m.id))) },
   ]);
@@ -206,6 +213,10 @@ export function CaptionsPanel() {
               <label>
                 <span>Write captions in</span>
                 <Dropdown value={writing} onChange={(v) => (setWriting(v), writePref(PREF_WRITING, v))} options={WRITING} ariaLabel="Write captions in" />
+              </label>
+              <label>
+                <span className="inline-flex items-center gap-1">{t('Speakers')}<InfoTip>{t('For interviews, podcasts and talks: marks who says each line. 3 credits a minute more.')}</InfoTip></span>
+                <Dropdown value={speakers} onChange={(v) => (setSpeakers(v), writePref(PREF_SPEAKERS, v))} options={SPEAKERS} ariaLabel="Speakers" />
               </label>
             </div>
           )}
@@ -317,7 +328,8 @@ function retimeLine(seg, text) {
     ? seg.words.map((w, i) => ({ ...w, word: parts[i] }))
     : parts.map((word, i) => {
         const d = (seg.end - seg.start) / parts.length;
-        return { word, start: seg.start + i * d, end: seg.start + (i + 1) * d };
+        const speaker = lineSpeaker(seg);
+        return { word, start: seg.start + i * d, end: seg.start + (i + 1) * d, ...(speaker ? { speaker } : {}) };
       });
   return { ...seg, text: parts.join(' '), words };
 }
@@ -397,6 +409,8 @@ function Transcript({ tools, busy }) {
         </div>
       </div>
 
+      <SpeakerBar busy={busy} />
+
       {tools.showHinglishSuccess && <div className="st-cap-ok"><Check className="w-3.5 h-3.5" />Converted to Hinglish</div>}
 
       {find && (
@@ -461,6 +475,7 @@ const Line = memo(function Line({ seg, isLast, spokenIndex, query, editing, onEd
         <button type="button" className="st-cap-time" onClick={() => onSeek(seg.start)} title="Jump here">
           <Play className="w-2.5 h-2.5 fill-current" />{stamp(seg.start)}<span className="opacity-50">→</span>{stamp(seg.end)}
         </button>
+        <LineSpeaker seg={seg} />
         <span className="st-cap-dur">{(seg.end - seg.start).toFixed(1)}s</span>
         <div className="flex-1" />
         <div className="st-cap-line-actions">

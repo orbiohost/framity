@@ -2,6 +2,7 @@
 // shows shot by shot, the beats and the pauses. Speech comes from the captions, beats and pauses are
 // worked out in the editor without AI. Only the pictures cost credits: each file is looked at once, on
 // the pictures the editor draws, and what was seen is kept with the project (lib/projectSummary.js).
+import { lineSpeaker } from '@framity/shared/studio/speakers';
 import { hasAnyCaptions, timelineSegments } from '@framity/shared/studio/transcript';
 import { TOOLS_BY_NAME } from '../mcp/tools.js';
 import { AiBusy, generate } from './gemini.js';
@@ -49,11 +50,11 @@ export function speechOf(doc, ask, max) {
   const away = (s) => (named(s) || says(s) ? -2 : ask.range && s.end > ask.range[0] && s.start < ask.range[1] ? -1 : Math.min(...at.map((t) => (t >= s.start && t <= s.end ? 0 : Math.min(Math.abs(t - s.start), Math.abs(t - s.end))))));
   let left = max;
   const kept = new Set();
-  for (const s of [...lines].sort((a, b) => away(a) - away(b))) { const size = flat(s.text, 300).length + 18; if (size > left) break; left -= size; kept.add(s); }
+  for (const s of [...lines].sort((a, b) => away(a) - away(b))) { const size = flat(s.text, 300).length + lineSpeaker(s).length + 18; if (size > left) break; left -= size; kept.add(s); }
   const shown = lines.filter((s) => kept.has(s)), exact = lines.filter((s) => named(s) || says(s) || at.slice(isAbout(ask.text || '').speech ? 0 : 1).some((t) => t >= s.start && t <= s.end)).slice(0, 3);
   return [
     `What is said (${lines.length} lines${shown.length < lines.length ? `, the ${shown.length} that fit here; get_transcript has all` : ''}), in seconds of the video:`,
-    ...shown.map((s) => `${round(s.start)} to ${round(s.end)}: "${flat(s.text, 300)}"`),
+    ...shown.map((s) => `${round(s.start)} to ${round(s.end)}: ${lineSpeaker(s) ? `${flat(lineSpeaker(s), 40)}: ` : ''}"${flat(s.text, 300)}"`),
     ...exact.map((s) => `Word by word: ${(s.words || []).slice(0, 40).map((w) => `${w.word} ${round(w.start)}-${round(w.end)}`).join(', ')}`),
   ].join('\n');
 }

@@ -127,6 +127,7 @@ export const FEATURE_PAGES = [
       ['Music that fits', 'Pick a style and a tempo, and it is made to end with your video, up to 3 minutes long.'],
       ['AI music and songs', 'Describe the music, or write the lyrics and hear them sung in Hindi, Punjabi, English and other languages. 1 credit for every 3 seconds.'],
       [`${n.sounds} sound effects`, 'Whooshes, hits, risers, clicks, typing and more, with search and favourites.'],
+      ['Who says what', 'For interviews and podcasts: the name of each speaker on the captions, with a colour each. 3 credits a minute.'],
       ['Captions that match', 'Make word-by-word captions from the voice, in the script you want.'],
     ],
     steps: [

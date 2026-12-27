@@ -20,10 +20,11 @@ import { TEXT_STYLES } from '@framity/shared/studio/textStyles';
 import { soloHides } from '@framity/shared/studio/visibility';
 import { isOutlines } from '@framity/shared/studio/morph';
 import { CaptionStyleSchema, DEFAULT_STYLE, TEMPLATES, findTemplate, withoutFraming } from '@framity/shared';
+import { cleanSpeaker, lineSpeaker, renameSpeaker, setLineSpeaker, speakerPalette, speakersIn } from '@framity/shared/studio/speakers';
 import { edit } from './edit.js';
 import { ask } from './editorLink.js';
 import { activity } from './presence.js';
-import { BASE, CLIP_CHANGES, P, TEXT_ANIMATION, TEXT_STYLE, applyClipChanges, clipOf, editableClip, fontNote, mediaOfDoc, num, obj, oneOf, pick, placeLayer, projectId, round, str } from './helpers.js';
+import { BASE, CLIP_CHANGES, P, TEXT_ANIMATION, TEXT_STYLE, applyClipChanges, clipOf, color, editableClip, fontNote, mediaOfDoc, num, obj, oneOf, pick, placeLayer, projectId, round, str } from './helpers.js';
 import { LAYER_CATALOG_KINDS, LAYER_TOOLS, describeLayer, dropLayerEffect, layerCatalog } from './layerTools.js';
 import { MEDIA_TOOLS, uploadsOf } from './mediaTools.js';
 import { CAPTIONS, collisions, moveInside, overlays } from './safeArea.js';
@@ -56,6 +57,27 @@ import { didYouMean } from './closest.js';
 export function canvasPx(a) {
   if (!a.width || !a.height) throw badRequest('A custom canvas needs both width and height (pixels)');
   return [num(a.width, 'width', { min: CANVAS_MIN, max: CANVAS_MAX }), num(a.height, 'height', { min: CANVAS_MIN, max: CANVAS_MAX })];
+}
+
+/** Who speaks in the captions, and what of it shows on the video. */
+function speakersShown(cap) {
+  const palette = speakerPalette(cap);
+  return palette.size ? { speakers: { show_names: !!cap.speakers?.names, show_colors: !!cap.speakers?.colors, colors: Object.fromEntries(palette) } } : {};
+}
+function setSpeakers(cap, a) {
+  const known = (name) => {
+    const there = speakersIn(cap);
+    if (!there.length) throw badRequest('Nobody is marked in these captions yet: find_speakers does it');
+    return oneOf(name, there, 'speaker');
+  };
+  for (const r of Array.isArray(a?.rename) ? a.rename.slice(0, 20) : []) {
+    const from = known(r?.from), to = cleanSpeaker(str(r?.to, 'to', 200));
+    if (!to) throw badRequest('Give the new name in to');
+    if (to !== from) renameSpeaker(cap, from, to);
+  }
+  const palette = { ...cap.speakers?.palette };
+  for (const [name, value] of Object.entries(a?.colors || {})) palette[known(name)] = color(value, `colors.${name}`);
+  cap.speakers = { names: a?.show_names === undefined ? !!cap.speakers?.names : !!a.show_names, colors: a?.show_colors === undefined ? !!cap.speakers?.colors : !!a.show_colors, palette };
 }
 
 /** The style settings of captions an assistant may set, with their types, from the shared schema. */
@@ -269,14 +291,14 @@ export const TOOLS = [
   {
     name: 'get_captions',
     title: 'Read captions',
-    description: 'The caption transcript: segments with id, start, end (seconds in the captioned media) and text.',
+    description: 'The caption transcript: segments with id, start, end (seconds in the captioned media), text and, when known, speaker.',
     scope: 'read',
     inputSchema: obj(P, ['project_id']),
     annotations: { readOnlyHint: true },
     run: async (user, a) => {
       const { doc } = await loadProject(user.id, projectId(a));
       const cap = doc.captions || {};
-      return { media_id: cap.mediaId, enabled: cap.enabled !== false, preset: cap.presetId, segments: (cap.segments || []).map((s) => ({ id: s.id, start: round(s.start), end: round(s.end), text: s.text })) };
+      return { media_id: cap.mediaId, enabled: cap.enabled !== false, preset: cap.presetId, ...speakersShown(cap), segments: (cap.segments || []).map((s) => ({ id: s.id, start: round(s.start), end: round(s.end), ...(lineSpeaker(s) ? { speaker: lineSpeaker(s) } : {}), text: s.text })) };
     },
   },
   {
@@ -613,9 +635,9 @@ export const TOOLS = [
   {
     name: 'update_captions',
     title: 'Edit captions',
-    description: 'Fix caption text (word timings are spread over the segment), move a segment\'s start / end, delete segments, turn captions on / off, or change the look of all of them: a ready-made template (list_catalog kind "caption_templates"), single style settings, place and size. add puts in captions of your own when the project has no transcript of speech (make_captions makes one). Segment ids come from get_captions.',
+    description: 'Fix caption text (word timings are spread over the segment), move a segment\'s start / end, delete segments, turn captions on / off, or change the look of all of them: a ready-made template (list_catalog kind "caption_templates"), single style settings, place and size. add puts in captions of your own when the project has no transcript of speech (make_captions makes one). Segment ids come from get_captions. speakers: who says what (find_speakers finds it): names above the captions, a colour each, real names instead of "Speaker 1".',
     scope: 'write',
-    inputSchema: obj({ ...P, ...BASE, edits: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' }, start: { type: 'number' }, end: { type: 'number' }, delete: { type: 'boolean' } }, required: ['id'] } }, enabled: { type: 'boolean' }, position_x: { type: 'number', description: 'Middle of the caption block, % of the frame width (50 = centre)' }, position_y: { type: 'number', description: 'Middle of the caption block, % of the frame height (0 = top). Stay inside the safe_area of the social guide' }, font_size: { type: 'number', description: 'px on a 1920 px tall frame' }, template: { type: 'string' }, style: { type: 'object', description: `Any of: ${CAPTION_KEYS.join(', ')}. Colours are #rrggbb`, properties: CAPTION_STYLE }, add: { type: 'array', description: 'Captions in timeline seconds', items: { type: 'object', properties: { start: { type: 'number' }, end: { type: 'number' }, text: { type: 'string' } }, required: ['start', 'end', 'text'] } } }, ['project_id']),
+    inputSchema: obj({ ...P, ...BASE, edits: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' }, start: { type: 'number' }, end: { type: 'number' }, speaker: { type: 'string', description: 'Who says it; "" for nobody' }, delete: { type: 'boolean' } }, required: ['id'] } }, speakers: { type: 'object', properties: { show_names: { type: 'boolean' }, show_colors: { type: 'boolean' }, rename: { type: 'array', items: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' } }, required: ['from', 'to'] } }, colors: { type: 'object', description: '{ name: "#rrggbb" }', additionalProperties: { type: 'string' } } } }, enabled: { type: 'boolean' }, position_x: { type: 'number', description: 'Middle of the caption block, % of the frame width (50 = centre)' }, position_y: { type: 'number', description: 'Middle of the caption block, % of the frame height (0 = top). Stay inside the safe_area of the social guide' }, font_size: { type: 'number', description: 'px on a 1920 px tall frame' }, template: { type: 'string' }, style: { type: 'object', description: `Any of: ${CAPTION_KEYS.join(', ')}. Colours are #rrggbb`, properties: CAPTION_STYLE }, add: { type: 'array', description: 'Captions in timeline seconds', items: { type: 'object', properties: { start: { type: 'number' }, end: { type: 'number' }, text: { type: 'string' } }, required: ['start', 'end', 'text'] } } }, ['project_id']),
     apply: (doc, a) => {
       const cap = doc.captions;
       if (!cap) throw notFound('This project has no captions');
@@ -635,6 +657,7 @@ export const TOOLS = [
         cap.style = { ...DEFAULT_STYLE, ...cap.style, ...Object.fromEntries(Object.keys(a.style).map((k) => [k, parsed.data[k]])) };
       }
       const place = {};
+      for (const k of ['position_x', 'position_y']) if (a[k] > 0 && a[k] < 1) throw badRequest(`${k} is in % of the frame: ${Math.round(a[k] * 100)}, not ${a[k]}`);
       if (a.position_x !== undefined) place.positionX = num(a.position_x, 'position_x', { min: 0, max: 100 });
       if (a.position_y !== undefined) place.positionY = num(a.position_y, 'position_y', { min: 0, max: 100 });
       if (a.font_size !== undefined) place.fontSize = num(a.font_size, 'font_size', { min: 12, max: 400 });
@@ -648,6 +671,7 @@ export const TOOLS = [
           return { id: uid('s_'), start, end, text: words.join(' '), words: words.map((word, j) => ({ word, start: round(start + ((end - start) * j) / words.length), end: round(start + ((end - start) * (j + 1)) / words.length) })) };
         })].sort((x, y) => x.start - y.start);
       }
+      if (a.speakers !== undefined) setSpeakers(cap, a.speakers);
       let changed = 0;
       for (const e of Array.isArray(a.edits) ? a.edits : []) {
         const i = (cap.segments || []).findIndex((s) => String(s.id) === String(e.id));
@@ -660,15 +684,17 @@ export const TOOLS = [
         const s = cap.segments[i];
         if (e.start !== undefined) s.start = num(e.start, 'start', { min: 0 });
         if (e.end !== undefined) s.end = num(e.end, 'end', { min: s.start + 0.05 });
+        if (e.speaker !== undefined) s.words = setLineSpeaker([s], s.id, cleanSpeaker(str(e.speaker, 'speaker', 200)))[0].words;
         if (e.text !== undefined || e.start !== undefined || e.end !== undefined) {
+          const who = lineSpeaker(s);
           const words = str(e.text ?? s.text, 'text', 2000).split(/\s+/).filter(Boolean);
           s.text = words.join(' ');
           const span = Math.max(0.05, s.end - s.start);
-          s.words = words.map((word, j) => ({ word, start: round(s.start + (span * j) / words.length), end: round(s.start + (span * (j + 1)) / words.length) }));
+          s.words = words.map((word, j) => ({ word, start: round(s.start + (span * j) / words.length), end: round(s.start + (span * (j + 1)) / words.length), ...(who ? { speaker: who } : {}) }));
         }
         changed++;
       }
-      return { changed, segments: cap.segments?.length || 0, enabled: cap.enabled !== false, ...captionPlace(doc) };
+      return { changed, segments: cap.segments?.length || 0, enabled: cap.enabled !== false, ...speakersShown(cap), ...captionPlace(doc) };
     },
   },
   {

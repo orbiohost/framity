@@ -44,6 +44,7 @@ import crypto from 'crypto';
 import path from 'path';
 import { prisma } from '../db.js';
 import { CUTOUT_MAX_BYTES } from '@framity/shared/studio/photoCutout';
+import { SPEAKER_MAX_BYTES } from '@framity/shared/studio/speakers';
 import { badRequest, notFound } from '../lib/errors.js';
 import { assertStorageFor, currentUsage } from '../lib/plans.js';
 import { rateLimit } from '../lib/rate-limit.js';
@@ -57,6 +58,7 @@ import { serverWork, startWork } from '../lib/mcp/serverWork.js';
 import { receiveSound } from '../lib/mcp/sounds.js';
 import { cleanMusic, makeMusic, musicFile } from '../lib/aiMusic.js';
 import { cutOutPhoto, cutoutFile } from '../lib/photoCutout.js';
+import { SPEAKER_TYPES, findSpeakers } from '../lib/speakers.js';
 import { cleanLine, hasVoice, speak, spokenFile } from '../lib/speech.js';
 import { answerRequest, isPaused, setPaused } from '../lib/mcp/editorLink.js';
 import { accessTo, addComment, changeComment, cleanClient, deleteComment, enter, joinWith, listComments, makeLink, moved, removeLink, removeMember, setRole, sharedWith, sharingOf } from '../lib/sharing.js';
@@ -293,6 +295,19 @@ router.get('/music/:musicId/file', (req, res) => {
   const file = musicFile(req.user.id, req.params.musicId);
   if (!file) throw notFound('This music is no longer kept. Make it again.');
   res.set({ 'Content-Type': 'audio/wav', 'Cache-Control': 'private, no-store' }).send(file);
+});
+
+// ---- who speaks when: the sound is the body -> { turns, seconds, credits } or { running, work_id } ---
+
+router.post('/speakers', perUser('studio-speakers', 60, 60 * 60 * 1000), express.raw({ type: SPEAKER_TYPES, limit: SPEAKER_MAX_BYTES }), async (req, res) => {
+  if (!Buffer.isBuffer(req.body)) throw badRequest('Send the sound of a recording');
+  const title = typeof req.query.title === 'string' && req.query.title ? req.query.title.slice(0, 120) : null;
+  const type = String(req.headers['content-type']).split(';')[0].trim().toLowerCase();
+  res.json(await startWork(req.user.id, 'speakers', (report) => findSpeakers(req.user, req.body, { type, count: req.query.count, title, report }), { wait: 20_000 }));
+});
+
+router.get('/speakers/work/:workId', async (req, res) => {
+  res.json(await serverWork(req.user.id, 'speakers', req.params.workId, { wait: 20_000 }));
 });
 
 // ---- a photo without its background: the photo is the body -> { id, credits } or { running, work_id } ---

@@ -1,6 +1,7 @@
 // A Studio project in short, for the Assistant: its shape, colours, fonts, usual animation, sound and
 // parts. Made from the project itself each time it is read: no AI, no credits, never out of date. The
 // user never sees it. Kept in StudioProject.notes is only `seen`: what the files show (ai/sight.js).
+import { speakersIn } from '@framity/shared/studio/speakers';
 import { clipEnd, clipsOnTrack, frameSize, projectDuration } from '@framity/shared/studio/model';
 import { timelineSegments } from '@framity/shared/studio/transcript';
 import { prisma } from '../db.js';
@@ -59,8 +60,8 @@ function styleOf(doc) {
   if (looks || effects) out.push(`- Look: ${[looks && `filter ${looks}`, effects && `effects ${effects}`].filter(Boolean).join('; ')}`);
   const sounds = doc.clips.filter((c) => c.kind === 'audio'), name = (c) => line(c.name || doc.media.find((m) => m.id === c.mediaId)?.name || 'sound', 40), role = (r) => sounds.filter((c) => c.audio?.role === r);
   if (sounds.length) out.push(`- Sound: ${[role('music').length && `music ${[...new Set(role('music').map(name))].slice(0, 2).join(', ')}`, role('voice').length && `${role('voice').length} voice clips`, role('sfx').length && `${role('sfx').length} sound effects`, sounds.filter((c) => !['music', 'voice', 'sfx'].includes(c.audio?.role)).slice(0, 3).map(name).join(', ')].filter(Boolean).join('; ')}`);
-  const lines = doc.captions?.segments?.length || 0;
-  if (lines) out.push(`- Captions: ${lines} lines, ${doc.captions.enabled === false ? 'hidden' : `style ${doc.captions.presetId || 'own'}`}`);
+  const lines = doc.captions?.segments?.length || 0, who = speakersIn(doc.captions);
+  if (lines) out.push(`- Captions: ${lines} lines, ${doc.captions.enabled === false ? 'hidden' : `style ${doc.captions.presetId || 'own'}`}${who.length ? `, speakers ${who.slice(0, 8).map((n) => line(n, 40)).join(', ')}` : ''}`);
   return out;
 }
 

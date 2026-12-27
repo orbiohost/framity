@@ -6,12 +6,13 @@ const appHeaders = () =>
   typeof window !== 'undefined' && !window.__TAURI__?.core && window.Capacitor?.isNativePlatform?.() ? { 'X-Framity-App': 'android' } : {};
 
 export async function api(url, { body, ...init } = {}) {
-  const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
+  // forms and files go as they are, everything else as JSON
+  const asIs = (typeof FormData !== 'undefined' && body instanceof FormData) || (typeof Blob !== 'undefined' && body instanceof Blob);
   const res = await fetch(url, {
     credentials: 'same-origin',
     ...init,
-    headers: { ...appHeaders(), ...(body && !isForm ? { 'Content-Type': 'application/json' } : {}), ...init.headers },
-    body: body && !isForm && typeof body !== 'string' ? JSON.stringify(body) : body,
+    headers: { ...appHeaders(), ...(body && !asIs ? { 'Content-Type': 'application/json' } : {}), ...init.headers },
+    body: body && !asIs && typeof body !== 'string' ? JSON.stringify(body) : body,
   });
 
   const data = await res.json().catch(() => ({}));

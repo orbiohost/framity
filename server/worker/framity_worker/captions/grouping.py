@@ -45,7 +45,7 @@ def _flatten_words(raw_segments):
             start = max(float(w.get("start") or 0), prev_start)
             end = max(float(w.get("end") or 0), start)
             prev_start = start
-            words.append({"raw": raw, "start": start, "end": end})
+            words.append({"raw": raw, "start": start, "end": end, "speaker": w.get("speaker") or ""})
     return words
 
 
@@ -87,7 +87,7 @@ def group_captions(raw_segments, style):
     for i, w in enumerate(words):
         text = clean_word(w["raw"], style)
         if text:
-            current.append({"word": text, "start": w["start"], "end": w["end"], "raw": w["raw"]})
+            current.append({"word": text, "start": w["start"], "end": w["end"], "raw": w["raw"], "speaker": w["speaker"]})
             current_chars += len(text) + 1
 
         next_word = words[i + 1] if i + 1 < len(words) else None
@@ -97,7 +97,9 @@ def group_captions(raw_segments, style):
         )
         long_pause = pause_split > 0 and next_word is not None and next_word["start"] - w["end"] > pause_split
 
-        if ends_sentence or long_pause or next_word is None or len(current) >= max_words or current_chars >= max_chars:
+        other_speaker = next_word is not None and next_word["speaker"] != w["speaker"]
+
+        if ends_sentence or long_pause or other_speaker or next_word is None or len(current) >= max_words or current_chars >= max_chars:
             close_caption()
 
     # A lone word joins the caption before it (same sentence, no real pause, a little room left)
@@ -108,6 +110,7 @@ def group_captions(raw_segments, style):
             chars = len(prev["text"]) + 1 + len(cap["text"])
             if (
                 len(cap["words"]) == 1 and not prev["_sentence_end"] and cap["start"] - prev["end"] <= 0.4
+                and cap["words"][0]["speaker"] == prev["words"][-1]["speaker"]
                 and len(prev["words"]) + 1 <= max_words + 1 and chars <= max_chars * 1.15
             ):
                 prev["words"] = prev["words"] + cap["words"]
@@ -133,6 +136,7 @@ def group_captions(raw_segments, style):
         caption.pop("_sentence_end", None)
         for w in caption["words"]:
             w.pop("raw", None)
+            w.pop("speaker", None)
     return captions
 
 

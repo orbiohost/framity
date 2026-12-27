@@ -144,7 +144,7 @@ function DailyChart({ daily }) {
 }
 
 // charges that are not captions (their kinds: server/api/src/lib/speech.js charge)
-const USED_FOR = { voice: 'Text to voice', music: 'AI music', cutout: 'Photo cutout', 'ai-video': 'AI video', 'ai-plan': 'Another plan', 'ai-scene': 'A scene again', 'ai-change': 'Assistant' };
+const USED_FOR = { voice: 'Text to voice', music: 'AI music', speakers: 'Speaker labels', cutout: 'Photo cutout', 'ai-video': 'AI video', 'ai-plan': 'Another plan', 'ai-scene': 'A scene again', 'ai-change': 'Assistant' };
 
 export default function UsagePage() {
   const [days, setDays] = useState(30);

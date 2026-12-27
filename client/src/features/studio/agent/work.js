@@ -61,6 +61,7 @@ const OPS = {
     const made = transcriptOf(S().doc.captions, e.media);
     return { ...out, segments: made?.segments?.length || 0, language: made?.language };
   },
+  speakers: async (e, job) => (await import('../speakerJobs')).findSpeakers(e.media, { count: e.count }, job),
   // on the project's timeline, whatever composition the user has open
   figma: async (e) => {
     const { figmaToken, importFigma } = await import('../figmaImport');

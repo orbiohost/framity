@@ -18,6 +18,8 @@ export const REQUESTS = [
   ['make a jingle for my logo', 'generate_sound'],
   ['subtitles in Hinglish', 'make_captions'],
   ['change the caption style', 'update_captions'],
+  ['who says what in this interview', 'find_speakers'],
+  ['label the speakers of my podcast', 'find_speakers'],
   ['remove the ums and uhs', 'remove_words'],
   ['cut out the silence', 'remove_silence'],
   ['cut the boring part from 0:12 to 0:20', 'cut_ranges'],

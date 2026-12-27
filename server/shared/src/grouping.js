@@ -116,8 +116,10 @@ export function regroupSegments(rawSegments, options = {}) {
     // Also look at pause duration between this word and next
     const nextWord = allWords[i + 1];
     const hasSignificantPause = pauseSplit > 0 && nextWord && (nextWord.start - rawW.end) > pauseSplit;
+    // somebody else starts to speak (studio/speakers.js)
+    const otherSpeaker = nextWord && (nextWord.speaker || '') !== (rawW.speaker || '');
 
-    if (hasPunctuationBreak || reachedWordLimit || reachedCharLimit || hasSignificantPause || i === allWords.length - 1) {
+    if (hasPunctuationBreak || reachedWordLimit || reachedCharLimit || hasSignificantPause || otherSpeaker || i === allWords.length - 1) {
       if (currentWords.length > 0) {
         const segStart = currentWords[0].start;
         const segEnd = Math.max(currentWords[currentWords.length - 1].end, currentWords[currentWords.length - 1].start + 0.1);
@@ -144,7 +146,7 @@ export function regroupSegments(rawSegments, options = {}) {
       const seg = newSegments[i];
       const prev = newSegments[i - 1];
       const chars = prev.text.length + 1 + seg.text.length;
-      if (seg.words.length !== 1 || prev.sentenceEnd || seg.start - prev.end > 0.4) continue;
+      if (seg.words.length !== 1 || prev.sentenceEnd || seg.start - prev.end > 0.4 || (seg.words[0].speaker || '') !== (prev.words.at(-1).speaker || '')) continue;
       if (prev.words.length + 1 > maxWordsPerSegment + 1 || chars > maxCharsPerLine * maxLines * 1.15) continue;
       prev.words = [...prev.words, ...seg.words];
       prev.text = `${prev.text} ${seg.text}`;

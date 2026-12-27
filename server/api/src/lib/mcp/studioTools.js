@@ -12,6 +12,8 @@ import { buildBarChart, columnsOf, dataSource } from '@framity/shared/studio/dat
 import { parseCube } from '@framity/shared/studio/lut';
 import { activeGuide, safeRect } from '@framity/shared/studio/guides';
 import { SPOKEN_LANGUAGES } from '@framity/shared';
+import { MAX_SPEAKERS } from '@framity/shared/studio/speakers';
+import { transcripts } from '@framity/shared/studio/transcript';
 import { ask } from './editorLink.js';
 import { inEditor } from './saasTools.js';
 import { isServerWork, serverWork } from './serverWork.js';
@@ -520,6 +522,21 @@ const captionsTool = {
     }, { ownEditor: true });
   },
 };
+const speakersTool = {
+  name: 'find_speakers',
+  title: 'Find who says what',
+  description: 'For an interview, podcast or talk with captions: listens to the file again and marks who says each line, as "Speaker 1", "Speaker 2"… The words of the captions stay as they are. It uses the user\'s credits (3 for each minute of sound), so do it only when they asked for it or agreed. Names above the captions and a colour for each are then switched on; real names, colours and what shows: update_captions speakers. get_transcript then also says who speaks, to cut by it.',
+  scope: 'write',
+  inputSchema: obj({ ...P, ...BASE, media_id: { type: 'string', description: 'The captioned file. Default: the one of the captions' }, clip_id: { type: 'string' }, people: { type: 'integer', minimum: 1, maximum: MAX_SPEAKERS, description: 'How many speak, only when that is known' } }, ['project_id']),
+  run: (user, a) => {
+    const sent = { count: a.people === undefined ? undefined : num(a.people, 'people', { min: 1, max: MAX_SPEAKERS }) };
+    return workOn(user, a, 'speakers', sent, (clip, doc) => {
+      const all = transcripts(doc.captions).filter((t) => t.mediaId), id = a.media_id ?? clip?.mediaId ?? (doc.captions?.mediaId || all[0]?.mediaId);
+      if (!all.some((t) => t.mediaId === id)) throw badRequest(all.length ? `That file has no captions. These do: ${all.map((t) => t.mediaId).join(', ')}` : 'There are no captions of a video or audio file yet: make_captions first, if the user agrees to its credits');
+      sent.media = id;
+    }, { ownEditor: true });
+  },
+};
 const beatsTool = {
   name: 'detect_beats',
   title: 'Find the beats',
@@ -536,7 +553,7 @@ const beatsTool = {
 const checkTool = {
   name: 'check_work',
   title: 'See how far it is',
-  description: 'The result of work that takes longer than one call (track_video, remove_object, make_captions, detect_beats, import_figma), by the work_id it returned. It waits up to 40 seconds for it; still running: call it again.',
+  description: 'The result of work that takes longer than one call (track_video, remove_object, make_captions, find_speakers, detect_beats, import_figma), by the work_id it returned. It waits up to 40 seconds for it; still running: call it again.',
   scope: 'write',
   inputSchema: obj({ ...P, work_id: { type: 'string' } }, ['project_id', 'work_id']),
   annotations: { readOnlyHint: true },
@@ -593,6 +610,6 @@ const deleteMarkers = {
   },
 };
 
-export const STUDIO_TOOLS = [animatorTool, controlTool, dataTool, chartTool, alignTool, gradeTool, trackTool, removeTool, aiVideoTool, captionsTool, beatsTool, clonerTool, figmaTool(workOn), checkTool, deleteTracks, deleteMarkers];
+export const STUDIO_TOOLS = [animatorTool, controlTool, dataTool, chartTool, alignTool, gradeTool, trackTool, removeTool, aiVideoTool, captionsTool, speakersTool, beatsTool, clonerTool, figmaTool(workOn), checkTool, deleteTracks, deleteMarkers];
 /** list_catalog kind "text_animators". */
 export const animatorCatalog = () => ({ text_animators: [...ANIMATOR_PRESETS, ...LOOP_PRESETS].map((p) => ({ id: p.id, name: p.name, about: ANIMATOR_ABOUT[p.id] })), library: { looks: TEXT_LOOKS.map(([id, name]) => ({ id, name, about: LOOK_ABOUT[id] })), way: ['in', 'out'], by: LOOK_UNITS.map(([u]) => u), order: LOOK_ORDERS.map(([o]) => o), example: 'blurRise.in.words.forward' }, use: 'set_text_animator preset' });

@@ -16,8 +16,21 @@ export const CUE_MODES = [
   { value: 'words', label: 'Word by word', hint: 'One cue per word, for karaoke-style subtitles' },
 ];
 
-/** [{ start, end, lines: [string], words: [{ word, start, end }] }] */
-export function buildCues(segments, style, mode) {
+/** [{ start, end, lines: [string], words: [{ word, start, end }] }], with speakers also { speaker, says } */
+export function buildCues(segments, style, mode, { speakers = false } = {}) {
+  const cues = cuesOf(segments, style, mode);
+  if (!speakers || mode === 'words') return cues;
+  // speaker: who says it; says: the name to write in front of the words, where somebody else starts
+  let before = '';
+  return cues.map((c) => {
+    const speaker = c.words.find((w) => w.speaker)?.speaker || '';
+    const says = speaker !== before ? speaker : '';
+    before = speaker;
+    return { ...c, speaker, says };
+  });
+}
+
+function cuesOf(segments, style, mode) {
   if (mode === 'words') {
     return segments
       .flatMap((segment) => segment.words ?? [])
@@ -63,6 +76,8 @@ const csvCell = (value) => {
   const text = String(value);
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 };
+/** The lines with the name in front, where somebody else starts to speak. */
+const spoken = (c) => (c.says ? [`${c.says}: ${c.lines[0] ?? ''}`, ...c.lines.slice(1)] : c.lines);
 /** WebVTT/SRT: an empty line ends a cue, and "-->" inside text confuses parsers */
 const cueText = (lines) => lines.map((l) => l.replace(/-->/g, '→')).filter(Boolean).join('\n');
 
@@ -74,7 +89,7 @@ export const SUBTITLE_FORMATS = [
     ext: 'srt',
     mime: 'application/x-subrip',
     description: 'Works everywhere: YouTube, Premiere, DaVinci, CapCut, VLC, Facebook',
-    build: (cues) => cues.map((c, i) => `${i + 1}\n${srtTime(c.start)} --> ${srtTime(c.end)}\n${cueText(c.lines)}\n`).join('\n'),
+    build: (cues) => cues.map((c, i) => `${i + 1}\n${srtTime(c.start)} --> ${srtTime(c.end)}\n${cueText(spoken(c))}\n`).join('\n'),
   },
   {
     id: 'vtt',
@@ -85,7 +100,7 @@ export const SUBTITLE_FORMATS = [
     // in WebVTT, & and < start markup, so they must be escaped to show literally
     build: (cues) =>
       `WEBVTT\n\n${cues
-        .map((c) => `${vttTime(c.start)} --> ${vttTime(c.end)}\n${cueText(c.lines).replace(/&/g, '&amp;').replace(/</g, '&lt;')}\n`)
+        .map((c) => `${vttTime(c.start)} --> ${vttTime(c.end)}\n${c.speaker ? `<v ${c.speaker.replace(/[<>&]/g, '')}>` : ''}${cueText(c.lines).replace(/&/g, '&amp;').replace(/</g, '&lt;')}\n`)
         .join('\n')}`,
   },
   {
@@ -123,7 +138,7 @@ export const SUBTITLE_FORMATS = [
     ext: 'sbv',
     mime: 'text/plain',
     description: "YouTube's own caption upload format",
-    build: (cues) => cues.map((c) => `${sbvTime(c.start)},${sbvTime(c.end)}\n${cueText(c.lines)}\n`).join('\n'),
+    build: (cues) => cues.map((c) => `${sbvTime(c.start)},${sbvTime(c.end)}\n${cueText(spoken(c))}\n`).join('\n'),
   },
   {
     id: 'ttml',
@@ -136,7 +151,7 @@ export const SUBTITLE_FORMATS = [
       `  <head><metadata xmlns:ttm="http://www.w3.org/ns/ttml#metadata"><ttm:title>${xmlEscape(meta.title)}</ttm:title></metadata></head>\n` +
       `  <body>\n    <div>\n` +
       cues
-        .map((c) => `      <p begin="${vttTime(c.start)}" end="${vttTime(c.end)}">${c.lines.map(xmlEscape).join('<br/>')}</p>`)
+        .map((c) => `      <p begin="${vttTime(c.start)}" end="${vttTime(c.end)}">${spoken(c).map(xmlEscape).join('<br/>')}</p>`)
         .join('\n') +
       `\n    </div>\n  </body>\n</tt>\n`,
   },
@@ -146,7 +161,7 @@ export const SUBTITLE_FORMATS = [
     ext: 'txt',
     mime: 'text/plain',
     description: 'Just the words: lyrics sheet, blog post, video description',
-    build: (cues) => cues.map((c) => c.lines.join(' ')).join('\n'),
+    build: (cues) => cues.map((c) => spoken(c).join(' ')).join('\n'),
   },
   {
     id: 'csv',
@@ -155,8 +170,8 @@ export const SUBTITLE_FORMATS = [
     mime: 'text/csv',
     description: 'Spreadsheet of start, end and text for Excel or Google Sheets',
     build: (cues) =>
-      ['start,end,start_seconds,end_seconds,text']
-        .concat(cues.map((c) => [srtTime(c.start), srtTime(c.end), c.start.toFixed(3), c.end.toFixed(3), c.lines.join(' ')].map(csvCell).join(',')))
+      [`start,end,start_seconds,end_seconds,${cues.some((c) => c.speaker) ? 'speaker,' : ''}text`]
+        .concat(cues.map((c) => [srtTime(c.start), srtTime(c.end), c.start.toFixed(3), c.end.toFixed(3), ...(cues.some((x) => x.speaker) ? [c.speaker || ''] : []), c.lines.join(' ')].map(csvCell).join(',')))
         .join('\n'),
   },
   {
@@ -173,6 +188,7 @@ export const SUBTITLE_FORMATS = [
           cues: cues.map((c) => ({
             start: +c.start.toFixed(3),
             end: +c.end.toFixed(3),
+            ...(c.speaker ? { speaker: c.speaker } : {}),
             text: c.lines.join('\n'),
             words: c.words.map((w) => ({ word: w.word.trim(), start: +w.start.toFixed(3), end: +w.end.toFixed(3) })),
           })),

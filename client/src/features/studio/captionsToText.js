@@ -93,10 +93,11 @@ const clean = (w) => String(w.word ?? '').replace(/\s+/g, '');
 /**
  * Text clips for `captions` (timelineCaptions: [{ start, end, words: [{ word, start, end }] }]).
  * Returns [{ clip, lane }]: `lane` 0, 1, … tells which of the new tracks it goes on (lines of one
- * caption overlap in time, so they need tracks of their own).
+ * caption overlap in time, so they need tracks of their own). `styleOf(caption)`: the style of that
+ * one, when it differs in colour (who speaks).
  */
-export function captionsToTextClips(captions, style, { split = 'caption', gradient = null } = {}) {
-  const base = captionTextFields(style, gradient);
+export function captionsToTextClips(captions, style, { split = 'caption', gradient = null, styleOf = null } = {}) {
+  let base = captionTextFields(style, gradient);
   const lineH = (base.size * base.lineHeight) / 1080; // one line, as a fraction of the frame height
   const x = r3((style.positionX ?? 50) / 100 - 0.5);
   const y0 = (style.positionY ?? 78) / 100 - 0.5;
@@ -113,7 +114,10 @@ export function captionsToTextClips(captions, style, { split = 'caption', gradie
   };
   const named = (s) => (s.length > 28 ? `${s.slice(0, 27)}…` : s);
 
+  const all = style;
   for (const cap of captions) {
+    style = styleOf?.(cap) || all;
+    if (styleOf) base = captionTextFields(style, style === all ? gradient : null);
     const words = (cap.words || []).filter((w) => clean(w));
     if (!words.length) continue;
     const end = cap.end ?? words[words.length - 1].end;

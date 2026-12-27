@@ -67,6 +67,9 @@ const { checkCueito, currentModel } = await import('../src/lib/cueito.js');
 const { s3 } = await import('../src/lib/s3.js');
 const { charge, cleanLine, readWav, setPauseUnit, speak, splitText, voicePieces, writeWav } = await import('../src/lib/speech.js');
 const { cleanMusic, levelMusic, makeMusic, musicFile } = await import('../src/lib/aiMusic.js');
+const { findSpeakers, setSpeakerPause } = await import('../src/lib/speakers.js');
+const { regroupSegments } = await import('@framity/shared');
+const { SPEAKER_COLORS, applyTurns, carrySpeakers, nameTurns, renameSpeaker, speakerCredits, speakerPalette, speakersIn } = await import('@framity/shared/studio/speakers');
 const { musicCredits, musicSeconds } = await import('@framity/shared/studio/aiMusic');
 const { EMOTION_IDS, STYLE_IDS, VOICES, VOICE_IDS, spokenWords, voiceCredits, voiceTags } = await import('@framity/shared/studio/voices');
 
@@ -858,6 +861,7 @@ await check('grade_color, crop, sound, backgrounds, work area, captions, deletin
   run(doc, 'update_captions', { template: t.id, style: { textColor: '#ff0000', maxWordsPerLine: 3 }, add: [{ start: 0, end: 1, text: 'Hello there' }] });
   assert.deepEqual([doc.captions.presetId, doc.captions.style.textColor, doc.captions.segments[0].words.length], [t.id, '#ff0000', 2]);
   assert.throws(() => run(doc, 'update_captions', { style: { textColor: 'red' } }), /textColor/);
+  assert.throws(() => run(doc, 'update_captions', { position_y: 0.72 }), /72, not 0.72/);
   assert.throws(() => run(doc, 'update_captions', { style: { colour: 'red' } }), /no style setting/);
   const { track_id } = run(doc, 'add_track', { type: 'video' });
   run(doc, 'add_marker', { time: 1, label: 'Beat' });
@@ -1235,12 +1239,16 @@ await check('Cueito: the old model name means the new one, and refusals are expl
   }
 });
 /** Cueito, but here: `say(body)` answers a voice request with { status, wav, headers }. */
-async function withCueito(say, fn) {
+async function withCueito(say, fn, jobs = null) {
   const calls = [];
   const fake = http.createServer(async (req, res) => {
     const parts = [];
     for await (const p of req) parts.push(p);
     const body = Buffer.concat(parts);
+    if (jobs && req.url.startsWith('/v1/audio/jobs')) {
+      const [status, answer] = jobs(req.method, req.url, body);
+      return res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(answer));
+    }
     if (req.url === '/v1/audio/transcriptions') {
       calls.push('listen');
       return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ words: [{ word: ' Hello', start: 0.05, end: 0.4 }] }));
@@ -1379,6 +1387,71 @@ await check('AI music: right order to Cueito, credits once, same level, placed a
     await assert.rejects(tool({ clip_id: r.clip_id }), /different/);
     assert.deepEqual([charges.length, version()], [paid, before]);
   }), [text]).finally(() => (planMb = 30)); // (its files still count)
+});
+await check('speakers: labels on the words, names that stay, credits once, Cueito failing', async () => {
+  const say = (text, start, who) => text.split(' ').map((word, i) => ({ word, start: start + i * 0.4, end: start + i * 0.4 + 0.35, ...(who ? { speaker: who } : {}) }));
+  const line = (id, words) => ({ id, start: words[0].start, end: words.at(-1).end, text: words.map((w) => w.word).join(' '), words });
+  const lines = [line('a', say('Hello and welcome. Thank you so much.', 0)), line('b', say('How are you', 3))];
+  // heard one word late: it moves back to where the sentence ends
+  const heard = [{ start: 0, end: 1.55, speaker: 'spk_1' }, { start: 1.6, end: 2.8, speaker: 'spk_2' }, { start: 3, end: 5, speaker: 'spk_1' }];
+  const out = applyTurns(lines, nameTurns(heard));
+  assert.deepEqual(out.map((s) => [s.words[0].speaker, s.text]), [['Speaker 1', 'Hello and welcome.'], ['Speaker 2', 'Thank you so much.'], ['Speaker 1', 'How are you']]);
+  assert.deepEqual([out[0].id, out[2].id, new Set(out.map((s) => s.id)).size, out[1].start], ['a', 'b', 3, out[1].words[0].start]);
+  assert.equal(lines[0].words[0].speaker, undefined);
+  // names: kept when found again in another order, new numbers when another file has these
+  const cap = { mediaId: 'm1', segments: out, others: [{ mediaId: 'm2', segments: [line('c', say('I agree', 0, 'Speaker 3'))] }] };
+  renameSpeaker(cap, 'Speaker 2', 'Priya');
+  assert.deepEqual(speakersIn(cap), ['Speaker 1', 'Priya', 'Speaker 3']);
+  assert.deepEqual([...speakerPalette(cap).values()], SPEAKER_COLORS.slice(0, 3)); // the colour stays with the person
+  assert.deepEqual([...new Set(nameTurns([{ start: 0, end: 1.1, speaker: 'x' }, { start: 1.2, end: 2.7, speaker: 'y' }, { start: 9, end: 10, speaker: 'z' }], { before: cap.segments, taken: ['Speaker 2'] }).map((t) => t.speaker))], ['Speaker 1', 'Priya', 'Speaker 3']);
+  renameSpeaker(cap, 'Speaker 3', 'Priya');
+  assert.deepEqual(speakersIn(cap), ['Speaker 1', 'Priya']);
+  // translated or made again: who says what stays
+  assert.deepEqual(carrySpeakers(cap.segments, [line('n', say('नमस्ते और स्वागत है', 0)), line('o', say('आपका बहुत धन्यवाद', 1.5))]).map((s) => s.words[0].speaker), ['Speaker 1', 'Priya']);
+  assert.deepEqual(applyTurns(lines, []), lines);
+  // a caption on screen never has two people in it
+  const long = regroupSegments([line('x', [...say('one two', 0, 'A'), ...say('three four', 0.8, 'B')])], { maxWordsPerLine: 8, avoidOrphans: true });
+  assert.deepEqual(long.map((s) => s.text), ['one two', 'three four']);
+
+  // an assistant reads and changes them
+  const doc = newProject({ name: 'x' });
+  doc.captions = { mediaId: 'm1', segments: structuredClone(out), others: [], style: {} };
+  const run = (a) => TOOLS_BY_NAME.get('update_captions').apply(doc, a);
+  const r = run({ speakers: { rename: [{ from: 'Speaker 2', to: ' Ravi  Kumar ' }], colors: { 'Ravi Kumar': '#112233' }, show_names: true }, edits: [{ id: 'b', text: 'How are you today', speaker: 'Ravi Kumar' }] });
+  assert.deepEqual(r.speakers, { show_names: true, show_colors: false, colors: { 'Speaker 1': SPEAKER_COLORS[0], 'Ravi Kumar': '#112233' } });
+  assert.ok(doc.captions.segments[2].words.length === 4 && doc.captions.segments[2].words.every((w) => w.speaker === 'Ravi Kumar'));
+  assert.throws(() => run({ speakers: { rename: [{ from: 'Nobody', to: 'X' }] } }), /Speaker 1/);
+  assert.throws(() => TOOLS_BY_NAME.get('update_captions').apply({ ...newProject({ name: 'y' }), captions: { segments: [] } }, { speakers: { colors: { A: '#fff' } } }), /find_speakers/);
+
+  // the server: Cueito's queue
+  assert.deepEqual([speakerCredits(0), speakerCredits(5), speakerCredits(60), speakerCredits(61)], [0, 1, 3, 4]);
+  setSpeakerPause(1);
+  const words = [...say('Hello there', 0, 'spk_1'), ...say('Hi', 1, 'spk_2')], user = { id: 'u' }, seen = [];
+  let end = 'completed', seconds = 125;
+  const jobs = (method, url, body) => {
+    seen.push(`${method} ${url.split('/v1')[1]}`);
+    if (method === 'POST') return [202, { id: 'job_1', status: 'queued', duration_seconds: seconds, sent: assert.match(body.toString('latin1'), /name="diarization"\r\n\r\ntrue/) }];
+    if (url.includes('/result')) return [200, { words }];
+    return [200, { id: 'job_1', status: seen.length < 4 ? 'processing' : end, progress: 40, error: end === 'failed' ? { message: 'secret reason' } : null }];
+  };
+  await withCueito(() => null, async () => {
+    const sound = (n) => Buffer.alloc(400, n), type = 'audio/ogg';
+    const [one, two] = await Promise.all([findSpeakers(user, sound(1), { type }), findSpeakers(user, sound(1), { type })]);
+    assert.deepEqual(one.turns, [{ start: 0, end: 0.75, speaker: 'spk_1' }, { start: 1, end: 1.35, speaker: 'spk_2' }]);
+    assert.deepEqual([one.credits + two.credits, seen.filter((x) => x.startsWith('POST')).length, charges.map((c) => [c.kind, c.credits])], [7, 1, [['speakers', 7]]]);
+    assert.equal((await findSpeakers(user, sound(1), { type })).credits, 0);
+    // too few credits, too long, it fails: nothing taken, the job is called off, no words of Cueito
+    account.creditsUsed = 48;
+    await assert.rejects(findSpeakers(user, sound(2), { type }), (e) => e.status === 402 && /7 credits/.test(e.message));
+    account.creditsUsed = 0;
+    assert.equal(seen.at(-1), 'DELETE /audio/jobs/job_1');
+    seconds = 6000;
+    await assert.rejects(findSpeakers(user, sound(3), { type }), /90 minutes/);
+    [seconds, end] = [60, 'failed'];
+    await assert.rejects(findSpeakers(user, sound(4), { type }), (e) => e.status === 422 && !/secret/.test(e.message));
+    for (const [wrong, why] of [[{ type: 'text/html' }, /OGG/], [{ type, count: 9 }, /1 to 8/], [{ type, count: 'x' }, /1 to 8/]]) await assert.rejects(findSpeakers(user, sound(5), wrong), why);
+    assert.equal(charges.length, 1);
+  }, jobs);
 });
 await check('add_voiceover and update_voiceover: one undo, right times, clear refusals', async () => {
   await withStorage('voice tools', (project_id, now, version) => withCueito(() => null, async (calls) => {
@@ -1784,7 +1857,7 @@ await check('the short address: about 25 tools, and use_tool for the others with
 });
 await check('wrong input to every tool: a clear sentence, never a crash', async () => {
   const slow = new Set(['get_frame', 'get_frames', 'review_video', 'preview_video', 'run_script', 'generate_sound', 'use_tool', 'list_projects', 'list_checkpoints', 'save_checkpoint', 'restore_checkpoint']); // the last four need the real database
-  const online = new Set(['add_media', 'import_figma', 'add_voiceover', 'update_voiceover', 'make_captions', 'cut_out_photo']); // their examples would go out to the internet
+  const online = new Set(['add_media', 'import_figma', 'add_voiceover', 'update_voiceover', 'make_captions', 'find_speakers', 'cut_out_photo']); // their examples would go out to the internet
   const run = async (t, args) => Promise.race([t.run({ id: 'u' }, args, { user: { id: 'u' }, record: {}, scopes: ['read', 'write', 'view'] }), new Promise((_, no) => setTimeout(no, 4000, new Error('no answer in 4 s')).unref())]);
   const bad = [];
   let tried = 0;

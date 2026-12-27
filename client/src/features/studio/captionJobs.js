@@ -7,6 +7,7 @@ import { ALL_FORMATS, BlobSource, BufferTarget, Conversion, Input, Mp4OutputForm
 import { useStudio } from './store';
 import { getBlob } from './media';
 import { activateTranscript, emptyCaptions, transcriptOf } from './captions';
+import { carrySpeakers } from '@framity/shared/studio/speakers';
 import { captionsFromProject, fetchFramityProject, isProcessing, retranscribe, setLink, statusLabel } from './framity';
 import { transcribeBlob } from './subtitles';
 import { done, fail, work } from './advanced/job';
@@ -66,9 +67,10 @@ export function serverProgress(progress, start = UPLOAD_END) {
 
 export const friendly = (e) => (e.status === 401 || /sign in|unauthor/i.test(e.message) ? new Error('Captions use the Framity speech engine: sign in to your account first') : e);
 
-/** Store a server transcription as `mediaId`'s transcript and make it the one being edited (one undo step). */
+/** Store a server transcription as `mediaId`'s transcript and make it the one being edited (one undo step). Who says what stays. */
 export function setTranscript(project, mediaId) {
   const next = captionsFromProject(project, mediaId);
+  next.segments = carrySpeakers(transcriptOf(S().doc.captions, mediaId)?.segments, next.segments);
   S().commit((d) => (d.captions = activateTranscript(d.captions || emptyCaptions(), mediaId, { mediaId, segments: next.segments, language: next.language, engine: next.engine, capflowProjectId: project.id })));
 }
 
@@ -76,7 +78,7 @@ export function setTranscript(project, mediaId) {
  * Transcribe one media item (re-uses the server copy when it already has one). `job`: an AI
  * assistant asked for it, so a problem is thrown instead of shown (see advanced/tracking.js).
  */
-export function generateFor(mediaId, { lang, writing }, job = null) {
+export function generateFor(mediaId, { lang, writing, speakers }, job = null) {
   const media = S().doc.media.find((m) => m.id === mediaId);
   if (!media) return job && fail(job, 'That file is not in the project');
   const existing = transcriptOf(S().doc.captions, mediaId);
@@ -102,6 +104,15 @@ export function generateFor(mediaId, { lang, writing }, job = null) {
         setTranscript(await fetchFramityProject(projectId), mediaId);
         // opening that upload from Projects comes back to this Studio project
         setLink(projectId, S().doc.id);
+      }
+      if (speakers) { // 'auto', or how many people speak
+        try {
+          const { labelSpeakers } = await import('./speakerJobs');
+          await labelSpeakers(mediaId, { count: Number(speakers) || undefined }, (_p, label) => progress(0.99, label), signal);
+        } catch (e) {
+          if (signal.aborted) throw e;
+          return done(job, `Captions added for ${media.name}, but without speakers: ${e.message}`);
+        }
       }
       return done(job, `Captions added for ${media.name}`);
     } catch (e) {

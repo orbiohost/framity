@@ -64,6 +64,7 @@ export function mergeWithNextWord(segments, id, wordIndex) {
       word: `${current.word} ${next.word}`,
       start: current.start,
       end: next.end,
+      ...(current.speaker ? { speaker: current.speaker } : {}),
       confidence: Math.min(current.confidence || 1, next.confidence || 1),
     };
     return withWords(segment, [...segment.words.slice(0, wordIndex), merged, ...segment.words.slice(wordIndex + 2)]);

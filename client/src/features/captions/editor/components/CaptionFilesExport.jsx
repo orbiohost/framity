@@ -21,7 +21,9 @@ export function CaptionFilesExport({ segments, style, title, language, duration 
   const [formatId, setFormatId] = useState('srt');
   const [copied, setCopied] = useState(false);
 
-  const cues = useMemo(() => buildCues(segments, style, mode), [segments, style, mode]);
+  const [names, setNames] = useState(true);
+  const hasSpeakers = useMemo(() => segments.some((s) => s.words?.some((w) => w.speaker)), [segments]);
+  const cues = useMemo(() => buildCues(segments, style, mode, { speakers: hasSpeakers && names }), [segments, style, mode, hasSpeakers, names]);
   const file = useMemo(
     () =>
       buildSubtitleFile(formatId, cues, {
@@ -68,6 +70,12 @@ export function CaptionFilesExport({ segments, style, title, language, duration 
         <p className="text-[11px] text-zinc-500 mt-1.5">
           {CUE_MODES.find((m) => m.value === mode).hint} · {cues.length} cues
         </p>
+        {hasSpeakers && mode !== 'words' && (
+          <label className="flex items-center gap-2 mt-2 text-xs text-zinc-300 cursor-pointer select-none">
+            <input type="checkbox" checked={names} onChange={(e) => setNames(e.target.checked)} />
+            Write the names of the speakers
+          </label>
+        )}
       </div>
 
       <div>

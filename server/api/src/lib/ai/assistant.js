@@ -49,7 +49,7 @@ const CORE = ['get_project', 'get_frames', 'update_clip', 'add_text', 'set_trans
 const MORE = [
   'get_captions', 'get_transcript', 'get_guide', 'get_editor_state', 'check_safe_area', 'review_video',
   'update_project', 'add_media_clip', 'replace_media', 'split_clips', 'duplicate_clips', 'align_clips', 'add_effect', 'remove_effect', 'set_filter', 'grade_color', 'add_track', 'update_track', 'delete_tracks', 'add_marker', 'delete_markers',
-  'update_captions', 'make_captions', 'cut_ranges', 'remove_words', 'remove_silence', 'set_social_guide', 'move_into_safe_area', 'style_words',
+  'update_captions', 'make_captions', 'find_speakers', 'cut_ranges', 'remove_words', 'remove_silence', 'set_social_guide', 'move_into_safe_area', 'style_words',
   'add_shape', 'update_shape', 'import_svg', 'edit_shape_contents', 'animate_along_path', 'morph_shape', 'update_motion', 'add_map', 'update_map', 'add_data_chart', 'set_data',
   'add_layer', 'set_layer', 'set_mask', 'add_layer_effect', 'update_layer_effect', 'add_code_scene', 'update_code_scene', 'set_custom_shader', 'keyframe_assistant', 'sequence_layers', 'audio_to_keyframes', 'detect_beats', 'set_control', 'set_cloner', 'explode_text', 'text_to_shapes', 'text_to_masks',
   'make_composition', 'place_composition', 'set_composition_size', 'set_composition_timing', 'rename_composition', 'make_composition_independent', 'add_hook', 'remove_hook',

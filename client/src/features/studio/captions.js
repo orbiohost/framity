@@ -20,6 +20,7 @@
  * move with it. This is also exactly the transcript the server stores.
  */
 import { DEFAULT_STYLE, findTemplate, groupingOptions, regroupSegments, withoutFraming } from '@framity/shared';
+import { lineSpeaker, speakerPalette } from '@framity/shared/studio/speakers';
 import { TRANSCRIPT_KEYS, hasAnyCaptions, mediaClips, throughClip, timelineWords } from '@framity/shared/studio/transcript';
 
 // what is said and when: shared with the API
@@ -74,6 +75,26 @@ export function timelineCaptions(doc) {
     : [];
   memo = { captions: cap, clips: doc.clips, tracks: doc.tracks, result };
   return result;
+}
+
+let colours = { cap: null, map: null };
+/** Who says this caption: { name, color }, or null. */
+export function speakerOf(cap, caption) {
+  const name = lineSpeaker(caption);
+  if (!name) return null;
+  if (colours.cap !== cap) colours = { cap, map: speakerPalette(cap) }; // asked for on every frame
+  return { name, color: colours.map.get(name) };
+}
+
+/**
+ * The caption style with the colour of who speaks: their words are in it, and the word being said
+ * is white. A style with a box around that word keeps its words and colours the box.
+ */
+export function speakerStyle(cap, style, caption) {
+  const who = cap.speakers?.colors ? speakerOf(cap, caption) : null;
+  if (!who?.color) return style; // the same object: captionsToText.js looks at that
+  if (style.highlightMode === 'box') return { ...style, highlightColor: who.color };
+  return { ...style, textColor: who.color, highlightColor: '#FFFFFF', textGradient: null };
 }
 
 /** Timeline time where source time `src` of the caption media is shown (first match), or null. */

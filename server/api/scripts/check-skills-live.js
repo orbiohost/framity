@@ -34,6 +34,7 @@ const { skillsForRequest } = await import('../src/lib/ai/skills/store.js');
 const { TOOLS_BY_NAME } = await import('../src/lib/mcp/tools.js');
 const { edit } = await import('../src/lib/mcp/edit.js');
 const { badRequest } = await import('../src/lib/errors.js');
+const { speakersIn } = await import('@framity/shared/studio/speakers');
 const { assertLyricsApart } = await import('../src/lib/aiMusic.js');
 const { EMOTION_IDS, STYLE_IDS, VOICE_IDS } = await import('../../shared/src/studio/voices.js');
 for (const p of DEFAULT_PLANS) await prisma.plan.create({ data: p });
@@ -79,6 +80,12 @@ const instead = {
     doc.clips.push(c);
     return { clip_id: c.id, start: c.start, duration: c.duration, credits_used: 5 };
   }),
+  find_speakers: (u, a) => edit(u, { project_id: a.project_id }, (doc) => {
+    if (!doc.captions?.segments?.length) throw badRequest('There are no captions of a video or audio file yet: make_captions first, if the user agrees to its credits');
+    doc.captions.segments = doc.captions.segments.map((s, i) => ({ ...s, words: s.words.map((w) => ({ ...w, speaker: `Speaker ${(i % 2) + 1}` })) }));
+    doc.captions.speakers = { names: true, colors: true };
+    return { speakers: ['Speaker 1', 'Speaker 2'], credits_used: 1 };
+  }),
   cut_out_photo: (u, a) => edit(u, { project_id: a.project_id }, (doc) => {
     const id = `m_cut${doc.media.length}`;
     doc.media.push({ id, name: 'Cutout.png', kind: 'image', type: 'image', width: 1080, height: 1920 });
@@ -103,6 +110,12 @@ for (const t of TOOLS_BY_NAME.values()) {
 }
 
 // ---- the projects ----
+const captioned = (speakers) => {
+  const doc = typed(advert()), media = doc.media.find((m) => m.kind === 'video' || m.type === 'video');
+  const segments = ['Welcome to our shop', 'Thank you, I love it here', 'What do you like most', 'The blue kurta'].map((text, i) => ({ id: `s${i}`, start: i * 0.9, end: i * 0.9 + 0.8, text, words: text.split(' ').map((word, j, all) => ({ word, start: i * 0.9 + (j * 0.8) / all.length, end: i * 0.9 + ((j + 1) * 0.8) / all.length, ...(speakers ? { speaker: `Speaker ${(i % 2) + 1}` } : {}) })) }));
+  doc.captions = { mediaId: media.id, segments, style: { positionY: 78 }, presetId: 'clean', enabled: true, others: [], ...(speakers ? { speakers: { names: true, colors: true } } : {}) };
+  return doc;
+};
 const typed = (doc) => { for (const m of doc.media) m.type ||= m.kind; return doc; };
 const photo = () => {
   const doc = typed(advert());
@@ -147,6 +160,9 @@ const ASKS = mode === 'lite' ? [
   ['Make a song about our kurta sale, in Hindi', 'ai-music', (d, b, k) => song(k, /./, true) && HINDI.test(named(k, 'add_ai_music')[0].lyrics)],
   ['Add festive music with dhol and shehnai', 'ai-music', (d, b, k) => song(k, /festive|dhol/i, false)],
   ['AI music lagao, soft guitar and piano', 'ai-music', (d, b, k) => song(k, /guitar/i, false)],
+  ['Add speaker names to the captions, two people speak', 'speaker-names', (d, b, k) => named(k, 'find_speakers').length === 1 && named(k, 'find_speakers')[0].people === 2 && !named(k, 'make_captions').length, { doc: () => captioned(false) }],
+  ['Speaker 1 is Priya and Speaker 2 is Ravi, change the speaker names', 'speaker-names', (d, b, k) => speakersIn(d.captions).join() === 'Priya,Ravi' && !named(k, 'find_speakers').length, { doc: () => captioned(true) }],
+  ['Use the hormozi caption style for the captions', 'hinglish-captions', (d) => d.captions.style.positionY >= 50 && d.captions.style.positionY <= 90 && d.captions.presetId === 'hormozi', { doc: () => captioned(false) }],
 ] : [
   ['Animate all the videos and titles in one style', 'animate-all', (d) => alike(d, TEXTS) && (alike(d, VIDEOS) || VIDEOS.filter((id) => clip(d, id).transitionIn || clip(d, id).transitionOut).length > 1 || VIDEOS.every((id) => clip(d, id).moves?.loop))],
   ['Add a follow me sticker at the end, my handle is @kurtahouse', 'social-stickers', (d, b) => /kurtahouse/i.test(sticker(d, b, FOLLOW, 9, 15)?.motion?.handle || '')],

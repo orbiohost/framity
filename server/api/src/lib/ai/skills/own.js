@@ -57,7 +57,7 @@ const SKILLS = [
 2. remove_words (fillers, repeats), then remove_silence with keep 0.15, then cut_ranges for wrong starts, repeated takes (keep the last) and side remarks, all ranges in one call. Never cut inside a word.
 3. Begin with the strongest sentence, not with "hello guys".
 4. Hide the jumps: every second piece gets scale 1.1 with update_clip, in one batch_edit.
-5. Captions: update_captions template "hormozi", position_y about 0.72, two to four words at a time.
+5. Captions: update_captions template "hormozi", position_y about 72, two to four words at a time.
 6. A graphic only where a number, name or list is said (add_motion: counter, lowerThird, checklist). Three at most in a minute.
 Something changes on screen every 2 to 4 seconds. Music at a low volume, or none.`,
     plan: 'Use talk scenes in the order that makes sense, starting with the strongest sentence. Leave out greetings, wrong starts, repeated takes and side remarks. Captions true. A title only where a number, a name or a list is said.',
@@ -80,9 +80,19 @@ No effects on the voice, no loud music.`,
     text: `- get_captions first. There are some already: change those with update_captions, don't make them again (that costs credits).
 - make_captions: writing "roman" for Hinglish (Hindi in Latin letters, English words stay English), "native" for Devanagari, "english" to translate. Say which one if the user didn't.
 - Look: update_captions template "hormozi" for reels, "hi-diya-glow" for festive Hindi, "fx-clean-focus" for calm videos.
-- Reels and Shorts: position_y 0.68 to 0.75, so that the app's own buttons don't cover them; wide videos 0.85. Two to four words at a time, no more than two lines.
+- Reels and Shorts: position_y 68 to 75 (% from the top), so that the app's own buttons don't cover them; wide videos 85. Two to four words at a time, no more than two lines.
 - Read them once: names, prices and brands are what goes wrong. Correct them with edits.`,
-    lite: 'Captions are made with use_tool: tool "make_captions", args {"writing":"roman"} for Hinglish, "native" for Devanagari, "english" for English. Change their look or place with use_tool "update_captions", args {"template":"hormozi","position_y":0.72}. Is there a captions line in the list already? Then only use update_captions.',
+    lite: 'Captions are made with use_tool: tool "make_captions", args {"writing":"roman"} for Hinglish, "native" for Devanagari, "english" for English. Change their look or place with use_tool "update_captions", args {"template":"hormozi","position_y":72}. Is there a captions line in the list already? Then only use update_captions.',
+  },
+  {
+    id: 'speaker-names', name: 'Speaker names', category: 'social', about: 'Who says what in an interview or podcast, with a name and colour each', on: ['high', 'lite', 'apps'],
+    words: ['speaker label', 'speaker labels', 'speaker name', 'speaker names', 'find the speakers', 'find speakers', 'label the speakers', 'mark the speakers', 'who is speaking', 'who says what', 'who speaks', 'name of the speaker', 'names of the speakers', 'different colour for each speaker', 'different color for each speaker', 'colour for each speaker', 'color for each speaker', 'kaun bol raha', 'bolne wale ka naam', 'speaker ka naam', 'कौन बोल रहा', 'बोलने वाले का नाम'],
+    text: `- get_captions first. No captions: make_captions, if the user agrees to the credits. Lines without speaker: find_speakers (3 credits a minute); give people only when the user said how many speak.
+- It names them "Speaker 1", "Speaker 2". Read what they say: somebody often says their own or the other's name. Sure of it: update_captions speakers rename. Not sure: ask, and quote one line of each.
+- One person got two names: rename the second to the first, that joins them. A line of the wrong person: edits with id and speaker.
+- On the video: speakers show_names and show_colors. Two people: colours alone are often enough and calmer. Pick colours that can be read on the footage.
+- Cut to the one who speaks: get_transcript has the speaker of every line.`,
+    lite: 'Do the captions have speakers already? The captions line in the list says so. No: one call of use_tool "find_speakers", args {}; with {"people":2} only if the user said how many. It marks them, shows names and colours by itself. Yes: use_tool "update_captions", args {"speakers":{"rename":[{"from":"Speaker 1","to":"Priya"}]}}, or {"speakers":{"show_names":true,"show_colors":false}}, or {"speakers":{"colors":{"Priya":"#ffd60a"}}}. No captions at all: say that captions come first, and change nothing.',
   },
   {
     id: 'before-after', name: 'Before and after', category: 'social', about: 'Two pictures or clips that show the change', on: ALL,

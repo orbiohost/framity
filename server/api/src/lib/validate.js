@@ -42,7 +42,7 @@ export function validateStyle(input) {
 }
 
 function validWord(w) {
-  return isObject(w) && typeof w.word === 'string' && w.word.length <= MAX_WORD_LENGTH && isTime(w.start) && isTime(w.end);
+  return isObject(w) && typeof w.word === 'string' && w.word.length <= MAX_WORD_LENGTH && isTime(w.start) && isTime(w.end) && (w.speaker === undefined || (typeof w.speaker === 'string' && w.speaker.length <= 40));
 }
 
 function validSegment(s) {
