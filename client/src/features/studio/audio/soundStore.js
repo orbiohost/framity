@@ -10,11 +10,15 @@ import { MUSIC } from '../engine/catalog';
 /** A voice speaking its own way. hint: in the user's own words; seed: which take, null = the first. */
 const PLAIN = { emotion: '', style: '', strength: VOICE_STRENGTH.rest, hint: '', speed: 1, pitch: 0, seed: null };
 
+/** AI music as it starts. seed: which version, null = the first; bpm null = as it fits. */
+const NEW_MUSIC = { prompt: '', style: '', sing: false, lyrics: '', language: 'hi', bpm: null, seed: null };
+
 export const useSound = create(() => ({
   tab: 'voice', // voice | music | effects | code
   editing: null, // { projectId, clipId, name }: the next "add" gives this clip a new sound instead
   voice: { how: 'write', text: '', lines: null, id: DEFAULT_VOICE, ...PLAIN, show: 'all' }, // lines: captions, each at its own time
-  music: { style: MUSIC[0][0], bpm: MUSIC[0][2], length: 'end', duck: true },
+  music: { from: 'ready', style: MUSIC[0][0], bpm: MUSIC[0][2], length: 'end', duck: true }, // from: ready | ai
+  aiMusic: { ...NEW_MUSIC, length: 'end', duck: true },
   effects: { peak: false },
   code: { code: KIT_EXAMPLE, duration: 1.6, seed: 1, role: 'sfx' },
 }));
@@ -28,7 +32,11 @@ export function fillFrom(made) {
     setSound('voice', { how: 'write', lines: null, text: made.text, id: made.voice, hint: made.instructions || '', ...Object.fromEntries(Object.entries(PLAIN).filter(([k]) => k !== 'hint').map(([k, usual]) => [k, made[k] ?? usual])) });
   } else if (made.tool === 'music') {
     useSound.setState({ tab: 'music' });
-    setSound('music', { style: made.style, bpm: made.bpm, length: made.seconds });
+    setSound('music', { from: 'ready', style: made.style, bpm: made.bpm, length: made.seconds });
+  } else if (made.tool === 'aimusic') {
+    useSound.setState({ tab: 'music' });
+    setSound('music', { from: 'ai' });
+    setSound('aiMusic', { ...Object.fromEntries(Object.entries(NEW_MUSIC).map(([k, usual]) => [k, made[k] ?? usual])), sing: !!made.lyrics, length: made.seconds });
   } else if (made.tool === 'code') {
     useSound.setState({ tab: 'code' });
     setSound('code', { code: made.code, duration: made.duration, seed: made.seed, role: made.role });
@@ -36,4 +44,4 @@ export function fillFrom(made) {
 }
 
 /** The words a sound's maker is known by, or null for files and recordings. */
-export const MADE_WITH = { voice: 'Text to voice', music: 'Music', sfx: 'Sound effects', code: 'Sound from code' };
+export const MADE_WITH = { voice: 'Text to voice', music: 'Music', aimusic: 'AI music', sfx: 'Sound effects', code: 'Sound from code' };

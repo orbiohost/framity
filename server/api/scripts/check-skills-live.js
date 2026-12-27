@@ -34,6 +34,7 @@ const { skillsForRequest } = await import('../src/lib/ai/skills/store.js');
 const { TOOLS_BY_NAME } = await import('../src/lib/mcp/tools.js');
 const { edit } = await import('../src/lib/mcp/edit.js');
 const { badRequest } = await import('../src/lib/errors.js');
+const { assertLyricsApart } = await import('../src/lib/aiMusic.js');
 const { EMOTION_IDS, STYLE_IDS, VOICE_IDS } = await import('../../shared/src/studio/voices.js');
 for (const p of DEFAULT_PLANS) await prisma.plan.create({ data: p });
 
@@ -67,6 +68,17 @@ const instead = {
     }), credits_used: 1 };
     });
   },
+  add_ai_music: (u, a) => edit(u, { project_id: a.project_id }, (doc) => {
+    if (!a.prompt && !a.style && !a.clip_id) throw badRequest('Describe the music (genre, mood, instruments) or choose a style');
+    assertLyricsApart(a);
+    if (a.clip_id) return { clip_id: a.clip_id, credits_used: 5 };
+    const id = `m_ai${doc.media.length}`, track = makeTrack('audio'), end = Math.max(...doc.clips.map((c) => c.start + c.duration));
+    doc.tracks.push(track);
+    doc.media.push({ id, name: 'AI song', kind: 'audio', type: 'audio', duration: end, hasAudio: true, made: { tool: 'aimusic', prompt: a.prompt, style: a.style, lyrics: a.lyrics, seconds: end } });
+    const c = { ...makeClip('audio', { mediaId: id, start: a.start || 0, duration: a.duration || end }), trackId: track.id, name: 'AI song' };
+    doc.clips.push(c);
+    return { clip_id: c.id, start: c.start, duration: c.duration, credits_used: 5 };
+  }),
   cut_out_photo: (u, a) => edit(u, { project_id: a.project_id }, (doc) => {
     const id = `m_cut${doc.media.length}`;
     doc.media.push({ id, name: 'Cutout.png', kind: 'image', type: 'image', width: 1080, height: 1920 });
@@ -116,6 +128,7 @@ const sticker = (d, b, re, from, to) => { const s = added(d, b).filter((c) => c.
 const SUB = /^sub/i, FOLLOW = /follow|handle/i, HINDI = /[\u0900-\u097f]/;
 const said = (k) => named(k, 'add_voiceover').flatMap((a) => a.lines || []).map((l) => l.text).join(' ');
 const mood = (k) => { const a = named(k, 'add_voiceover')[0]; return !!a && (/excited|energetic|happy|cheer|enthus/i.test(JSON.stringify([a.emotion, a.instructions, a.lines]))); };
+const song = (k, re, sung) => { const l = named(k, 'add_ai_music'); return l.length === 1 && re.test(`${l[0].prompt} ${l[0].style}`) && !!l[0].lyrics === sung && !named(k, 'add_music').length; };
 const where = (re) => [(d, b, k, r) => same(d, b) && re.test(r), { free: true }];
 const ASKS = mode === 'lite' ? [
   ['Animate everything with a pop', 'animate-all', (d) => TEXTS.every((id) => /pop/i.test(move(clip(d, id))))],
@@ -131,6 +144,9 @@ const ASKS = mode === 'lite' ? [
   ['Blur the face of the customer in the last clip', 'follow-object', (d) => d.clips.some((c) => c.kind === 'video' && c.id !== 'c_c' && c.mediaId === 'm_c' && c.masks?.length && c.gfx?.some((e) => /mosaic|blur/i.test(e.type))) && !clip(d, 'c_c').gfx?.length && !clip(d, 'c_c').masks?.length],
   ['Apply a trending reel template with my clips', 'reel-template', (d, b, k) => { const all = JSON.stringify(d.comps || []) + JSON.stringify(d.clips); return named(k, 'add_reel_template').length === 1 && !/YOUR (TITLE|OFFER)/.test(all) && !/"kind":"placeholder"/.test(all); }],
   ['Balance the sound, the music is too loud under the voice', 'sound-mix', (d) => { const a = clip(d, 'c_song').audio; return a.duck && a.volume < 1 && a.volume >= 0.1; }, { doc: () => typed(talk()), notes: TALK_NOTES }],
+  ['Make a song about our kurta sale, in Hindi', 'ai-music', (d, b, k) => song(k, /./, true) && HINDI.test(named(k, 'add_ai_music')[0].lyrics)],
+  ['Add festive music with dhol and shehnai', 'ai-music', (d, b, k) => song(k, /festive|dhol/i, false)],
+  ['AI music lagao, soft guitar and piano', 'ai-music', (d, b, k) => song(k, /guitar/i, false)],
 ] : [
   ['Animate all the videos and titles in one style', 'animate-all', (d) => alike(d, TEXTS) && (alike(d, VIDEOS) || VIDEOS.filter((id) => clip(d, id).transitionIn || clip(d, id).transitionOut).length > 1 || VIDEOS.every((id) => clip(d, id).moves?.loop))],
   ['Add a follow me sticker at the end, my handle is @kurtahouse', 'social-stickers', (d, b) => /kurtahouse/i.test(sticker(d, b, FOLLOW, 9, 15)?.motion?.handle || '')],

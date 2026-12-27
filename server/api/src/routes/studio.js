@@ -55,6 +55,7 @@ import { hiddenFailed } from '../lib/mcp/hidden.js';
 import { previewProgress, receivePreview } from '../lib/mcp/previews.js';
 import { serverWork, startWork } from '../lib/mcp/serverWork.js';
 import { receiveSound } from '../lib/mcp/sounds.js';
+import { cleanMusic, makeMusic, musicFile } from '../lib/aiMusic.js';
 import { cutOutPhoto, cutoutFile } from '../lib/photoCutout.js';
 import { cleanLine, hasVoice, speak, spokenFile } from '../lib/speech.js';
 import { answerRequest, isPaused, setPaused } from '../lib/mcp/editorLink.js';
@@ -271,6 +272,26 @@ router.get('/voice/work/:workId', async (req, res) => {
 router.get('/voice/:voiceId/file', (req, res) => {
   const file = spokenFile(req.user.id, req.params.voiceId);
   if (!file) throw notFound('This voice is no longer kept. Make it again.');
+  res.set({ 'Content-Type': 'audio/wav', 'Cache-Control': 'private, no-store' }).send(file);
+});
+
+// ---- AI music (the Sound panel): { prompt, style, lyrics, language, bpm, seed, seconds, title } -> { id, seconds, credits } or { running, work_id } ---
+
+router.post('/music', perUser('studio-music', 60, 60 * 60 * 1000), async (req, res) => {
+  const { title, ...asked } = req.body || {}, spec = cleanMusic(asked);
+  res.json(await startWork(req.user.id, 'music', async (report) => {
+    const { id, seconds, credits } = await makeMusic(req.user, spec, { title: typeof title === 'string' ? title.slice(0, 120) : null, report });
+    return { id, seconds, credits };
+  }, { wait: 20_000 }));
+});
+
+router.get('/music/work/:workId', async (req, res) => {
+  res.json(await serverWork(req.user.id, 'music', req.params.workId, { wait: 20_000 }));
+});
+
+router.get('/music/:musicId/file', (req, res) => {
+  const file = musicFile(req.user.id, req.params.musicId);
+  if (!file) throw notFound('This music is no longer kept. Make it again.');
   res.set({ 'Content-Type': 'audio/wav', 'Cache-Control': 'private, no-store' }).send(file);
 });
 

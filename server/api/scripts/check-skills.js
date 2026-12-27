@@ -36,7 +36,7 @@ let bad = 0;
 const check = async (name, run) => { try { clearSkills(); await run(); console.log(`ok   ${name}`); } catch (err) { bad++; console.error(`FAIL ${name}\n     ${err.stack?.split('\n').slice(0, 4).join('\n     ')}`); } };
 
 await check('our own skills have nothing wrong with them, and every recipe works', () => {
-  assert.equal(OURS.filter((s) => s.type === 'skill').length, 33);
+  assert.equal(OURS.filter((s) => s.type === 'skill').length, 34);
   assert.equal(new Set(OWN.map((s) => s.id)).size, OWN.length);
   for (const s of OWN) assert.deepEqual(checkSkill(cleanSkill(s, s.type)).problems, [], s.id);
   for (const s of OWN) assert.deepEqual(cleanSkill(s, s.type).recipe, s.recipe, `${s.id}: saving it would change its steps`);
@@ -74,6 +74,7 @@ const ASKS = [
   ['add a subscribe button', 'social-stickers', 'add_motion'], ['add a follow me sticker', 'social-stickers', 'add_motion'], ['show a comment bubble', 'social-stickers', 'add_motion'],
   ['convert this mov to mp4', 'app-places', null], ['make the file smaller', 'app-places', null], ['record my screen', 'app-places', null], ['download this instagram video', 'app-places', null], ['share this project', 'app-places', null],
   ['add an entrance animation to all titles', 'animate-all', 'animate_clips'], ['animate every clip in', 'animate-all', 'animate_clips'], ['ken burns on photos', 'lib-directing-cameras', 'animate_clips'],
+  ['make a song about my shop', 'ai-music', 'add_ai_music'], ['festive music with dhol and tabla', 'ai-music', 'add_ai_music'], ['mere liye ek gaana banao', 'ai-music', 'add_ai_music'], ['add background music', 'sound-design', 'add_music'],
   ['put AI voice in hindi', 'ai-voice', 'add_voiceover'], ['change the voice emotion', 'ai-voice', 'update_voiceover'], ['mix the audio, lower music under voice', 'sound-mix', 'update_clip'],
   ['cut out the product photo', 'cut-out', 'cut_out_photo'], ['track the face and blur it', 'follow-object', 'track_video'], ['blur the background', null, 'set_layer'], ['remove the watermark object', null, 'remove_object'], ['split the screen', null, 'set_mask'],
   ['go back to the earlier version', null, 'restore_checkpoint'], ['countdown timer', null, 'add_motion'], ['make a vertical version', null, 'duplicate_project'],

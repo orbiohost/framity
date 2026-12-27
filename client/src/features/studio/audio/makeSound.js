@@ -7,7 +7,7 @@ import { level } from '@framity/shared/studio/loudnessMeter';
 import { SOUND_EFFECTS } from '../engine/catalog';
 import { synthMusic } from '../engine/audio';
 
-export const roleOf = (made) => (made.tool === 'sfx' ? 'sfx' : made.tool === 'music' ? 'music' : made.tool === 'voice' ? 'voice' : made.role || 'sfx');
+export const roleOf = (made) => (made.tool === 'sfx' ? 'sfx' : made.tool === 'music' || made.tool === 'aimusic' ? 'music' : made.tool === 'voice' ? 'voice' : made.role || 'sfx');
 
 async function builtIn(id) {
   const { makeEffect } = await import('@framity/shared/studio/sfxSounds');

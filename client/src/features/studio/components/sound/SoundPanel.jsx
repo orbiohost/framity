@@ -25,6 +25,7 @@ import { sayLines, voiceInfo } from '../../audio/voice';
 import { SegmentedControl } from '../../ui-kit';
 import { Btn, Section, Select, Slider, Toggle, pickFiles } from '../ui';
 import { LibrarySearch } from '../panels/LibraryHeader';
+import { AiMusic } from './AiMusic';
 import { VoiceoverRecorder } from './Recorder';
 import '../effects/effectsLibrary.css';
 import './sound.css';
@@ -334,7 +335,25 @@ function WriteVoice({ v, set }) {
 const LENGTHS = [['end', 'To the end of the video'], ['15', '15 s'], ['30', '30 s'], ['60', '1 min'], ['120', '2 min'], ['180', '3 min']];
 const lengthOf = (length) => (length === 'end' ? Math.max(5, Math.min(180, projectDuration(S().doc) - S().time)) : Number(length));
 
+const PARTS = { Chips, AddLabel, useBusy, deliver };
+
+/** Made by the app for free, or by AI for credits. */
 function MusicPage() {
+  const t = useT();
+  const from = useSound((s) => s.music.from);
+  const pick = (id) => {
+    stopPreview();
+    setSound('music', { from: id });
+  };
+  return (
+    <div className="st-scroll sp-page">
+      <div className="px-3 pt-3"><Chips label={t('Music')} value={from} onChange={pick} options={[['ready', t('Ready-made, free')], ['ai', t('AI music')]]} /></div>
+      {from === 'ai' ? <AiMusic parts={PARTS} /> : <ReadyMusic />}
+    </div>
+  );
+}
+
+function ReadyMusic() {
   const t = useT();
   const m = useSound((s) => s.music);
   const set = (change) => setSound('music', change);
@@ -354,7 +373,7 @@ function MusicPage() {
   });
   const custom = m.length !== 'end' && !LENGTHS.some(([id]) => Number(id) === Number(m.length));
   return (
-    <div className="st-scroll sp-page">
+    <>
       <Section title={t('Your audio')} info="MP3, WAV, M4A… placed at the playhead.">
         <Btn className="w-full" onClick={importAudio}><Upload className="w-3.5 h-3.5" />{t('Import music or audio')}</Btn>
       </Section>
@@ -386,7 +405,7 @@ function MusicPage() {
           await deliver({ buffer, name, role: 'music', made: r, duck: m.duck, fadeIn: 0.5, fadeOut: Math.min(2, buffer.duration / 4) });
         })}><AddLabel busy={busy === 'add'} /></Btn>
       </div>
-    </div>
+    </>
   );
 }
 

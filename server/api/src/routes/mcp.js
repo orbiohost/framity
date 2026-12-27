@@ -40,7 +40,7 @@ GOALS
 - Draw, logos: add_shape, import_svg, morph_shape, set_cloner
 - Animate: set_keyframes, set_expression, animate_along_path
 - Looks: add_layer_effect, set_layer (3D, glass, mattes), set_mask, set_filter, grade_color, set_transition
-- Voice, music, effects: add_voiceover, add_music, add_sfx, generate_sound
+- Voice, music, effects: add_voiceover, add_music, add_ai_music, add_sfx, generate_sound
 - Speech: make_captions, get_transcript, remove_words, remove_silence, cut_ranges
 - Footage: add_media, track_video, remove_object, ai_video
 - Another shape: duplicate_project; Reels, Shorts: check_safe_area

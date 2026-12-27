@@ -106,6 +106,7 @@ const LABELS = {
   detect_beats: 'Finding the beats',
   add_sfx: 'Adding sound effects',
   add_music: 'Adding music',
+  add_ai_music: 'Making music with AI',
   generate_sound: 'Making a sound',
   add_voiceover: 'Recording the voice',
   update_voiceover: 'Recording the voice again',

@@ -346,3 +346,18 @@ Checked against https://cueito.com/docs and with the real API.
 - **Photo cutout (Kiwi):** "Cut out a photo" in the AI tools and in Mask & cutout, and the tool `cut_out_photo`. Any subject,
   0.25 AI minutes a photo ($0.005 for us), once per photo. The clip keeps its place, keyframes and effects; the photo stays
   in the media (`cutoutOf` on the new entry), so going back is free. Rotated phone photos come back the right way up.
+
+## Cueito update (2026-12-27)
+
+Checked against https://cueito.com/docs and with the real API.
+
+- **AI music (Kyoku, new):** Sound -> Music -> "AI music", and the tool `add_ai_music` for the Assistant (High and Lite) and
+  connected apps, with the skill `ai-music`. A description and/or one of 8 styles, 10 to 180 seconds, lyrics in 17 languages.
+  1 credit for every 3 seconds ($0.04 a minute for us). Paid once; the same request again within an hour is free. The free
+  calculated music (`add_music`) stays the default, also in the AI Editor.
+- **Slow to wake up:** the first track took 117 s, and another was refused with 504 until the machine was awake. Then 15 s of
+  song took 16 s. The server tries again and works in the background, so the panel says it can take a few minutes.
+- **Voices:** 10 new ones (42 now), with samples.
+- **Not used:** speaker labels (they work, but our captions have no place for them yet, and pieces of one recording number
+  their speakers separately), async jobs, streaming, copies of one's own voice (made by hand in Cueito's dashboard, three for
+  the whole account). Still `feature_unavailable`: vocabulary, smart mode, translation, language hints.

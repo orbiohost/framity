@@ -39,7 +39,7 @@ const { receiveSound } = await import('../src/lib/mcp/sounds.js');
 const { answerRequest } = await import('../src/lib/mcp/editorLink.js');
 const { onProjectEvent } = await import('../src/lib/studioProjects.js');
 const { KIT_EXAMPLE, KIT_SOURCE } = await import('@framity/shared/studio/soundKit');
-const { level, lufsOf } = await import('@framity/shared/studio/loudnessMeter');
+const { LOUDNESS_TARGETS, level, lufsOf } = await import('@framity/shared/studio/loudnessMeter');
 const { POPULAR_SOUNDS, PRODUCT_SOUNDS, SOUND_EFFECTS } = await import('@framity/shared/studio/soundEffects');
 const { SOUNDS, makeEffect } = await import('@framity/shared/studio/sfxSounds');
 const { HttpError } = await import('../src/lib/errors.js');
@@ -66,6 +66,8 @@ function misfits(schema, v, at) {
 const { checkCueito, currentModel } = await import('../src/lib/cueito.js');
 const { s3 } = await import('../src/lib/s3.js');
 const { charge, cleanLine, readWav, setPauseUnit, speak, splitText, voicePieces, writeWav } = await import('../src/lib/speech.js');
+const { cleanMusic, levelMusic, makeMusic, musicFile } = await import('../src/lib/aiMusic.js');
+const { musicCredits, musicSeconds } = await import('@framity/shared/studio/aiMusic');
 const { EMOTION_IDS, STYLE_IDS, VOICES, VOICE_IDS, spokenWords, voiceCredits, voiceTags } = await import('@framity/shared/studio/voices');
 
 const { memoryDb } = await import('./memory-db.js');
@@ -77,6 +79,7 @@ const mediaRows = new Map();
 let brokenRow = 0; // the n-th media row can't be saved
 const later = (v) => new Promise((r) => setTimeout(r, 3, v)); // a database takes a moment, so calls can overlap
 const keyOf = (w) => w.userId_clientId.clientId;
+let planMb = 3; // storage of the plan
 const TABLES = {
   mcpToken: { findUnique: async () => ({ id: 't', userId: 'u', kind: 'pat', name: 'MCP check', scopes: tokenScopes.slice(), lastUsedAt: new Date() }) },
   user: {
@@ -87,7 +90,7 @@ const TABLES = {
     },
   },
   usageEvent: { create: async ({ data }) => charges.push(data) },
-  plan: { count: async () => 1, findMany: async () => [{ code: 'free', name: 'Free', storageMb: 3, creditsPerMonth: 50 }] },
+  plan: { count: async () => 1, findMany: async () => [{ code: 'free', name: 'Free', get storageMb() { return planMb; }, creditsPerMonth: 50 }] },
   project: { findMany: async () => [] }, storageFile: memory.table('storageFile'), brandAsset: memory.table('brandAsset'), brandKit: memory.table('brandKit'), reelTemplate: memory.table('reelTemplate'), aiSkill: memory.table('aiSkill'), setting: memory.table('setting'),
   studioMedia: {
     findMany: async () => [...mediaRows.values()],
@@ -1244,6 +1247,7 @@ async function withCueito(say, fn) {
     }
     const ask = JSON.parse(body);
     calls.push(ask);
+    if (req.url === '/v1/music/generations') ask.input = 'music';
     const { status = 200, wav: sound = wav(0.1 * ask.input.split(/\s+/).length, 8000), headers = {} } = say(ask, calls.length) || {};
     res.writeHead(status, headers).end(status === 200 ? sound : JSON.stringify({ error: { message: 'secret reason' } }));
   }).listen(0, '127.0.0.1');
@@ -1272,7 +1276,7 @@ await check('text to voice: cutting long text, joining sound, wrong input', () =
   assert.deepEqual(splitText(' Hi '), ['Hi']);
   const { rate, samples } = readWav(wav(0.5, 24000));
   assert.deepEqual([rate, samples.length, readWav(writeWav({ rate, samples })).samples.length], [24000, 12000, 12000]);
-  assert.deepEqual([VOICES.length, new Set(VOICE_IDS).size, voiceCredits('x'.repeat(500)), voiceCredits('a'), voiceCredits(['a', 'b'])], [32, 32, 3, 1, 1]);
+  assert.deepEqual([VOICES.length, new Set(VOICE_IDS).size, voiceCredits('x'.repeat(500)), voiceCredits('a'), voiceCredits(['a', 'b'])], [42, 42, 3, 1, 1]);
   assert.deepEqual([new Set(EMOTION_IDS).size, new Set(STYLE_IDS).size], [26, 15]);
   assert.deepEqual(cleanLine({ text: ' नमस्ते ', voice: 'Kabir' }), { text: 'नमस्ते', voice: 'kabir', instructions: '' });
   // speed and pitch: kept when they differ from the voice's own, else as if they were never there
@@ -1320,6 +1324,61 @@ await check('text to voice: credits are taken once, plan first, then packs; neve
     await charge('u', 3);
     assert.deepEqual([account.creditsUsed, account.topupCredits], [50, 4]);
   });
+});
+await check('AI music: right order to Cueito, credits once, same level, placed and made again, wrong input refused', async () => {
+  assert.deepEqual([musicSeconds(4), musicSeconds(30.2), musicSeconds(999), musicCredits(4), musicCredits(30), musicCredits(180)], [10, 31, 180, 4, 10, 60]);
+  assert.deepEqual(cleanMusic({ prompt: ' soft piano ', style: 'none', lyrics: '', language: 'hi', seconds: 12.5 }), { prompt: 'soft piano', seconds: 13 });
+  for (const [wrong, why] of [[{}, /Describe/], [{ style: 'jazz' }, /festive/], [{ prompt: 'x'.repeat(501) }, /500/], [{ prompt: 'x', lyrics: 'la', language: 'xx' }, /hi for Hinglish/], [{ prompt: 'x', bpm: 20 }, /40 to 220/], [{ prompt: 'x', seed: 1.5 }, /whole number/], [{ prompt: 5 }, /text/]]) assert.throws(() => cleanMusic({ seconds: 30, ...wrong }), why);
+  // stereo stays stereo, and the level is that of music
+  const loud = Buffer.concat([wav(0, 48000), Buffer.alloc(48000 * 4 * 2)]);
+  loud.writeUInt16LE(2, 22);
+  loud.writeUInt32LE(48000 * 4 * 2, 40);
+  for (let i = 0; i < 96000; i++) for (const c of [0, 1]) loud.writeInt16LE(Math.round(Math.sin(i / 9) * 30000 * (c ? 0.5 : 1)), 44 + (i * 2 + c) * 2);
+  assert.equal(levelMusic(loud), 2);
+  const at = (c) => Float32Array.from({ length: 96000 }, (_, i) => loud.readInt16LE(44 + (i * 2 + c) * 2) / 32768);
+  assert.ok(Math.abs(lufsOf([at(0), at(1)], 48000) - LOUDNESS_TARGETS.music) < 0.2);
+  assert.throws(() => levelMusic(Buffer.from('<html>')), /WAV/);
+
+  const text = makeClip('text', { duration: 22, start: 0 });
+  planMb = 30;
+  await withStorage('ai music', (project_id, now, version) => withCueito((ask, n) => (ask.prompt === 'bad' ? { status: 400 } : n === 1 ? { status: 504 } : { wav: wav(ask.duration, 8000) }), async (calls) => {
+    const tool = (args) => TOOLS_BY_NAME.get('add_ai_music').run({ id: 'u' }, { project_id, ...args });
+    const r = await tool({ prompt: 'soft piano', lyrics: '[Verse]\nla la', language: 'hi' });
+    const { input: _i, ...asked } = calls.at(-1);
+    assert.deepEqual([calls.length, asked], [2, { model: 'kyoku', prompt: 'soft piano', lyrics: '[Verse]\nla la', language: 'hi', duration: 22, response_format: 'wav' }]); // asleep once, then there
+    assert.deepEqual([version(), r.start, r.duration, r.credits_used, charges.map((c) => [c.kind, c.credits])], [2, 0, 22, 8, [['music', 8]]]);
+    const clip = () => now().clips.find((c) => c.id === r.clip_id);
+    assert.deepEqual([clip().audio.role, clip().audio.duck, now().media.at(-1).made], ['music', true, { tool: 'aimusic', prompt: 'soft piano', lyrics: '[Verse]\nla la', language: 'hi', seconds: 22 }]);
+    // the same again is free; twice at the same time is made and paid once
+    const spec = cleanMusic({ style: 'lofi', seconds: 12 }), two = await Promise.all([makeMusic({ id: 'u' }, spec), makeMusic({ id: 'u' }, spec)]);
+    assert.deepEqual([two[0].credits + two[1].credits, (await makeMusic({ id: 'u' }, spec)).credits, calls.length, charges.length], [4, 0, 3, 2]);
+    assert.ok(musicFile('u', two[0].id) && !musicFile('other', two[0].id));
+    // again with one thing changed: the same clip
+    const again = await tool({ clip_id: r.clip_id, seed: 7 });
+    assert.deepEqual([again.clip_id, calls.at(-1).seed, calls.at(-1).prompt], [r.clip_id, 7, 'soft piano']);
+    // shorter than Cueito makes them: only the start is used
+    const short = await tool({ style: 'saas', duration: 5, start: 30 });
+    assert.deepEqual([calls.at(-1).duration, short.duration, short.start], [10, 5, 30]);
+    // not enough credits, a refusal: nothing taken, nothing changed, Cueito's own words stay here
+    const [paid, before] = [charges.length, version()];
+    account.creditsUsed = 48;
+    const asks = calls.length;
+    await assert.rejects(tool({ style: 'upbeat' }), (e) => e.status === 402 && /credits/.test(e.message));
+    assert.equal(calls.length, asks);
+    account.creditsUsed = 0;
+    planMb = 1; // no room for it: said before it is made and paid for
+    await assert.rejects(tool({ style: 'upbeat' }), /storage/);
+    assert.equal(calls.length, asks);
+    planMb = 30;
+    await assert.rejects(tool({ prompt: 'bad' }), (e) => e.status === 422 && /artist/.test(e.message) && !/secret/.test(e.message));
+    // the words of the song in the description: nobody would sing them, so nothing is made
+    const made = calls.length;
+    await assert.rejects(tool({ prompt: 'joyful, lyrics: a song about a sale, language: hi' }), /in "lyrics"/);
+    assert.equal(calls.length, made);
+    await assert.rejects(tool({ clip_id: text.id, seed: 1 }), /not AI music/);
+    await assert.rejects(tool({ clip_id: r.clip_id }), /different/);
+    assert.deepEqual([charges.length, version()], [paid, before]);
+  }), [text]).finally(() => (planMb = 30)); // (its files still count)
 });
 await check('add_voiceover and update_voiceover: one undo, right times, clear refusals', async () => {
   await withStorage('voice tools', (project_id, now, version) => withCueito(() => null, async (calls) => {

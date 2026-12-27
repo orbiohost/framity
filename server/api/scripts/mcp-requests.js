@@ -12,6 +12,8 @@ export const REQUESTS = [
   ['text to speech', 'add_voiceover'],
   ['say it again with a happier voice', 'update_voiceover'],
   ['background music', 'add_music'],
+  ['make a song with my lyrics', 'add_ai_music'],
+  ['sitar and tabla music', 'add_ai_music'],
   ['whoosh sound on every cut', 'add_sfx'],
   ['make a jingle for my logo', 'generate_sound'],
   ['subtitles in Hinglish', 'make_captions'],

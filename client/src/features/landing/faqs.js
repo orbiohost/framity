@@ -70,7 +70,7 @@ export const AI_EDITOR_FAQS = [
 export const MORE_FAQS = [
   {
     q: 'How are credits counted?',
-    a: 'Captions take 10 credits for each minute of video, an AI voice 1 credit for every 200 characters, and a photo cutout 3 credits. What you ask the AI to make shows its credits first or on your Usage page. Editing, restyling, translating and exporting use none. The credits of your plan are used first, then the ones you bought. Your Usage page shows every charge and how many credits you have left.',
+    a: 'Captions take 10 credits for each minute of video, an AI voice 1 credit for every 200 characters, AI music 1 credit for every 3 seconds, and a photo cutout 3 credits. What you ask the AI to make shows its credits first or on your Usage page. Editing, restyling, translating and exporting use none. The credits of your plan are used first, then the ones you bought. Your Usage page shows every charge and how many credits you have left.',
   },
   {
     q: 'Do unused credits carry over?',

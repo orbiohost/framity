@@ -35,6 +35,16 @@ export const VOICES = [
   ['leo', 'Leo', 'Upbeat promo', 'm', []],
   ['ryan', 'Ryan', 'Sports commentator', 'm', []],
   ['sofia', 'Sofia', 'Podcast host', 'w', []],
+  ['isha', 'Isha', 'Clear young woman', 'w', ['indian']],
+  ['rahul', 'Rahul', 'Steady man', 'm', ['indian']],
+  ['ava', 'Ava', 'Warm American woman', 'w', []],
+  ['mia', 'Mia', 'Lively American woman', 'w', []],
+  ['claire', 'Claire', 'Smooth, lower American voice', 'w', []],
+  ['lucy', 'Lucy', 'Clear American woman', 'w', []],
+  ['max', 'Max', 'Upbeat American man', 'm', []],
+  ['jack', 'Jack', 'Steady American man', 'm', []],
+  ['charlotte', 'Charlotte', 'Polished British woman', 'w', []],
+  ['amelia', 'Amelia', 'Bright British woman', 'w', []],
 ];
 export const VOICE_IDS = VOICES.map(([id]) => id);
 export const DEFAULT_VOICE = 'asha';

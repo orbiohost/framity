@@ -38,6 +38,7 @@ import { SHADER_TOOLS } from './shaderTools.js';
 import { SOUND_TOOLS, soundCatalog } from './soundTools.js';
 import { PHOTO_TOOLS } from './photoTools.js';
 import { VOICE_TOOLS, voiceCatalog } from './voiceTools.js';
+import { AI_MUSIC_TOOLS } from './aiMusicTools.js';
 import { hardToReshape, reshape } from './reshape.js';
 import { copyProject } from './copyProject.js';
 import { ACCOUNT_TOOLS } from './accountTools.js';
@@ -823,6 +824,7 @@ export const TOOLS = [
   ...SHADER_TOOLS,
   ...SOUND_TOOLS,
   ...VOICE_TOOLS,
+  ...AI_MUSIC_TOOLS,
   ...PHOTO_TOOLS,
   ...ACCOUNT_TOOLS,
   ...skillTools(() => TOOLS_BY_NAME),

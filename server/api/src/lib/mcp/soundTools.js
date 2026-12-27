@@ -1,6 +1,7 @@
 // Sound for AI assistants: ready-made effects, music, and sound calculated by code.
 // A browser makes the sound (the user's editor, or the hidden one on the server), sends it here
 // (sounds.js), and it becomes media of the project, placed in the same edit: one undo per call.
+import { AI_MUSIC_STYLES, LYRICS_LANGUAGES } from '@framity/shared/studio/aiMusic';
 import { MUSIC, MUSIC_ABOUT, SOUND_CATEGORIES, SOUND_EFFECTS } from '@framity/shared/studio/catalog';
 import { KIT_EXAMPLE, KIT_HELP, MAX_CODE_SOUND, MAX_SOUND_CODE } from '@framity/shared/studio/soundKit';
 import { projectDuration, uid } from '@framity/shared/studio/model';
@@ -23,12 +24,13 @@ const SFX_BY_KIND = SOUND_CATEGORIES.map(([cat, name]) => `${name}: ${SOUND_EFFE
 const ROLES = ['sfx', 'music', 'ambience'];
 
 /** Put a sound on an audio track that is free at that time. `prefer`: the track of the sound before it. */
-export function placeSound(doc, media, { start, role, duck, volume, fade_in: fadeIn, fade_out: fadeOut }, prefer) {
+export function placeSound(doc, media, { start, length, role, duck, volume, fade_in: fadeIn, fade_out: fadeOut }, prefer) {
   const clip = ops.clipFromMedia(media);
   if (start < 0) { // its loudest moment is asked for before it can be reached: it begins inside the sound
     clip.in = Math.min(-start, clip.duration - 0.05);
     clip.duration -= clip.in;
   }
+  if (length) clip.duration = Math.min(clip.duration, length); // only its first part
   clip.audio = {
     ...clip.audio, role, ...(duck ? { duck: true } : {}), ...(volume !== undefined ? { volume } : {}),
     ...(fadeIn !== undefined ? { fadeIn: Math.min(fadeIn, clip.duration) } : {}), ...(fadeOut !== undefined ? { fadeOut: Math.min(fadeOut, clip.duration) } : {}),
@@ -103,7 +105,7 @@ export const SOUND_TOOLS = [
   {
     name: 'add_music',
     title: 'Add background music',
-    description: `Background music in a style, speed and length, with a proper ending: ${MUSIC.map(([k, , bpm]) => `${k} (${MUSIC_ABOUT[k].split(':')[0]}, ${bpm} bpm)`).join(', ')}. By default it covers the whole video, gets quieter by itself under speech, and fades out. Gives back the time of every bar, to put cuts and titles on the beat. It is made by the app, so it is free to use. For a song the user names, or a real recording, use add_media.`,
+    description: `Background music in a style, speed and length, with a proper ending: ${MUSIC.map(([k, , bpm]) => `${k} (${MUSIC_ABOUT[k].split(':')[0]}, ${bpm} bpm)`).join(', ')}. By default it covers the whole video, gets quieter by itself under speech, and fades out. Gives back the time of every bar, to put cuts and titles on the beat. It is made by the app, so it is free to use. Singing, real instruments or another genre: add_ai_music (uses credits). For a song the user names, or a real recording, use add_media.`,
     scope: 'write',
     inputSchema: obj({
       ...P, style: { type: 'string', enum: MUSIC_IDS }, bpm: { type: 'number', minimum: 60, maximum: 180, description: 'Speed. Default: the one of the style' },
@@ -170,5 +172,5 @@ ${KIT_EXAMPLE}`,
 /** The part of list_catalog about sound. */
 export const soundCatalog = {
   sound_effects: () => ({ sound_effects: SOUND_EFFECTS.map(({ id, cat, seconds, about }) => ({ id, category: SOUND_CATEGORIES.find(([c]) => c === cat)[1], seconds, about })), use: 'add_sfx' }),
-  music_styles: () => ({ music_styles: MUSIC.map(([id, name, bpm]) => ({ id, name, bpm, about: MUSIC_ABOUT[id] })), use: 'add_music' }),
+  music_styles: () => ({ music_styles: MUSIC.map(([id, name, bpm]) => ({ id, name, bpm, about: MUSIC_ABOUT[id] })), use: 'add_music', with_ai: { styles: AI_MUSIC_STYLES.map(([id, name, about]) => ({ id, name, about })), sings_in: LYRICS_LANGUAGES.map(([id]) => id), credits: '1 for every 3 seconds', use: 'add_ai_music' } }),
 };
