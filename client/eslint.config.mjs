@@ -6,7 +6,7 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 
 // Errors are likely bugs and fail CI. Warnings are worth a look but don't block anything.
 export default defineConfig([
-  globalIgnores(['.next/', 'out/', 'public/mediapipe/']),
+  globalIgnores(['.next/', 'out/', 'public/mediapipe/', 'public/code-scene/three.js']),
   js.configs.recommended,
   next.configs['core-web-vitals'],
   {
