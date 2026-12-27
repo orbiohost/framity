@@ -77,12 +77,12 @@ export function FeaturePage({ f }) {
       )}
 
       {f.parts.map((part, i) => (
-        <section key={part.title} className={cn(WRAP, 'pt-20 sm:pt-28 grid gap-8 lg:gap-14 items-center', part.screen?.narrow ? 'lg:grid-cols-2' : i % 2 ? 'lg:grid-cols-[1.4fr_1fr]' : 'lg:grid-cols-[1fr_1.4fr]')}>
+        <section key={part.title} className={cn(WRAP, 'pt-20 sm:pt-28 grid gap-8 lg:gap-14 items-center', !part.screen && !part.loop ? 'max-w-3xl text-center' : part.screen?.narrow ? 'lg:grid-cols-2' : i % 2 ? 'lg:grid-cols-[1.4fr_1fr]' : 'lg:grid-cols-[1fr_1.4fr]')}>
           <div className={cn(i % 2 === 1 && 'lg:order-2')}>
             <h2 className={H2}>{part.title}</h2>
             <p className="mt-4 text-[17px] leading-relaxed text-white/60">{part.text}</p>
           </div>
-          <Picture {...part} shown={f.screen.phone} />
+          {(part.screen || part.loop) && <Picture {...part} shown={f.screen.phone} />}
         </section>
       ))}
 
