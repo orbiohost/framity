@@ -11,7 +11,7 @@ import { importFiles } from '../../actions';
 import { useOpenStudio as useStudio } from '../../store';
 import { formatBytes } from '../../media';
 import { syncStorage } from '../../storage';
-import { Btn, Modal } from '../ui';
+import { Btn, Dropdown, Modal } from '../ui';
 
 const POLL_MS = 2000;
 const STEP = {
@@ -240,13 +240,8 @@ function Row({ job, doc, onChange }) {
 
       {job.status === 'ready' && (
         <div className="mt-2.5 flex flex-col gap-2">
-          <select className="st-input w-full" aria-label="Quality" value={quality} onChange={(e) => (job.options.find((o) => o.id === e.target.value)?.locked ? openUpgrade() : setQuality(e.target.value))}>
-            {job.options.map((o) => (
-              <option key={o.id} value={o.id}>
-                {[o.label, o.sizeBytes ? formatBytes(o.sizeBytes * clipShare(clip, job.duration)) : null, o.locked ? 'needs a bigger plan' : null].filter(Boolean).join(', ')}
-              </option>
-            ))}
-          </select>
+          <Dropdown ariaLabel="Quality" value={quality} onChange={(id) => (job.options.find((o) => o.id === id)?.locked ? openUpgrade() : setQuality(id))}
+            options={job.options.map((o) => ({ value: o.id, label: [o.label, o.sizeBytes ? formatBytes(o.sizeBytes * clipShare(clip, job.duration)) : null].filter(Boolean).join(', '), note: o.locked ? 'bigger plan' : undefined }))} />
           <ClipPicker duration={job.duration} value={clip} onChange={setClip} className="text-[12px]" style={{ '--clip-accent': 'var(--s-accent)' }} />
           <label className="st-label flex items-center gap-1.5 cursor-pointer">
             <input type="checkbox" checked={onTimeline} onChange={(e) => setOnTimeline(e.target.checked)} />

@@ -22,7 +22,7 @@ const ConvertImport = lazy(() => import('./ConvertImportDialog'));
 export const transitionOptions = () =>
   TRANSITION_CATEGORIES.map(([id, name]) => ({ group: name, options: TRANSITIONS.filter((x) => x.cat === id).map((x) => [x.id, x.name]) }));
 
-const normOption = (o) => (Array.isArray(o) ? { value: o[0], label: o[1] } : { value: o.value ?? o.id, label: o.label ?? o.name, disabled: o.disabled });
+const normOption = (o) => (Array.isArray(o) ? { value: o[0], label: o[1] } : { value: o.value ?? o.id, label: o.label ?? o.name, disabled: o.disabled, hint: o.hint, note: o.note });
 const normOptions = (options) => {
   const out = [];
   for (const o of options || []) {
@@ -37,10 +37,11 @@ const normOptions = (options) => {
 /**
  * The editor's dropdown: a themed list instead of the browser's native one.
  * `options`: [value, label] pairs, { value, label, disabled } objects, or { group, options } for
- * a titled group. onChange gets the option's value unchanged (numbers stay numbers).
+ * a titled group. An option's `hint` is a line under its name, its `note` a small tag at the end;
+ * menuWidth: at least this wide, for hints under a small button. onChange gets the option's value unchanged (numbers stay numbers).
  * Long lists get a search box; arrows / Home / End / Enter / Esc and type-to-jump work.
  */
-export function Dropdown({ value, onChange, options, placeholder = 'Select…', className = '', style, title, ariaLabel, searchable, disabled }) {
+export function Dropdown({ value, onChange, options, placeholder = 'Select…', className = '', style, title, ariaLabel, searchable, disabled, menuWidth = 170 }) {
   const items = useMemo(() => normOptions(options), [options]);
   const choices = items.filter((i) => !i.header);
   const current = choices.find((i) => String(i.value) === String(value ?? ''));
@@ -74,7 +75,7 @@ export function Dropdown({ value, onChange, options, placeholder = 'Select…', 
     if (!r) return;
     const below = window.innerHeight - r.bottom - 8, above = r.top - 8;
     const up = below < 220 && above > below;
-    const width = Math.min(Math.max(r.width, 170), window.innerWidth - 16);
+    const width = Math.min(Math.max(r.width, menuWidth), window.innerWidth - 16);
     setPos({
       left: Math.max(8, Math.min(window.innerWidth - width - 8, r.left)),
       width,
@@ -103,7 +104,7 @@ export function Dropdown({ value, onChange, options, placeholder = 'Select…', 
   useEffect(() => {
     if (!open) return;
     const off = (e) => !menu.current?.contains(e.target) && !btn.current?.contains(e.target) && close(false);
-    const scroll = (e) => !menu.current?.contains(e.target) && close(false);
+    const scroll = (e) => e.target.contains?.(btn.current) && close(false); // what scrolls elsewhere doesn't move the button
     const resize = () => close(false);
     window.addEventListener('pointerdown', off, true);
     window.addEventListener('scroll', scroll, true);
@@ -159,7 +160,7 @@ export function Dropdown({ value, onChange, options, placeholder = 'Select…', 
         className={`st-select st-dd ${className}`}
         style={style}
         title={title}
-        aria-label={ariaLabel || title}
+        aria-label={ariaLabel || title ? `${ariaLabel || title}${current ? `: ${current.label}` : ''}` : undefined}
         aria-haspopup="listbox"
         aria-expanded={open}
         disabled={disabled}
@@ -201,7 +202,8 @@ export function Dropdown({ value, onChange, options, placeholder = 'Select…', 
                   onPointerMove={() => idx !== active && setActive(idx)}
                   onClick={() => pick(item)}
                 >
-                  <span className="flex-1 truncate">{item.label}</span>
+                  <span className="flex-1 min-w-0"><span className="block truncate">{item.label}</span>{item.hint && <small className="st-dd-hint">{item.hint}</small>}</span>
+                  {item.note && <span className="st-dd-note">{item.note}</span>}
                   {selected && <Check className="st-dd-check" />}
                 </div>
               );

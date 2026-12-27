@@ -4,13 +4,13 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, FileVideo, ImageIcon, Loader2, Music, Plus, X } from 'lucide-react';
 import { codecName, formatOf } from '@/features/tools/convert/formats';
 import { copiesPicture, guessBytes } from '@/features/tools/convert/plan';
-import { Settings } from '@/features/tools/convert/Settings';
+import { PickList, Settings } from '@/features/tools/convert/Settings';
 import { keepSettings, savedSettings } from '@/features/tools/convert/store';
 import { convertAndImport, staysAsIs, useConvertImport } from '../convertImport';
 import { MEDIA_ACCEPT_3D } from '../formats';
 import { formatBytes } from '../media';
 import { formatTime, uid } from '../model';
-import { Btn, Modal, pickFiles } from './ui';
+import { Btn, Dropdown, Modal, pickFiles } from './ui';
 
 // settings of their own: somebody who makes MP3s on the converter page doesn't want that for clips.
 // (WebP keeps the see-through parts of a PNG; M4A sounds better than MP3 at the same size)
@@ -113,7 +113,7 @@ function ConvertImportDialog({ asked, onClose }) {
                 {kinds.map(([k, name]) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => setTab(k)} className="st-cv-tab">{name}</button>)}
               </div>
             )}
-            <Settings key={kind} kind={kind} s={settings[kind]} set={change} />
+            <PickList.Provider value={Dropdown}><Settings key={kind} kind={kind} s={settings[kind]} set={change} /></PickList.Provider>
           </section>
         )}
       </div>

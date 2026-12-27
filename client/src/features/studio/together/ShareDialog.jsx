@@ -7,7 +7,7 @@ import { Check, Copy, Link2, Loader2, MessageCircle, Pencil, X } from 'lucide-re
 import { api } from '@/lib/api';
 import { useStudio } from '../store';
 import { hasUnsynced, syncCurrent, syncedVersion } from '../sync';
-import { Modal, askConfirm } from '../components/ui';
+import { Dropdown, Modal, askConfirm } from '../components/ui';
 import { portalHost } from '../components/portalHost';
 import { initials, useTogether } from './store';
 
@@ -99,10 +99,7 @@ export function ShareDialog({ onClose }) {
               <li key={m.id}>
                 <span className="tg-face" style={{ '--tg': 'var(--s-raised)' }}>{initials(m.name)}</span>
                 <span className="tg-who">{m.name}<small>Joined {new Date(m.joinedAt).toLocaleDateString()}</small></span>
-                <select className="st-select" value={m.role} disabled={!!busy} aria-label={`What ${m.name} can do`} onChange={(e) => act(m.id, () => api(`${base}/members/${encodeURIComponent(m.id)}`, { method: 'PUT', body: { role: e.target.value } }))()}>
-                  <option value="comment">Can comment</option>
-                  <option value="edit">Can edit</option>
-                </select>
+                <Dropdown className="tg-can" value={m.role} disabled={!!busy} ariaLabel={`What ${m.name} can do`} options={[['comment', 'Can comment'], ['edit', 'Can edit']]} onChange={(role) => act(m.id, () => api(`${base}/members/${encodeURIComponent(m.id)}`, { method: 'PUT', body: { role } }))()} />
                 <button type="button" className="st-btn ghost icon sm" title={`Take ${m.name} out of the project`} aria-label={`Take ${m.name} out of the project`} disabled={!!busy}
                   onClick={async () => {
                     if (await askConfirm({ title: `Take ${m.name} out?`, message: 'They can no longer open this project, unless they still have a link that works.', confirmLabel: 'Take out', danger: true })) act(m.id, () => api(`${base}/members/${encodeURIComponent(m.id)}`, { method: 'DELETE' }))();

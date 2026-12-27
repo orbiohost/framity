@@ -18,7 +18,7 @@ import { CONTROL_KINDS, MEDIA_TIMINGS, essentialDefault, essentialsOf, makeContr
 import { addPass, assignTargets, createHook, hookFor, hookTargets, innerControls, joinFit, removeHook, splitFit, targetLabel } from './hooks';
 import { Scrub, propsFor, units } from './layerProps';
 import { pickMedia } from '../components/MediaPicker';
-import { NumberBox, askText, openMenu } from '../components/ui';
+import { Dropdown, NumberBox, askText, openMenu } from '../components/ui';
 import { Switch } from '../components/inspector/controls';
 import { COMP_MIME, MEDIA_MIME } from '../components/timeline/shared';
 import { compHookValue, mediaHookValue } from '@framity/shared/studio/hooks';
@@ -407,9 +407,7 @@ function CustomControl({ ctl, v, set, coalesce, label }) {
     case 'dropdown': {
       const options = ctl.options?.length ? ctl.options : ['Option 1'];
       return (
-        <select className="hk-select" value={Math.min(options.length, Math.max(1, Number(v) || 1))} onChange={(ev) => set(Number(ev.target.value))} aria-label={label}>
-          {options.map((o, i) => <option key={i} value={i + 1}>{o}</option>)}
-        </select>
+        <Dropdown className="hk-select" value={Math.min(options.length, Math.max(1, Number(v) || 1))} onChange={set} ariaLabel={label} options={options.map((o, i) => [i + 1, o])} />
       );
     }
     case 'text':

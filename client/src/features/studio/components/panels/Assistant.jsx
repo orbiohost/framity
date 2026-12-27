@@ -23,7 +23,7 @@ import { formatTime } from '../../model';
 import { fetchMissing, syncCurrent } from '../../sync';
 import { useT } from '../../i18n';
 import { pickMedia } from '../MediaPicker';
-import { openMenu, pickFiles } from '../ui';
+import { Dropdown, openMenu, pickFiles } from '../ui';
 import { StorageImportDialog } from './StorageImport';
 
 const S = () => useStudio.getState();
@@ -252,9 +252,8 @@ export function Assistant() {
           onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text); } }} />
         <div className="st-as-row">
           <button type="button" className="st-btn ghost icon" disabled={!!running || !home} aria-label={t('Add files')} title={t('Add files')} onClick={attach}><Plus className="w-4 h-4" /></button>
-          <select value={mode} aria-label={t('AI model')} title={t(MODES.find(([v]) => v === mode)[2])} onChange={(e) => S().setPref('assistantMode', e.target.value)}>
-            {MODES.filter(([v]) => v !== 'auto' || home?.high !== false).map(([v, l, tip]) => { const locked = v === 'high' && home?.high === false; return <option key={v} value={v} disabled={locked} title={t(tip)}>{t(l)}{locked ? ` · ${t('paid plans')}` : ''}</option>; })}
-          </select>
+          <Dropdown className="st-as-model" menuWidth={270} value={mode} ariaLabel={t('AI model')} onChange={(v) => S().setPref('assistantMode', v)}
+            options={MODES.filter(([v]) => v !== 'auto' || home?.high !== false).map(([v, l, tip]) => { const locked = v === 'high' && home?.high === false; return { value: v, label: t(l), hint: t(tip), disabled: locked, note: locked ? t('paid plans') : undefined }; })} />
           <span className="st-as-left" title={home && !home.unlimited ? `${t(home.high ? 'Lune Lite usually takes 1 to 5 credits, Lune High 15 to 40.' : 'A change usually takes 1 to 5 credits.')}${home.high ? ` ${t('It asks before it uses more than')} ${home.askAt}.` : ''}` : undefined}>{left}</span>
           <button type="button" className="st-btn ghost icon" data-rec={rec ? '' : undefined} style={rec ? { '--level': level } : undefined} disabled={hearing || !!running || !home} aria-label={rec ? t('Stop recording') : t('Speak instead of typing')} title={rec ? t('Stop recording') : t('Speak instead of typing')} onClick={speak}>
             {hearing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : rec ? <Square className="w-3.5 h-3.5 fill-current" /> : <Mic className="w-3.5 h-3.5" />}

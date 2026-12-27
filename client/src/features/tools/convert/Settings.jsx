@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { DEFAULTS, FORMATS, PRESETS, QUALITIES, SHAPES, TARGETS, codecName, formatOf } from './formats';
@@ -30,8 +30,13 @@ function Row({ label, hint, children }) {
   );
 }
 
+/** The Studio gives its own drop-down here (value, onChange, options, ariaLabel); the page has the browser's. */
+export const PickList = createContext(null);
+
 /** options: [value, name, disabled?]. Numbers stay numbers. */
 function Pick({ label, value, onChange, options, hint }) {
+  const List = useContext(PickList);
+  if (List) return <Row label={label} hint={hint}><List value={value} onChange={onChange} ariaLabel={label} options={options.map(([v, name, off]) => ({ value: v, label: name, disabled: off }))} /></Row>;
   return (
     <Row label={label} hint={hint}>
       <select value={String(value)} onChange={(e) => onChange(options.find(([v]) => String(v) === e.target.value)[0])} className={cn(control, 'px-2 cursor-pointer')}>

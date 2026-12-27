@@ -426,6 +426,9 @@ button.st-proxy-tag:hover { color: var(--s-text); border-color: var(--s-accent);
 .st-dd-opt[aria-selected='true'] { color: var(--s-accent-text); font-weight: 500; background: var(--s-accent-soft); }
 .st-dd-opt[aria-selected='true'][data-active] { background: var(--s-accent-soft); box-shadow: inset 0 0 0 1px var(--s-accent-soft); }
 .st-dd-opt[aria-disabled] { opacity: .4; cursor: default; }
+.st-dd-hint { display: block; margin-top: 1px; font-size: 11px; font-weight: 400; line-height: 1.35; color: var(--s-dim); }
+.st-dd-opt:has(.st-dd-hint) { padding-block: 7px; }
+.st-dd-note { flex-shrink: 0; padding: 1px 6px; border-radius: 999px; font-size: 10.5px; color: var(--s-dim); border: 1px solid var(--s-line-strong); }
 .st-dd-check { width: 14px; height: 14px; flex-shrink: 0; }
 .st-dd-empty { padding: 10px 8px; font-size: 12px; color: var(--s-faint); text-align: center; }
 .studio[data-layout='mobile'] .st-dd-opt { min-height: 38px; font-size: 13px; }
@@ -2149,14 +2152,13 @@ button:is([aria-checked='true'], [aria-pressed='true']) > .st-solo-box::after { 
 .st-as-box textarea { display: block; width: 100%; padding: 4px 6px; border: 0; outline: 0; resize: none; background: transparent; font-size: 13px; line-height: 1.45; color: var(--s-text); }
 .st-as-box textarea::placeholder { color: var(--s-faint); }
 .st-as-row { display: flex; align-items: center; gap: 3px; margin-top: 3px; }
-.st-as-row select { height: 24px; padding: 0 4px; border: 0; border-radius: 6px; font-size: 11.5px; color: var(--s-dim); background: transparent; }
-.st-as-row select:hover { background: var(--s-hover); }
-.st-as-row option { color: var(--s-text); background: var(--s-bg); }
+.studio .st-as-row .st-as-model { width: auto; flex-shrink: 0; height: 26px; padding: 0 5px 0 9px; gap: 4px; border-radius: 999px; font-size: 11.5px; font-weight: 500; }
+.st-as-row .st-as-model .st-dd-chev { width: 12px; height: 12px; }
 .st-as-left { flex: 1; min-width: 0; padding: 0 4px; font-size: 11px; color: var(--s-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-as-row .st-btn { width: 26px; height: 26px; padding: 0; }
 .st-as-row .st-btn[data-rec] { color: var(--s-danger); box-shadow: 0 0 0 calc(var(--level, 0) * 6px) color-mix(in srgb, var(--s-danger) 30%, transparent); }
 @media (pointer: coarse) {
-  .st-as-row .st-btn, .st-as-row select { min-width: 40px; height: 40px; }
+  .st-as-row .st-btn, .studio .st-as-row .st-as-model { min-width: 40px; height: 40px; }
   .st-as-idea, .st-as-act, .st-as-steps li > * { min-height: 38px; } .st-notes li button { width: 40px; height: 40px; }
   .st-as-about span { height: 32px; } .st-as-about button { width: 30px; height: 30px; }
   .st-as-box textarea { font-size: 16px; }
