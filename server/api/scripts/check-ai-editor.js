@@ -26,10 +26,18 @@ const PHOTOS = {
   broken: ['#00ffff', () => null],
 };
 const jpegs = Object.fromEntries(await Promise.all(Object.entries(PHOTOS).map(async ([k, [color]]) => [k, await flat(color)])));
-const sent = [], asked = []; // photos, and questions to Lune
+const sent = [], asked = [], composed = []; // photos, questions to Lune, and music
+let refuse = () => 0; // the status Kyoku answers a request with, 0 for a track
+const tone = (seconds) => { const b = Buffer.alloc(44 + seconds * 16000); b.write('RIFF'); b.writeUInt32LE(b.length - 8, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(16000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(b.length - 44, 40); for (let i = 0; i < seconds * 8000; i++) b.writeInt16LE(Math.round(Math.sin(i / 3) * 9000), 44 + i * 2); return b; };
 const cueito = http.createServer((req, res) => {
   const chunks = [];
   req.on('data', (c) => chunks.push(c)).on('end', async () => {
+    if (req.url === '/v1/music/generations') {
+      const wish = JSON.parse(Buffer.concat(chunks)), no = refuse(wish);
+      composed.push(wish);
+      res.statusCode = no || 200;
+      return res.end(no ? '{}' : tone(wish.duration));
+    }
     if (req.url === '/v1/chat/completions') {
       asked.push(JSON.parse(Buffer.concat(chunks)));
       const scenes = [{ type: 'title', title: 'New cakes', seconds: 3 }, { type: 'contact', title: 'Order now', seconds: 3 }];
@@ -315,6 +323,92 @@ await check('scenes are drawn as code, tried out, and what does not work becomes
   await prisma.aiEdit.update({ where: { id }, data: { status: 'working', step: 'draw', claimedAt: null, result: null, plan: JSON.stringify(edit.plan) } });
   const again = await quiet(() => finish(id));
   assert.deepEqual([asked.length - before, again.doc.clips.filter((c) => c.kind === 'code')[1].code.fields[0].value], [0, 'Other words']);
+});
+
+const MUSIC = 'Warm sitar and tabla, calm, for a bakery';
+/** A video of 9 seconds with AI music, from the building to the end. No editor is there, so only the server's part is in it. */
+async function withMusic(how = {}) {
+  const { ctx, plan } = material(['bottle', 'person', 'halved'], { options: { music: 'ai', cutout: 'off', ...how.options }, raw: { music: 'cinematic', tune: MUSIC, ...how.raw } }), projectId = `p_music${tables.aiEdit.length}`;
+  const { id } = await prisma.aiEdit.create({ data: { userId: 'u1', projectId, status: 'working', step: 'build', title: 'T', language: 'en', credits: 34, prep: JSON.stringify(ctx.prep), facts: JSON.stringify({ seen: ctx.seen }), plan: JSON.stringify(plan), result: '{"checked":true}', input: JSON.stringify({ files: ctx.files, options: ctx.options, wish: ctx.wish, shop: {}, direct: true, model: 'lite', musicCredits: 4, ...how.input }) } });
+  return track(id);
+}
+/** Until the sound is in: the free music and the preview need an editor, which this check has not. */
+async function track(id) {
+  wake();
+  for (const end = Date.now() + 20_000; ; await new Promise((r) => setTimeout(r, 20))) {
+    const e = readEdit(tables.aiEdit.find((x) => x.id === id)), doc = JSON.parse(tables.studioProject.find((p) => p.clientId === e.projectId)?.doc || 'null');
+    if (e.status === 'failed') throw new Error(e.error);
+    if (e.result?.tune === 'free' || e.result?.soundDone?.music) { stopEdit(id); await prisma.aiEdit.update({ where: { id }, data: { status: 'ready' } }); return { edit: e, doc, music: doc.clips.filter((c) => c.audio?.role === 'music') }; }
+    if (Date.now() > end) throw new Error(`still at ${e.step}`);
+  }
+}
+const { aiMusicCredits } = await import('@framity/shared/studio/aiEditor');
+await check('AI music: what it adds to the price, and what the plan says about it', () => {
+  assert.deepEqual([aiMusicCredits({ music: 'ai' }), aiMusicCredits({ music: 'ai' }, [], 15), aiMusicCredits({ music: 'ai' }, [], 600), aiMusicCredits({ music: 'auto' }), aiMusicCredits({ music: 'ai' }, [{ role: 'music' }])], [10, 5, 60, 0, 0]);
+  const plan = (music, raw) => material(['bottle'], { options: { music }, raw }).plan;
+  assert.deepEqual([plan('ai', { music: 'none' }).music, plan('auto', { music: 'none' }).music, plan('off', { music: 'lofi' }).music, plan('ai', { tune: MUSIC }).tune], ['upbeat', 'none', 'none', MUSIC]);
+  const { ctx, plan: p } = material(['bottle']);
+  assert.deepEqual([editPlan(p, { aiMusic: true, tune: 'Dhol' }, ctx).music, editPlan(p, { aiMusic: true, tune: 'Dhol' }, ctx).tune, editPlan(p, {}, ctx).music], ['upbeat', 'Dhol', 'none']);
+});
+
+let scored;
+await check('AI music: made once from the words of the plan, laid under the whole video', async () => {
+  scored = await quiet(() => withMusic());
+  const { edit, doc, music } = scored, [clip] = music;
+  assert.equal(composed.length, 1);
+  assert.ok(composed[0].prompt.startsWith(MUSIC) && composed[0].model === 'kyoku' && !composed[0].lyrics && composed[0].bpm === 70, JSON.stringify(composed[0]));
+  assert.deepEqual([music.length, clip.start, clip.audio.duck, edit.result.tune, edit.credits, edit.input.musicCredits, used()], [1, 0, true, 'ai', 34, 4, 0]);
+  assert.ok(Math.abs(clip.duration - edit.result.duration) < 0.1, `${clip.duration} of ${edit.result.duration}`);
+  assert.equal(doc.media.find((m) => m.id === clip.mediaId).made.tool, 'aimusic');
+  // a restart: the project is built again, with the same track
+  await prisma.aiEdit.update({ where: { id: edit.id }, data: { status: 'working', step: 'build', claimedAt: null } });
+  const again = await quiet(() => track(edit.id));
+  assert.deepEqual([composed.length, again.music.length, again.music[0].mediaId], [1, 1, clip.mediaId]);
+});
+
+await check('AI music: words that are refused get a ready style; no track at all takes no credits', async () => {
+  composed.length = 0;
+  refuse = (w) => (w.prompt ? 400 : 0);
+  const ready = await quiet(() => withMusic({ raw: { tune: 'Like a famous singer' } }));
+  assert.deepEqual([composed.map((c) => (c.prompt ? 'words' : c.style)), ready.edit.result.tune, ready.edit.credits], [['words', 'cinematic'], 'ai', 34]);
+  refuse = () => 401;
+  const none = await quiet(() => withMusic({ raw: { tune: 'Something else' } }));
+  assert.deepEqual([none.edit.result.tune, none.edit.credits, none.edit.input.musicCredits, none.music.length], ['free', 30, 0, 0]);
+  refuse = () => 0;
+  composed.length = 0;
+  const plain = await prisma.aiEdit.create({ data: { userId: 'u1', title: 'T', language: 'en', credits: 30, projectId: 'p_plain', status: 'working', step: 'build', result: null, prep: JSON.stringify(ready.edit.prep), plan: JSON.stringify(ready.edit.plan), facts: JSON.stringify({ seen: ready.edit.facts.seen }), input: JSON.stringify({ ...ready.edit.input, musicCredits: 0, options: { ...ready.edit.input.options, music: 'auto' } }) } });
+  const free = await quiet(() => finish(plain.id));
+  assert.equal(free.edit.result.sound.music.style, 'cinematic');
+  assert.equal(composed.length, 0);
+});
+
+await check('AI music: another shape keeps the track, a new plan pays for a new one', async () => {
+  tables.user[0].role = 'admin';
+  composed.length = 0;
+  const same = await ask(`/edits/${scored.edit.id}/version`, { shape: '1:1' });
+  assert.deepEqual([same.edit?.credits, same.error], [20, undefined]);
+  // (before the runner takes it: from the building on, as if its scenes were looked at)
+  await prisma.aiEdit.update({ where: { id: same.edit.id }, data: { status: 'working', step: 'build', claimedAt: null, result: '{"checked":true}' } });
+  const { music, edit, doc } = await quiet(() => track(same.edit.id));
+  assert.deepEqual([composed.length, music.length, edit.result.tune], [0, 1, 'ai']);
+  assert.ok(tables.studioMedia.some((m) => m.mediaId === music[0].mediaId && m.projectId === edit.projectId) && doc.media.some((m) => m.id === music[0].mediaId) && music[0].mediaId !== scored.music[0].mediaId);
+  const other = await ask(`/edits/${scored.edit.id}/version`, { seconds: 30 });
+  stopEdit(other.edit.id);
+  assert.deepEqual([other.edit.credits, readEdit(tables.aiEdit.find((x) => x.id === other.edit.id)).facts.tune], [30, undefined]);
+});
+
+await check('AI music: in the plan it can be chosen, and the price follows', async () => {
+  const { ctx, plan } = material(['bottle', 'person', 'halved'], { raw: { music: 'none' } });
+  const { id } = await prisma.aiEdit.create({ data: { userId: 'u1', projectId: 'p_tick', status: 'check', title: 'T', language: 'en', credits: 30, prep: JSON.stringify(ctx.prep), facts: JSON.stringify({ seen: ctx.seen }), plan: JSON.stringify(plan), result: null, input: JSON.stringify({ files: ctx.files, options: ctx.options, wish: ctx.wish, shop: {}, model: 'lite' }) } });
+  const put = async (body) => (await (await fetch(`http://127.0.0.1:${server.address().port}/api/ai/edits/${id}/plan`, { method: 'PUT', headers: { cookie: cookieOf(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json()).edit;
+  const told = (e) => [e.plan.aiMusic, e.credits, e.plan.music];
+  assert.deepEqual(told((await ask(`/edits/${id}`)).edit), [{ on: false, credits: 4 }, 30, 'none']);
+  assert.deepEqual(told(await put({ aiMusic: true })), [{ on: true, credits: 4 }, 34, 'upbeat']);
+  assert.deepEqual(told(await put({ aiMusic: false })), [{ on: false, credits: 4 }, 30, 'upbeat']);
+  await put({ aiMusic: true });
+  const made = await ask(`/edits/${id}/make`, {});
+  stopEdit(id);
+  assert.deepEqual([made.edit?.credits, readEdit(tables.aiEdit.find((x) => x.id === id)).input.musicCredits], [34, 4], made.error);
 });
 
 await check('a cutout made by hand still takes its credits', async () => {

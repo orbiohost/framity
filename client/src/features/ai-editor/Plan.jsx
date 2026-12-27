@@ -175,6 +175,16 @@ export function Plan({ edit, setEdit, thumbs, home, onCancel }) {
           </label>
         )}
 
+        {plan.aiMusic && (
+          <div className="aie-panel p-4">
+            <label className="flex items-start gap-2.5 text-[13px] leading-relaxed cursor-pointer">
+              <input type="checkbox" className="mt-[3px] accent-[rgb(255,107,53)] w-4 h-4 shrink-0" checked={plan.aiMusic.on} disabled={!!busy} onChange={(e) => change({ aiMusic: e.target.checked })} />
+              <span><span className="font-medium">AI music made for this video</span><span className="block text-[12px] text-white/50">{edit.free ? 'Included in your free video.' : `${plan.aiMusic.on ? '' : '+ '}${plan.aiMusic.credits} credits${plan.aiMusic.on ? ', in the price below' : ''}.`} Without it, simple music is added for free.</span></span>
+            </label>
+            {plan.aiMusic.on && <div className="mt-2 pl-[26px]"><Line multi label="What the music sounds like" value={plan.tune} placeholder="Genre, mood and instruments. Empty: we choose" maxLength={400} className="text-[13px] !text-white/70" onSave={(tune) => change({ tune })} /></div>}
+          </div>
+        )}
+
         <button type="button" className="aie-btn aie-main w-full !h-12 !text-[15px]" disabled={!!busy || check.length > 0} onClick={() => run('make', () => aiApi.make(edit.id))}>
           {busy === 'make' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}Make this video
         </button>

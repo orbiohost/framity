@@ -107,8 +107,11 @@ const make = ({ seconds, ...spec }, onStart) => turn(async () => {
   }
 });
 
-/** spec: from cleanMusic(). Resolves to { id, file: a WAV, seconds, credits: what this call took }. */
-export async function makeMusic(user, spec, { projectId = null, title = null, report } = {}) {
+/**
+ * spec: from cleanMusic(). included: part of an AI video, which pays for it itself, so nothing is taken here.
+ * Resolves to { id, file: a WAV, seconds, credits: what this call took }.
+ */
+export async function makeMusic(user, spec, { projectId = null, title = null, included = false, report } = {}) {
   if (!hasAiMusic()) {
     console.error('music: CUEITO_API_KEY is not set in server/.env');
     throw new HttpError(503, WORDS.away);
@@ -117,17 +120,17 @@ export async function makeMusic(user, spec, { projectId = null, title = null, re
   const key = `${user.id}:${crypto.createHash('sha256').update(JSON.stringify(['prompt', 'style', 'lyrics', 'language', 'bpm', 'seed', 'seconds'].map((k) => spec[k]))).digest('hex')}`;
   const need = musicCredits(spec.seconds);
   let e = kept.get(key);
-  if (!e?.paid) {
+  if (!e?.paid && !included) {
     const { role } = (await prisma.user.findUnique({ where: { id: user.id }, select: { role: true } })) || {};
     if (role !== 'admin') {
       const { remaining } = await assertCanProcess(user.id);
-      const left = remaining - [...kept.entries()].filter(([k, x]) => k !== key && x.userId === user.id && !x.paid).reduce((sum, [, x]) => sum + x.need, 0);
+      const left = remaining - [...kept.entries()].filter(([k, x]) => k !== key && x.userId === user.id && !x.paid && !x.included).reduce((sum, [, x]) => sum + x.need, 0);
       if (need > left + 1e-9) throw new HttpError(402, `This music needs ${need} credits and you have ${Math.max(0, Math.floor(left))} left. Make it shorter, or get more credits on the Billing page.`, { code: 'CREDITS' });
     }
     e = kept.get(key); // the same may have been asked for meanwhile
   }
   if (!e) {
-    e = { id: crypto.randomUUID(), userId: user.id, at: Date.now(), need, paid: false };
+    e = { id: crypto.randomUUID(), userId: user.id, at: Date.now(), need, paid: false, included };
     kept.set(key, e);
     e.making = make(spec, () => report?.(0.15, 'Making the music')).then(
       (r) => Object.assign(e, r, { making: null, at: Date.now() }),
@@ -139,6 +142,7 @@ export async function makeMusic(user, spec, { projectId = null, title = null, re
   const track = { id: e.id, file: e.file, seconds: e.seconds };
   if (e.paid) return { ...track, credits: 0 };
   e.paid = true; // first, so two calls at once can't both pay
+  if (included) return { ...track, credits: 0 };
   try {
     await charge(user.id, need, { projectId, title, kind: 'music' });
   } catch (err) {

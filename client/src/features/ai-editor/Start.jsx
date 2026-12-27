@@ -2,7 +2,7 @@
 /* Step 1: files, a wish, a style. */
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, Link2, Loader2, Mic, Paperclip, Square, X } from 'lucide-react';
-import { AI_LIMITS, priceAt, rolesFor } from '@framity/shared/studio/aiEditor';
+import { AI_LIMITS, aiMusicCredits, priceAt, rolesFor } from '@framity/shared/studio/aiEditor';
 import { toast } from '@/components/ui/dialogs';
 import { useUpgrade } from '@/features/billing/UpgradeDialog';
 import { AI_ACCEPT, aiApi } from './api';
@@ -85,10 +85,11 @@ export function Start({ home, draft, setDraft, files, addFiles, setRole, removeF
   };
   const custom = { home, options, onOptions: (v) => set('options', v), style, onStyle: (v) => set('style', v), products, onList: readList };
   const { openUpgrade } = useUpgrade();
-  const model = modelFor(draft, home), takes = priceAt(home.credits[model], 'video', options.seconds) * (list ? products.length : 1);
+  const model = modelFor(draft, home), n = list ? products.length : 1;
+  const music = home.hasMusic ? aiMusicCredits(options, files, options.seconds) * n : 0, takes = priceAt(home.credits[model], 'video', options.seconds) * n + music;
   // nothing left on the Free plan, whose credits don't come back
   const locked = home.high === false && !(home.free > 0) && home.credits.left < takes;
-  const cost = home.free > 0 && !list ? 'Your first one is free' : `${takes} credits · you have ${home.credits.left}`;
+  const cost = home.free > 0 && !list ? 'Your first one is free' : `${takes} credits${music ? `, about ${music} of them for AI music` : ''} · you have ${home.credits.left}`;
 
   return (
     <>

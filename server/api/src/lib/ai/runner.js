@@ -8,12 +8,12 @@
 //   voice     the AI voice, when the plan has one
 //   cutout    product photos without their background, for the cards (cutouts.js)
 //   draw      the AI writes each scene as code (scenes.js)
-//   build     the Studio project (build.js)
+//   build     the Studio project (build.js), and AI music as long as it (tune.js)
 //   check     every scene is run and looked at; what fails or looks weak is written again (and review.js for scenes of footage)
-//   sound     music and effects, made by an editor
+//   sound     music and effects: AI music is only laid in, all else is made by an editor
 //   preview   the small video on the page, and the cover
 //
-// The last three need an editor: the one on the server (mcp/hidden.js), else the page of the user
+// The last three need an editor (AI music does not): the one on the server (mcp/hidden.js), else the page of the user
 // opens one (result.needsEditor). Without either the video is finished without them, and
 // finishVideo() makes up for it when the page is open.
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -47,6 +47,7 @@ import { reviewVideo } from './review.js';
 import { LUNE } from './lune.js';
 import { direct, fixScene, headOf, isCode, markOf, mediaOf, fieldsOf, safeScene, writeCast, writeScene } from './scenes.js';
 import { addVideo } from './spend.js';
+import { makeTune, placeTune, settled, tuneCredits, wantsTune } from './tune.js';
 
 const MAX_ACTIVE = 12; // most of the time they wait for others: Google, the voice, an editor
 const BEAT_MS = 20_000;
@@ -223,7 +224,9 @@ const STEPS = {
     const { plan, input } = s.edit;
     // (who asked not to be shown the plan is only stopped by something that could be wrong, never by a question of taste)
     const doubt = plan.questions.some((q) => !input.direct || q.about) || plan.facts.products.some((p) => p.check);
-    if (!input.direct || doubt) {
+    // (AI music for a much longer video than its price was given for: the user sees the new price first)
+    const dearer = !s.edit.free && tuneCredits(s.edit) > (input.musicCredits || 0) * 1.5;
+    if (!input.direct || doubt || dearer) {
       await s.save({ status: 'check', progress: 1, claimedAt: null, note: null });
       return null;
     }
@@ -335,7 +338,18 @@ const STEPS = {
   async build(s) {
     s.report(0.2, 'Putting the scenes in order');
     const made = await build(s);
-    await s.save({ progress: 1, result: { ...s.edit.result, scenes: made.scenes, duration: made.duration, sound: made.sound } });
+    await s.save({ progress: 1, result: { ...s.edit.result, scenes: made.scenes, duration: made.duration, sound: made.sound, soundDone: {} } }); // (a new project has no sound yet)
+    // (here, because it can take minutes, and from the next step on the video keeps an editor busy)
+    if (made.sound.music && !s.edit.facts.tune && wantsTune(s.edit)) {
+      s.report(1, 'Composing the music. This can take a few minutes');
+      try {
+        await makeTune(s, made.sound.music);
+      } catch (err) {
+        if (err instanceof Stopped) throw err;
+        console.warn('ai: no AI music', s.edit.id, err.message);
+        await withoutTune(s);
+      }
+    }
     return 'check';
   },
 
@@ -550,6 +564,9 @@ async function useTool(s, name, args) {
   return out;
 }
 
+/** No AI music after all: the free music takes its place, and its credits are not taken. */
+const withoutTune = (s) => s.save({ ...settled(s.edit, 0), facts: { ...s.edit.facts, tune: undefined }, result: { ...s.edit.result, tune: 'free' } });
+
 async function addSound(s) {
   const { sound = {} } = s.edit.result;
   const done = { ...s.edit.result.soundDone };
@@ -565,6 +582,17 @@ async function addSound(s) {
     }
     await s.save({ result: { ...s.edit.result, soundDone: done } });
   };
+  if (sound.music && !done.music && s.edit.facts.tune) {
+    try {
+      await placeTune(s, sound.music);
+      done.music = true;
+      await s.save({ result: { ...s.edit.result, soundDone: done, tune: 'ai' } });
+    } catch (err) {
+      if (err instanceof Stopped) throw err;
+      console.warn('ai: AI music not placed', s.edit.id, err.message);
+      await withoutTune(s);
+    }
+  }
   await step('music', sound.music, 'Making the music', () => useTool(s, 'add_music', { style: sound.music.style, duration: sound.music.seconds, volume: sound.music.volume }));
   await step('effects', sound.effects?.length, 'Adding sound effects', () => useTool(s, 'add_sfx', { sounds: sound.effects }));
   const missing = (sound.music && !done.music) || (sound.effects?.length && !done.effects);

@@ -40,6 +40,7 @@ export const AI_EDITOR_PAGE = {
     ['You approve first', 'Change the scenes, prices and words in the plan. Nothing is charged until you press Make.'],
     ['Cuts what nobody needs', 'In a talking video, long pauses and "um"s go, and your other clips cover the cuts.'],
     ['Speaks your language', 'Text and AI voice in Hindi, Hinglish, English and other Indian languages.'],
+    ['Music made for it', 'Simple music is free. Or let AI compose a track for your video, from festive dhol to a quiet piano.'],
     ['More versions', 'The same video square, shorter, with another opening or in another language.'],
     ['Post text included', 'A caption and hashtags are written with the video, ready to copy.'],
   ],
@@ -49,7 +50,7 @@ export const AI_EDITOR_PAGE = {
     ['Make and post', 'Watch the preview, change it by typing or in the Studio, then export.'],
   ],
   faqs: [
-    { q: 'What does an AI video cost?', a: 'It uses credits from your plan. You choose between Lune Lite, on every plan, and Lune High, which writes and improves every scene itself, comes with every paid plan and takes more for a longer video. The exact number is shown on the button before you confirm, and the first plan is free.' },
+    { q: 'What does an AI video cost?', a: 'It uses credits from your plan. You choose between Lune Lite, on every plan, and Lune High, which writes and improves every scene itself, comes with every paid plan and takes more for a longer video. AI music made for the video is up to you: 1 credit more for every 3 seconds, or simple music for free. The exact number is shown on the button before you confirm, and the first plan is free.' },
     { q: 'Can I edit the video afterwards?', a: 'Yes. It is an ordinary Framity project with clips, titles, voice and music on a timeline. Nothing is locked.' },
     { q: 'Will it make up prices or offers?', a: 'It only uses numbers from your files, your words and your product page. If a price is not certain, it is marked and you confirm it before the video is made.' },
     { q: 'Do I need video clips?', a: 'No. You need no files at all. With only an idea it draws and animates every scene in code, and adds an AI voice and music.' },

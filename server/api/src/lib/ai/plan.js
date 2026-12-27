@@ -9,10 +9,12 @@
 import { MORE_FONTS } from '@framity/shared/studio/codeScene';
 import { AI_LIMITS, AI_SCENE_IDS, AI_STYLES, CUTOUT_STYLES, languageName, percentOff, priceText, styleOf } from '@framity/shared/studio/aiEditor';
 import { FONT_FAMILIES, MUSIC, MUSIC_ABOUT, SOUND_EFFECTS, TRANSITIONS } from '@framity/shared/studio/catalog';
+import { hasAiMusic } from '../aiMusic.js';
 import { AiBusy, generate } from './gemini.js';
 import { askLune, hasLune, LUNE } from './lune.js';
 import { skillsFor, skillsForRequest } from './skills/store.js';
 
+const MAX_TUNE = 400; // characters of the description of the music
 const S = { type: 'string' }, N = { type: 'number' }, B = { type: 'boolean' };
 const list = (items, description, min, max) => ({ type: 'array', items, ...(description ? { description } : {}), ...(min ? { minItems: min } : {}), ...(max ? { maxItems: max } : {}) });
 const obj = (properties, required = Object.keys(properties)) => ({ type: 'object', properties, required });
@@ -62,7 +64,8 @@ const SHOP_PLAN = {
 const LOOK_FONTS = [...new Set([...FONT_FAMILIES.filter((f) => !['Hind', 'Mukta', 'Noto Sans Devanagari', 'Khand', 'Anek Devanagari'].includes(f)), ...MORE_FONTS])];
 const HAIR = ['short', 'long', 'pony', 'bun', 'scarf', 'turban', 'cap', 'crown', 'bald'];
 const STYLES = AI_STYLES.filter((s) => s.id !== 'auto').map((s) => s.id);
-const planForm = (shop, least = 3) => obj({
+const TUNE = say(S, 'The music for this video, in one or two plain English sentences for the person who makes it: genre, mood, two to four instruments, how it moves from the first scene to the last. It has the character and speed of "music". No singing, no name of an artist or a song');
+const planForm = (shop, least = 3, tuned = false) => obj({
   ideas: list(obj({ title: say(S, 'The idea in 2 to 5 words, in the language the user wrote in'), pitch: say(S, 'One or two sentences: the picture, the turn, the ending. Only the idea, no opinion about it') }), 'Three really different ideas for this wish: another story, another world, another way to show it. Not three versions of one', 3, 3),
   idea: say(N, 'The number of the strongest one, 0, 1 or 2. The plan below is this one'),
   title: say(S, 'A short name for the video, plain words'), language: say(S, 'Language of the words on screen: hi, hinglish, en …'),
@@ -82,7 +85,7 @@ const planForm = (shop, least = 3) => obj({
   ...(shop ? SHOP_PLAN : {}),
   questions: list(obj({ ask: S, options: list(S), about: say(S, 'What it changes: p1.price, p1.name, shop, phone, offer, until, or empty') }), 'At most 2, in the language the user wrote in, and only about a price, a name, an offer or a contact that would be wrong if guessed. Never about the story or the look: that is yours to decide. Usually none'),
   scenes: list(obj(shop ? { ...SCENE, ...SHOP_SCENE } : SCENE), undefined, least),
-  music: oneOf([...MUSIC.map(([id]) => id), 'none', 'own']), captions: say(B, 'Show what is said as captions'),
+  music: oneOf([...MUSIC.map(([id]) => id), 'none', 'own']), ...(tuned ? { tune: TUNE } : {}), captions: say(B, 'Show what is said as captions'),
   post: obj({ caption: say(S, 'A caption for the post, 1 to 3 short lines'), hashtags: list(S, '5 to 10, without #') }),
 });
 
@@ -168,7 +171,7 @@ function request({ files, prep, seen, wish, options, shop, link, styles = [], ch
     voice,
     own ? 'The user\'s own voice recording plays from start to end: scenes cover all of it with voiceFrom and voiceTo, in order, without gaps.' : '',
     options.captions === 'off' ? 'Captions: false.' : options.captions === 'on' ? 'Captions: true.' : 'Captions: true when someone speaks.',
-    options.music === 'off' ? 'Music: "none".' : files.some((f) => f.role === 'music') ? 'Music: "own", the user\'s file.' : `Music: ${MUSIC.map(([id]) => `${id} (${(MUSIC_ABOUT[id] || '').split(':')[0]})`).join(', ')}, or "none".`,
+    options.music === 'off' ? 'Music: "none".' : files.some((f) => f.role === 'music') ? 'Music: "own", the user\'s file.' : `Music: ${MUSIC.map(([id, , bpm]) => `${id} (${(MUSIC_ABOUT[id] || '').split(':')[0]}${options.music === 'ai' ? `, ${bpm} beats a minute` : ''})`).join(', ')}${options.music === 'ai' ? '. Never "none": the user wants music.' : ', or "none".'}`,
     pace ? `The user wants it like their reference video: about ${pace.seconds} seconds a scene, ${pace.length} seconds long, ${pace.titles > 6 ? 'many' : pace.titles ? 'few' : 'no'} words on screen, in this order of ideas: ${pace.order.join(' > ') || 'free'}. Copy only this rhythm, never its content.` : '',
     sells && Object.values(shop || {}).some(Boolean) ? `The user's shop (use where a contact or name is needed): ${JSON.stringify(shop)}` : '',
     link?.name ? `From the product link the user gave: ${JSON.stringify({ name: link.name, text: link.text, price: link.price, was: link.was, currency: link.currency, brand: link.brand })}. Its photos are among the files.` : '',
@@ -206,6 +209,7 @@ function reminder(ctx, previous) {
     '- "title" and "lines" are words people read in the video, not names of scenes. "say" tells the story and promises nothing that was not given.',
     `- ${options.seconds ? Math.min(14, Math.max(3, Math.round(options.seconds / 3.5))) : '6 to 9'} scenes, together ${options.seconds || '20 to 40'} seconds. No two of them show the same picture, and "shot" changes from scene to scene.`,
     /\b(saas|app|software|dashboard|platform|website|startup|tool)\b/i.test(ctx.wish || '') ? '- This is about software: most scenes show the mess or the work before it (papers, people at a desk, too many messages) and then its screen at work ("dashboard", "list", "chat", "calendar" …). No landscapes, no abstract light. Its name is read in the first or the last scene.' : '',
+    ctx.tuned && '- "tune" is written like this: "Festive Indian folk with dhol, shehnai and bright bells, joyful, grows towards the end" or "Surf rock with twangy guitar, hand claps and organ, cheeky, stops short before the last scene". Name the genre, the mood and at least two instruments that suit this one story. Do not copy these two, nor the words that explain "music".',
     '- "shows" says what is drawn and what happens in it, in English, and it names the people and the place every time.',
   ].filter(Boolean).join('\n')}`;
 }
@@ -274,18 +278,18 @@ async function editorSkills(text, job) {
 export async function makePlan(ctx, { model, job, change, previous, lite }) {
   if (lite) ctx = { ...ctx, strict: true };
   const skills = await editorSkills(`${ctx.wish || ''} ${change || ''}`, job);
-  const sells = hasShop({ ...ctx, change }) || !!previous?.products?.length;
-  ctx = { ...ctx, skills, sells };
+  const sells = hasShop({ ...ctx, change }) || !!previous?.products?.length, tuned = hasAiMusic() && ctx.options.music !== 'off' && !ctx.files.some((f) => f.role === 'music');
+  ctx = { ...ctx, skills, sells, tuned };
   if (job) job.skills = skills.map((s) => s.id);
   const about = request({ ...ctx, change, previous }), least = previous ? 1 : ctx.options.seconds ? Math.min(12, Math.max(3, Math.round(ctx.options.seconds / 3.8))) : 5;
   const fill_ = (schema, more = '') => write({ model, job, schema, system: SYSTEM, input: [{ type: 'text', text: about + more + (lite ? reminder(ctx, previous) : '') }], thinking: 'medium', maxTokens: 32_000, timeout: 120_000 });
   let json;
-  if (!lite) ({ json } = await fill_(planForm(sells, least)));
+  if (!lite) ({ json } = await fill_(planForm(sells, least, tuned)));
   else { // a small model has room for one thing at a time: first the idea and the look, then the scenes
-    const { properties } = planForm(sells, least), { scenes, music, captions, post, ...idea } = properties;
+    const { properties } = planForm(sells, least, tuned), { scenes, music, tune, captions, post, ...idea } = properties;
     const first = (await fill_(obj(idea), '\n\nNow only the idea, the look and the facts. The scenes come next.')).json;
     const chosen = first.ideas?.[Math.min(2, Math.max(0, Number(first.idea) || 0))];
-    json = { ...first, ...(await fill_(obj({ scenes, music, captions, post }), `\n\nDecided, keep to it:\n${JSON.stringify({ ...first, ideas: undefined, idea: chosen, why: undefined, questions: undefined })}\n\nNow the scenes of this idea, from the first picture to the last.`)).json };
+    json = { ...first, ...(await fill_(obj({ scenes, music, ...(tune ? { tune } : {}), captions, post }), `\n\nDecided, keep to it:\n${JSON.stringify({ ...first, ideas: undefined, idea: chosen, why: undefined, questions: undefined })}\n\nNow the scenes of this idea, from the first picture to the last.`)).json };
     json = await withWords(json, { model, job, options: ctx.options, wish: ctx.wish });
     json = await inLanguage(json, { model, job, options: ctx.options, wish: ctx.wish });
   }
@@ -632,7 +636,9 @@ export function cleanPlan(raw, ctx) {
   const mine = (ctx.styles || []).find((s) => s.id === ctx.options.style);
   if (mine) plan.style = mine.base;
   else if (ctx.options.style !== 'auto' && AI_STYLES.some((s) => s.id === ctx.options.style)) plan.style = ctx.options.style;
-  if (!ctx.files.some((f) => f.role === 'music') && plan.music === 'own') plan.music = styleOf(plan.style).music[0];
+  if (!ctx.files.some((f) => f.role === 'music') && (plan.music === 'own' || (ctx.options.music === 'ai' && plan.music === 'none'))) plan.music = styleOf(plan.style).music[0];
+  const tune = words(raw.tune, MAX_TUNE);
+  if (tune) plan.tune = tune;
   if (raw.look || (ctx.strict && raw.scenes?.some((x) => x.shows))) plan.look = cleanLook(raw.look || {}, plan.style, (ctx.styles || []).find((s) => s.id === ctx.options.style), plan.language, ctx.strict ? ctx.wish || ' ' : '');
   // ("Kiran, a boy with ...": a child is drawn as one)
   for (const p of plan.look?.people || []) if (!p.old && !p.beard && (raw.scenes || []).some((x) => new RegExp(`\\b${p.name}\\b(?:,| is| -)? (?:a |an |the )?(?:\\w+ ){0,3}(?:boy|girl|child|kid)\\b`, 'i').test(x?.shows || ''))) p.child = true;
@@ -789,6 +795,9 @@ export function editPlan(plan, change, ctx) {
   if (typeof change.captions === 'boolean') next.captions = change.captions;
   if (typeof change.cutout === 'boolean') next.cutout = change.cutout;
   if (typeof change.music === 'string' && (change.music === 'none' || MUSIC.some(([id]) => id === change.music) || (change.music === 'own' && ctx.files.some((x) => x.role === 'music')))) next.music = change.music;
+  if (typeof change.tune === 'string') next.tune = words(change.tune, MAX_TUNE);
+  // (AI music for a video that was planned without any)
+  if (change.aiMusic === true && next.music === 'none') next.music = styleOf(next.style).music[0];
   if (typeof change.post?.caption === 'string') next.post.caption = change.post.caption.slice(0, 1000);
   if (Array.isArray(change.scenes)) {
     const files = usable(ctx), old = new Map(next.scenes.map((s) => [s.id, s]));

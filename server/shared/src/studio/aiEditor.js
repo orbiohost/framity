@@ -4,6 +4,7 @@
  * sounds and music. The page shows its name and words; the server plans and builds with the rest
  * (server/api/src/lib/ai).
  */
+import { musicCredits } from './aiMusic.js';
 
 /** What an uploaded file is for: [id, label, kinds]. The first that fits a kind is not always the default: see roleFor. */
 export const AI_ROLES = [
@@ -25,6 +26,7 @@ export function roleFor({ kind, name = '', duration = 0 }, others = []) {
   return others.some((f) => f.role === 'main') ? 'clip' : 'main';
 }
 
+// music: 'auto' is the free music the app calculates, 'ai' a track made for the video (aiMusic.js), 'off' none
 export const AI_LIMITS = { files: 20, footageSeconds: 30 * 60, wish: 2000, atOnce: 4, products: 50 };
 
 export const AI_SHAPES = [['9:16', 'Reel or Short'], ['1:1', 'Square post'], ['4:5', 'Tall post'], ['16:9', 'Wide']];
@@ -39,6 +41,12 @@ export const AI_SCRIPT_FONTS = { hi: 'Mukta', mr: 'Mukta' };
  * long: { 30, 60 } } of one model, from GET /api/ai. Seconds 0 is "Auto", about half a minute.
  */
 export const priceAt = (prices, kind, seconds) => ((seconds > 0 && seconds <= 15 ? null : prices.long?.[seconds > 30 ? 60 : 30]) || prices)[kind];
+
+/**
+ * What AI music adds to the price of a video: nothing when the user did not choose it, or brought their own.
+ * seconds: of the video; 0 is not known yet, about half a minute.
+ */
+export const aiMusicCredits = (options, files = [], seconds = 0) => (options?.music === 'ai' && !files.some((f) => f.role === 'music') ? musicCredits(seconds || 30) : 0);
 
 export const AI_DEFAULTS = { shape: '9:16', seconds: 0, language: 'auto', captions: 'auto', voice: 'auto', music: 'auto', cutout: 'auto' };
 

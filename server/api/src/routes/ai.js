@@ -23,7 +23,7 @@
 //
 // The steps themselves: lib/ai/runner.js. The switch and the prices: Admin -> AI Editor.
 import express, { Router } from 'express';
-import { AI_DEFAULTS, AI_LANGUAGES, AI_LENGTHS, AI_LIMITS, AI_ROLES, AI_SHAPES, AI_STYLES, priceAt } from '@framity/shared/studio/aiEditor';
+import { AI_DEFAULTS, AI_LANGUAGES, AI_LENGTHS, AI_LIMITS, AI_ROLES, AI_SHAPES, AI_STYLES, aiMusicCredits, priceAt } from '@framity/shared/studio/aiEditor';
 import { FONT_FAMILIES } from '@framity/shared/studio/catalog';
 import { uid } from '@framity/shared/studio/model';
 import { hasLuneHigh } from '@framity/shared';
@@ -38,6 +38,8 @@ import { answerQuestion, editPlan, fill, makePlan, planSeconds, remakeScene } fr
 import { cleanLink } from '../lib/ai/productLink.js';
 import { contextOf, dropFiles, finishVideo, plannerOf, readEdit, stopEdit, wake, writeEdit } from '../lib/ai/runner.js';
 import { spentToday } from '../lib/ai/spend.js';
+import { tuneCredits } from '../lib/ai/tune.js';
+import { hasAiMusic } from '../lib/aiMusic.js';
 import { HttpError, badRequest, notFound } from '../lib/errors.js';
 import { hasCutout } from '../lib/photoCutout.js';
 import { currentUsage } from '../lib/plans.js';
@@ -65,15 +67,15 @@ async function assertBudget(settings, who = 'The AI Editor') {
   if ((await spentToday()) >= settings.dailyDollars) throw new HttpError(503, `${who} has reached its limit for today. Please come back tomorrow. Nothing is lost.`);
 }
 
-/** What this video will take: { credits, free }. Throws when there are not enough credits left. model: 'lite' | 'high'. */
-async function priceFor(req, settings, { version = false, model, seconds = 0 } = {}) {
-  const credits = priceAt(videoPrices(settings, model), version ? 'version' : 'video', seconds);
+/** What this video will take: { credits, free }. Throws when there are not enough credits left. model: 'lite' | 'high'. music: what AI music adds to it. */
+async function priceFor(req, settings, { version = false, model, seconds = 0, music = 0 } = {}) {
+  const credits = priceAt(videoPrices(settings, model), version ? 'version' : 'video', seconds) + music;
   if (isAdmin(req)) return { credits, free: false };
   if (!version && (await freeLeft(req.user.id, settings)) > 0) return { credits: 0, free: true };
   const { left, usage } = await creditsLeft(req.user.id, req.params.id);
   if (model !== 'lite' && !hasLuneHigh(usage.plan)) throw needsPaid();
   if (left < credits - 1e-9) {
-    const lite = videoPrices(settings, 'lite')[version ? 'version' : 'video'];
+    const lite = videoPrices(settings, 'lite')[version ? 'version' : 'video'] + music;
     throw tooFew(credits, left, !version && model !== 'lite' && left >= lite ? ` Lune Lite makes it for ${lite}.` : '');
   }
   return { credits, free: false };
@@ -99,6 +101,12 @@ const profileOf = async (userId) => {
 
 const card = (row) => { const e = readEdit(row); return { id: e.id, projectId: e.projectId, title: e.title || 'AI video', status: e.status, step: e.step, progress: e.progress, note: e.note, error: e.error, style: e.plan?.style || e.input.options?.style || 'auto', shape: e.input.options?.shape || '9:16', duration: e.result.duration || 0, cover: e.result.coverKey || null, until: e.result.until || '', batchId: e.batchId, parentId: e.parentId, createdAt: e.createdAt }; };
 
+/** For the tick box in the plan: { on, credits }, or null where there is nothing to choose. */
+const aiMusicFor = (edit) => (!hasAiMusic() || edit.input.options?.music === 'off' || edit.input.files?.some((f) => f.role === 'music') ? null
+  : { on: edit.input.options?.music === 'ai', credits: aiMusicCredits({ music: 'ai' }, [], planSeconds(edit.plan)) });
+/** Its price as it is now: while the plan can still change, so can the length of its AI music. */
+const creditsOf = (edit) => (edit.free || edit.status !== 'check' ? edit.credits : (edit.credits || 0) - (edit.input.musicCredits || 0) + tuneCredits(edit));
+
 function view(edit) {
   const { input, plan, result, prep, facts } = edit;
   const files = (input.files || []).map(({ key, ...f }) => {
@@ -106,10 +114,10 @@ function view(edit) {
     return { ...f, ...(key && f.kind === 'image' ? { pic: `/api/media/${key}` } : {}), duration: p?.duration || f.duration || 0, ...(p?.error ? { error: p.error } : {}), ...(s ? { about: s.about, found: [...(s.prices || []).map((x) => `${x.currency}${x.price}`), ...(s.product ? [s.product] : []), ...(s.words || [])].slice(0, 4) } : {}), ...(p?.segments?.length ? { said: p.segments.map((g) => g.text).join(' ').slice(0, 200) } : {}) };
   });
   return {
-    ...card({ ...edit, input, plan, result }), wish: input.wish || '', options: input.options || AI_DEFAULTS, again: { plans: 0, scenes: 0, ...input.again }, link: input.link || '', direct: !!input.direct, model: input.model || 'high', credits: edit.credits, free: edit.free, files, prepared: edit.prepDone,
-    plan: plan && { ...plan, seconds: planSeconds(plan), cutouts: hasCutout() ? photosToCut(plan, contextOf(edit)).length : 0, scenes: plan.scenes.map((s) => ({ ...s, shown: { title: fill(s.title, plan.facts), text: fill(s.text, plan.facts), say: fill(s.say, plan.facts) } })), hooksShown: plan.hooks.map((h) => fill(h, plan.facts)) },
+    ...card({ ...edit, input, plan, result }), wish: input.wish || '', options: input.options || AI_DEFAULTS, again: { plans: 0, scenes: 0, ...input.again }, link: input.link || '', direct: !!input.direct, model: input.model || 'high', credits: creditsOf(edit), free: edit.free, files, prepared: edit.prepDone,
+    plan: plan && { ...plan, seconds: planSeconds(plan), cutouts: hasCutout() ? photosToCut(plan, contextOf(edit)).length : 0, aiMusic: aiMusicFor(edit), scenes: plan.scenes.map((s) => ({ ...s, shown: { title: fill(s.title, plan.facts), text: fill(s.text, plan.facts), say: fill(s.say, plan.facts) } })), hooksShown: plan.hooks.map((h) => fill(h, plan.facts)) },
     result: {
-      plain: result.plain || [], duration: result.duration || 0, scenes: result.scenes || [], fixed: result.fixed || 0, checked: result.checked ?? null, needsEditor: !!result.needsEditor, todo: result.todo || [], caption: result.caption || '', hashtags: result.hashtags || [],
+      plain: result.plain || [], duration: result.duration || 0, scenes: result.scenes || [], fixed: result.fixed || 0, tune: result.tune || '', checked: result.checked ?? null, needsEditor: !!result.needsEditor, todo: result.todo || [], caption: result.caption || '', hashtags: result.hashtags || [],
       preview: result.previewId ? `/api/mcp/previews/${result.previewId}.mp4` : '', cover: result.coverKey ? `/api/media/${result.coverKey}` : '',
     },
   };
@@ -125,7 +133,7 @@ router.get('/', async (req, res) => {
     freeLeft(req.user.id, settings),
   ]);
   res.json({
-    on: true, high: isAdmin(req) || hasLuneHigh(usage.plan), testing: !settings.enabled, hasVoice: hasVoice(), hasCutout: hasCutout(), credits: { high: videoPrices(settings, 'high'), lite: videoPrices(settings, 'lite'), ...videoPrices(settings, 'high'), freeReplans: settings.freeReplans, freeScenes: settings.freeScenes, left: Math.floor(usage.remaining + 1e-6) },
+    on: true, high: isAdmin(req) || hasLuneHigh(usage.plan), testing: !settings.enabled, hasVoice: hasVoice(), hasCutout: hasCutout(), hasMusic: hasAiMusic(), credits: { high: videoPrices(settings, 'high'), lite: videoPrices(settings, 'lite'), ...videoPrices(settings, 'high'), freeReplans: settings.freeReplans, freeScenes: settings.freeScenes, left: Math.floor(usage.remaining + 1e-6) },
     free: isAdmin(req) ? 0 : Math.max(0, free), shop: profile.shop, styles: profile.styles.map(({ recipe: _r, ...s }) => s), edits: rows.map(card),
   });
 });
@@ -205,7 +213,7 @@ export function cleanOptions(o = {}, styles = []) {
   return {
     style: oneOf(o.style, known, 'auto'), shape: oneOf(o.shape, AI_SHAPES.map(([id]) => id), AI_DEFAULTS.shape),
     seconds: oneOf(Number(o.seconds), AI_LENGTHS.map(([n]) => n), 0), language: oneOf(o.language, AI_LANGUAGES.map(([id]) => id), 'auto'),
-    captions: oneOf(o.captions, ['auto', 'on', 'off'], 'auto'), music: oneOf(o.music, ['auto', 'off'], 'auto'), cutout: oneOf(o.cutout, ['auto', 'on', 'off'], 'auto'),
+    captions: oneOf(o.captions, ['auto', 'on', 'off'], 'auto'), music: oneOf(o.music, ['auto', 'off', ...(hasAiMusic() ? ['ai'] : [])], 'auto'), cutout: oneOf(o.cutout, ['auto', 'on', 'off'], 'auto'),
     voice: oneOf(o.voice, ['auto', 'on', 'off', ...VOICES.map(([id]) => id)], 'auto'),
   };
 }
@@ -256,12 +264,13 @@ router.post('/edits/:id/start', perUser('start', 120), async (req, res) => {
   // (a page from before the switch sends no model: what the plan has)
   const which = !hasGemini() ? 'lite' : oneOf(b.model, ['lite', 'high'], null) || (isAdmin(req) || hasLuneHigh((await currentUsage(userId)).plan) ? 'high' : 'lite');
   const { brand, logo } = b.shop === false ? { brand: {} } : await brandFor(userId, edit.projectId, saved, files);
+  const musicCredits = aiMusicCredits(options, files, options.seconds);
   const input = {
-    model: which, wish, link, options, files: logo ? [...files, logo] : files, direct: b.direct === true, brand, styles: styles.filter((s) => s.id === options.style),
+    musicCredits, model: which, wish, link, options, files: logo ? [...files, logo] : files, direct: b.direct === true, brand, styles: styles.filter((s) => s.id === options.style),
     shop: { name: shop.name, phone: shop.phone, whatsapp: shop.whatsapp, address: shop.address, website: shop.website },
   };
   // (one after the other: two videos can't both take the free try, or the same last credits)
-  await inLine(userId, async () => writeEdit(edit.id, { input, status: 'working', step: 'prepare', progress: 0, claimedAt: null, tries: 0, ...(await priceFor(req, settings, { model: which, seconds: options.seconds })), language: ['auto', 'hinglish'].includes(options.language) ? 'auto' : options.language, title: wish.slice(0, 60) || files[0]?.name || 'AI video' }));
+  await inLine(userId, async () => writeEdit(edit.id, { input, status: 'working', step: 'prepare', progress: 0, claimedAt: null, tries: 0, ...(await priceFor(req, settings, { model: which, seconds: options.seconds, music: musicCredits })), language: ['auto', 'hinglish'].includes(options.language) ? 'auto' : options.language, title: wish.slice(0, 60) || files[0]?.name || 'AI video' }));
   wake();
   res.json({ edit: view(await mine(req)) });
 });
@@ -305,9 +314,10 @@ router.put('/edits/:id/plan', perUser('plan', 1500), async (req, res) => {
   const edit = await mine(req);
   needs(edit, 'check');
   if (thinking.has(edit.id)) throw badRequest('One moment, the last change is still being made');
-  const plan = editPlan(edit.plan, req.body || {}, contextOf(edit));
+  const { aiMusic } = req.body || {}, plan = editPlan(edit.plan, req.body || {}, contextOf(edit));
   if (!plan.scenes.length) throw badRequest('A video needs at least one scene');
-  await writeEdit(edit.id, { plan, title: plan.title });
+  const input = typeof aiMusic === 'boolean' && aiMusicFor(edit) ? { ...edit.input, options: { ...edit.input.options, music: aiMusic ? 'ai' : 'auto' } } : null;
+  await writeEdit(edit.id, { plan, title: plan.title, ...(input ? { input } : {}) });
   res.json({ edit: view(await mine(req)) });
 });
 
@@ -339,9 +349,10 @@ router.post('/edits/:id/make', perUser('make', 120), async (req, res) => {
   needs(edit, 'check');
   if (thinking.has(edit.id)) throw badRequest('One moment, the last change is still being made');
   if (edit.plan.facts.products.some((p) => p.check)) throw badRequest('Please check the marked price first');
+  const music = tuneCredits(edit); // now the length is known
   await inLine(req.user.id, async () => {
-    if (!isAdmin(req) && !edit.free) await priceFor(req, settings, { version: !!edit.parentId, model: edit.input.model, seconds: edit.input.options.seconds });
-    await writeEdit(edit.id, { plan: { ...edit.plan, questions: [] }, status: 'working', step: 'voice', progress: 0, claimedAt: null, tries: 0, facts: { ...edit.facts, voices: null } });
+    if (!isAdmin(req) && !edit.free) await priceFor(req, settings, { version: !!edit.parentId, model: edit.input.model, seconds: edit.input.options.seconds, music });
+    await writeEdit(edit.id, { credits: creditsOf(edit), input: { ...edit.input, musicCredits: music }, plan: { ...edit.plan, questions: [] }, status: 'working', step: 'voice', progress: 0, claimedAt: null, tries: 0, facts: { ...edit.facts, voices: null } });
   });
   wake();
   res.json({ edit: view(await mine(req)) });
@@ -355,7 +366,11 @@ router.post('/edits/:id/version', perUser('version', 60), async (req, res) => {
   const edit = await mine(req), b = req.body || {}, userId = req.user.id;
   needs(edit, 'ready');
   const long = AI_LENGTHS.some(([n]) => n && n === b.seconds) ? b.seconds : edit.input.options.seconds;
-  await priceFor(req, settings, { version: true, model: edit.input.model, seconds: long }); // (said before anything is copied)
+  const rewrite = !!((b.seconds && long === b.seconds) || (b.language && AI_LANGUAGES.some(([id]) => id === b.language)) || b.wish);
+  // the same plan keeps its AI music, which is paid; a new plan gets new music
+  const tune = !rewrite && edit.facts.tune, tuneRow = tune && await prisma.studioMedia.findFirst({ where: { userId, mediaId: tune.media.id } });
+  const music = tuneRow || !hasAiMusic() ? 0 : aiMusicCredits(edit.input.options, edit.input.files, (b.seconds && long) || edit.result.duration);
+  await priceFor(req, settings, { version: true, model: edit.input.model, seconds: long, music }); // (said before anything is copied)
   const plan = structuredClone(edit.plan), options = { ...edit.input.options }, changes = [];
   if (Number.isInteger(b.hook) && plan.hooks[b.hook]) {
     plan.hook = b.hook;
@@ -376,7 +391,7 @@ router.post('/edits/:id/version', perUser('version', 60), async (req, res) => {
   for (const r of rows) await prisma.studioMedia.create({ data: { userId, projectId, mediaId: ids[r.mediaId], key: r.key, size: r.size } });
   // photos that were cut out are not paid for again. One that is gone by now is made again
   const cut = Object.entries(edit.facts.cut || {}), made = await prisma.studioMedia.findMany({ where: { userId, mediaId: { in: cut.map(([, c]) => c.media?.id).filter(Boolean) } } });
-  for (const r of made) {
+  for (const r of [...made, ...(tuneRow ? [tuneRow] : [])]) {
     ids[r.mediaId] = uid('m_');
     await prisma.studioMedia.create({ data: { userId, projectId, mediaId: ids[r.mediaId], key: r.key, size: r.size } });
   }
@@ -387,9 +402,9 @@ router.post('/edits/:id/version', perUser('version', 60), async (req, res) => {
   const again = changes.length > 0, { questions: _q, ...previous } = plan;
   const row = await inLine(userId, async () => prisma.aiEdit.create({
     data: {
-      userId, projectId, parentId: edit.id, status: 'working', step: again ? 'plan' : 'voice', title: edit.title, language: edit.language, credits: (await priceFor(req, settings, { version: true, model: edit.input.model, seconds: long })).credits, free: false, prepStatus: 'done', prepDone: 1,
-      input: JSON.stringify({ ...renamed(edit.input), options, again: undefined, direct: true, change: again ? changes.join(' ') : undefined, previous: again ? { ...renamed(previous), facts: undefined, ...renamed(plan.facts) } : undefined }),
-      prep: JSON.stringify(renamed(edit.prep)), facts: JSON.stringify({ link: edit.facts.link, seen, cut: cuts, codes: renamed(edit.facts.codes) || undefined, cast: edit.facts.cast }), plan: again ? null : JSON.stringify(renamed(plan)),
+      userId, projectId, parentId: edit.id, status: 'working', step: again ? 'plan' : 'voice', title: edit.title, language: edit.language, credits: (await priceFor(req, settings, { version: true, model: edit.input.model, seconds: long, music })).credits, free: false, prepStatus: 'done', prepDone: 1,
+      input: JSON.stringify({ ...renamed(edit.input), options, musicCredits: music, again: undefined, direct: true, change: again ? changes.join(' ') : undefined, previous: again ? { ...renamed(previous), facts: undefined, ...renamed(plan.facts) } : undefined }),
+      prep: JSON.stringify(renamed(edit.prep)), facts: JSON.stringify({ link: edit.facts.link, seen, cut: cuts, ...(tuneRow ? { tune: renamed(tune) } : {}), codes: renamed(edit.facts.codes) || undefined, cast: edit.facts.cast }), plan: again ? null : JSON.stringify(renamed(plan)),
     },
   }));
   wake();
@@ -409,8 +424,9 @@ router.post('/edits/:id/retry', perUser('retry', 30), async (req, res) => {
   const edit = await mine(req);
   needs(edit, 'failed', 'cancelled');
   // the plan and what was found are kept; opening the files starts again when that is what failed
-  const cost = await priceFor(req, settings, { version: !!edit.parentId, model: edit.input.model, seconds: edit.input.options.seconds });
-  await writeEdit(edit.id, { status: 'working', error: null, claimedAt: null, tries: 0, step: edit.plan ? (edit.result.scenes ? 'draw' : 'plan') : edit.facts.seen ? 'plan' : 'prepare', ...(edit.facts.seen ? {} : { prepStatus: null }), ...cost });
+  const music = edit.facts.tune ? edit.input.musicCredits || 0 : edit.plan ? tuneCredits(edit) : hasAiMusic() ? aiMusicCredits(edit.input.options, edit.input.files, edit.input.options.seconds) : 0;
+  const cost = await priceFor(req, settings, { version: !!edit.parentId, model: edit.input.model, seconds: edit.input.options.seconds, music });
+  await writeEdit(edit.id, { input: { ...edit.input, musicCredits: music }, status: 'working', error: null, claimedAt: null, tries: 0, step: edit.plan ? (edit.result.scenes ? 'draw' : 'plan') : edit.facts.seen ? 'plan' : 'prepare', ...(edit.facts.seen ? {} : { prepStatus: null }), ...cost });
   wake();
   res.json({ edit: view(await mine(req)) });
 });

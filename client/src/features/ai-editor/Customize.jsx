@@ -15,16 +15,16 @@ import { confirmDialog } from '@/components/ui/dialogs';
 import { aiApi } from './api';
 import { StyleIcon } from './parts';
 
-// needs: what this server must have; more: a second group in the menu
+// options: [value, name, a line about it, what this server must have for it]; needs: the same for all of a setting; more: a second group in the menu
 const SETTINGS = [
   { key: 'seconds', name: 'Length', options: AI_LENGTHS },
   { key: 'language', name: 'Language', options: AI_LANGUAGES },
   { key: 'captions', name: 'Captions', options: [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']] },
   { key: 'voice', name: 'AI voice', needs: 'hasVoice', options: [['auto', 'Auto'], ['off', 'Off'], ['on', 'On']], more: ['Choose a voice', VOICES.map(([id, name, about]) => [id, name, about])] },
-  { key: 'music', name: 'Music', options: [['auto', 'Auto'], ['off', 'Off']] },
+  { key: 'music', name: 'Music', options: [['auto', 'Auto', 'Simple music that fits, free'], ['ai', 'AI music', 'Made for your video. 1 credit for every 3 seconds', 'hasMusic'], ['off', 'Off']] },
   { key: 'cutout', name: 'Product photos', needs: 'hasCutout', options: [['auto', 'Auto'], ['on', 'Remove background'], ['off', 'Keep as they are']] },
 ];
-const shown = (home) => SETTINGS.filter((s) => !s.needs || home[s.needs]);
+const shown = (home) => SETTINGS.filter((s) => !s.needs || home[s.needs]).map((s) => ({ ...s, options: s.options.filter(([, , , need]) => !need || home[need]) }));
 const valueOf = (options, key) => options[key] ?? AI_DEFAULTS[key];
 const nameOf = (s, value) => [...s.options, ...(s.more?.[1] || [])].find(([id]) => id === value)?.[1] || 'Auto';
 const changedOf = (home, options) => shown(home).filter((s) => valueOf(options, s.key) !== AI_DEFAULTS[s.key]);
@@ -75,7 +75,7 @@ function Setting({ setting: s, value, onChange, open, onOpenChange, panel }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent container={panel} align="end" sideOffset={4} collisionPadding={12} className="aie-options custom-scrollbar">
         <Menu.RadioGroup value={String(value)} onValueChange={pick}>
-          {s.options.map(([id, name]) => <Option key={id} id={id} name={name} />)}
+          {s.options.map(([id, name, about]) => <Option key={id} id={id} name={name} about={about} />)}
           {s.more && <DropdownMenuLabel className="mt-1 pt-2 border-t border-white/[0.08]">{s.more[0]}</DropdownMenuLabel>}
           {s.more?.[1].map(([id, name, about]) => <Option key={id} id={id} name={name} about={about} />)}
         </Menu.RadioGroup>

@@ -371,7 +371,7 @@ export function buildVideo(plan, ctx, { id, voices = {}, cutouts = {}, codes = {
   return {
     doc, scenes,
     sound: {
-      music: MUSIC.some(([k]) => k === plan.music) && at >= 3 ? { style: plan.music, seconds: Math.min(180, at), volume: speaking || captioned.size ? 0.6 : 1 } : null,
+      music: MUSIC.some(([k]) => k === plan.music) && at >= 3 ? { style: plan.music, seconds: Math.min(180, at), volume: speaking || captioned.size ? 0.6 : 1, bpm: speaking || captioned.size ? 0 : bpm } : null,
       effects: quiet ? [] : tidyEffects(effects, at),
     },
   };

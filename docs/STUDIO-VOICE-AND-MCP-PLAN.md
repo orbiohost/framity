@@ -355,6 +355,12 @@ Checked against https://cueito.com/docs and with the real API.
   connected apps, with the skill `ai-music`. A description and/or one of 8 styles, 10 to 180 seconds, lyrics in 17 languages.
   1 credit for every 3 seconds ($0.04 a minute for us). Paid once; the same request again within an hour is free. The free
   calculated music (`add_music`) stays the default, also in the AI Editor.
+- **AI music in the AI Editor:** Customize -> Music -> "AI music", or the tick box in the plan (server/api/src/lib/ai/tune.js). The
+  planner writes the description (`plan.tune`, can be changed in the plan). The track is composed after the build step, before the
+  video needs an editor, and laid in at the sound step. Its credits are part of the price shown before "Make this video"
+  (`input.musicCredits`), never more than agreed; a much longer video than expected shows its plan first. A refused description gets
+  a ready style; no track at all: free music, and its credits are not taken. A version with the same plan (shape, opening) keeps the
+  track for free; a new length, language or wish gets a new one. The first free video includes it.
 - **Slow to wake up:** the first track took 117 s, and another was refused with 504 until the machine was awake. Then 15 s of
   song took 16 s. The server tries again and works in the background, so the panel says it can take a few minutes.
 - **Voices:** 10 new ones (42 now), with samples.
