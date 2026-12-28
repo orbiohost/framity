@@ -454,8 +454,9 @@ await check('Lune High costs less: half price when there is room, slips put righ
     assert.ok((await writeScene(plan, plan.scenes[0], who, about))?.includes('10, 6, {'));
     assert.deepEqual([asked.length, asked[1].generation_config.thinking_level], [2, 'low']);
     // as many scenes as the price of the length covers; the user's own footage sets its own number
-    const most = async (seconds, files = []) => { asked.length = 0; answers = ['{}', '{}']; const { ctx } = material([]); await makePlan({ ...ctx, files, wish: 'A story of a boat', options: { ...ctx.options, seconds } }, { model: 'gemini-helium', job: {} }).catch(() => {}); return asked.find((b) => b.response_format?.schema?.properties.scenes)?.response_format.schema.properties.scenes.maxItems; };
-    assert.deepEqual([await most(15), await most(30), await most(60), await most(0), await most(30, [{ id: 'm1', name: 'a.mp4', kind: 'video', role: 'auto' }])], [4, 7, 14, 7, undefined]);
+    const most = async (seconds, files = []) => { asked.length = 0; answers = ['{}', '{}']; const { ctx } = material([]); await makePlan({ ...ctx, files, wish: 'A story of a boat', options: { ...ctx.options, seconds } }, { model: 'gemini-helium', job: {} }).catch(() => {}); const sent = asked.find((b) => b.response_format?.schema?.properties.scenes), form = sent.response_format.schema.properties.scenes;
+      assert.ok(!form.maxItems && (form.minItems || 0) <= 5, 'Google refuses a form with a longer list'); return /(\d+ to \d+|At least \d+) scenes/.exec(JSON.stringify(sent.input))?.[1]; };
+    assert.deepEqual([await most(15), await most(30), await most(60), await most(0), await most(30, [{ id: 'm1', name: 'a.mp4', kind: 'video', role: 'auto' }])], ['3 to 4', '6 to 7', '12 to 14', '5 to 7', 'At least 8']);
   } finally {
     process.env.GEMINI_BASE_URL = was; setPauseUnit(1000); google.close();
   }

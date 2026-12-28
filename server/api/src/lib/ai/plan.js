@@ -65,7 +65,7 @@ const LOOK_FONTS = [...new Set([...FONT_FAMILIES.filter((f) => !['Hind', 'Mukta'
 const HAIR = ['short', 'long', 'pony', 'bun', 'scarf', 'turban', 'cap', 'crown', 'bald'];
 const STYLES = AI_STYLES.filter((s) => s.id !== 'auto').map((s) => s.id);
 const TUNE = say(S, 'The music for this video, in one or two plain English sentences for the person who makes it: genre, mood, two to four instruments, how it moves from the first scene to the last. It has the character and speed of "music". No singing, no name of an artist or a song');
-const planForm = (shop, least = 3, tuned = false, most = 0) => obj({
+const planForm = (shop, least = 3, tuned = false) => obj({
   ideas: list(obj({ title: say(S, 'The idea in 2 to 5 words, in the language the user wrote in'), pitch: say(S, 'One or two sentences: the picture, the turn, the ending. Only the idea, no opinion about it') }), 'Three really different ideas for this wish: another story, another world, another way to show it. Not three versions of one', 3, 3),
   idea: say(N, 'The number of the strongest one, 0, 1 or 2. The plan below is this one'),
   title: say(S, 'A short name for the video, plain words'), language: say(S, 'Language of the words on screen: hi, hinglish, en …'),
@@ -84,7 +84,7 @@ const planForm = (shop, least = 3, tuned = false, most = 0) => obj({
   style: oneOf(STYLES, 'The nearest of these: it only decides the captions, the colours of footage and the voice'),
   ...(shop ? SHOP_PLAN : {}),
   questions: list(obj({ ask: S, options: list(S), about: say(S, 'What it changes: p1.price, p1.name, shop, phone, offer, until, or empty') }), 'At most 2, in the language the user wrote in, and only about a price, a name, an offer or a contact that would be wrong if guessed. Never about the story or the look: that is yours to decide. Usually none'),
-  scenes: list(obj(shop ? { ...SCENE, ...SHOP_SCENE } : SCENE), undefined, least, most),
+  scenes: list(obj(shop ? { ...SCENE, ...SHOP_SCENE } : SCENE), undefined, least),
   music: oneOf([...MUSIC.map(([id]) => id), 'none', 'own']), ...(tuned ? { tune: TUNE } : {}), captions: say(B, 'Show what is said as captions'),
   post: obj({ caption: say(S, 'A caption for the post, 1 to 3 short lines'), hashtags: list(S, '5 to 10, without #') }),
 });
@@ -151,7 +151,7 @@ export function paceOf(files, prep, seen) {
   return { seconds: n2(Math.min(8, Math.max(0.8, p.duration / (cuts.length + 1)))), length: n2(p.duration), titles: (seen[like.id]?.words || []).length, order: (seen[like.id]?.shots || []).slice(0, 12).map((s) => s.what) };
 }
 
-function request({ files, prep, seen, wish, options, shop, link, styles = [], change, previous, skills = [], recent = [], sells, most }) {
+function request({ files, prep, seen, wish, options, shop, link, styles = [], change, previous, skills = [], recent = [], sells, most, few }) {
   const own = files.some((f) => f.role === 'voice');
   const speaks = prep.some((p) => p.kind === 'video' && p.segments?.length);
   const asked = styleOf(options.style), mine = styles.find((s) => s.id === options.style);
@@ -166,7 +166,7 @@ function request({ files, prep, seen, wish, options, shop, link, styles = [], ch
     sells ? SHOP_RULES : '',
     skills.length ? `What our editors know about this kind of video (take what helps the idea; the wish and the facts come first):\n${skills.map((s) => `- ${s.name}: ${s.plan}`).join('\n')}` : '',
     `Today is ${new Date().toISOString().slice(0, 10)}.`,
-    `Shape: ${options.shape}. Length: ${options.seconds ? `${options.seconds} seconds (within 15%)` : `what suits it: ${most ? '15 to 30 seconds, never more' : '15 to 30 seconds for something short or for sale, 25 to 45 for a story, speech as long as what is worth keeping'}`}.${most ? ` At most ${most} scenes: fewer, richer ones, each with a development of its own.` : ''}`,
+    `Shape: ${options.shape}. Length: ${options.seconds ? `${options.seconds} seconds (within 15%)` : `what suits it: ${most ? '15 to 30 seconds, never more' : '15 to 30 seconds for something short or for sale, 25 to 45 for a story, speech as long as what is worth keeping'}`}.${most ? ` ${few} to ${most} scenes, never more: few, rich ones, each with a development of its own, together as long as the video.` : few > 1 ? ` At least ${few} scenes.` : ''}`,
     `Language on screen: ${options.language === 'auto' ? 'the language of the speech in the files, else of the wish, else English' : languageName(options.language)}.`,
     voice,
     own ? 'The user\'s own voice recording plays from start to end: scenes cover all of it with voiceFrom and voiceTo, in order, without gaps.' : '',
@@ -281,12 +281,14 @@ export async function makePlan(ctx, { model, job, change, previous, lite }) {
   const sells = hasShop({ ...ctx, change }) || !!previous?.products?.length, tuned = hasAiMusic() && ctx.options.music !== 'off' && !ctx.files.some((f) => f.role === 'music');
   // Lune High is paid by the scene: as many as the price of this length covers. Footage and the user's own voice set their own number.
   const most = lite || previous || ctx.files.some((f) => ['video', 'audio'].includes(f.kind) && !['like', 'music'].includes(f.role)) ? 0 : ctx.options.seconds ? Math.min(14, Math.max(4, Math.round(ctx.options.seconds / 4.3))) : 7;
-  ctx = { ...ctx, skills, sells, tuned, most };
   if (job) job.skills = skills.map((s) => s.id);
-  const about = request({ ...ctx, change, previous }), least = previous ? 1 : ctx.options.seconds ? Math.min(12, Math.max(3, Math.round(ctx.options.seconds / 3.8))) : 5, few = most ? Math.min(least, most - 1) : least;
+  const least = previous ? 1 : ctx.options.seconds ? Math.min(12, Math.max(3, Math.round(ctx.options.seconds / 3.8))) : 5, few = most ? Math.min(least, most - 1) : least;
+  ctx = { ...ctx, skills, sells, tuned, most, few: lite ? 0 : few };
+  const about = request({ ...ctx, change, previous });
   const fill_ = (schema, more = '') => write({ model, job, schema, system: SYSTEM, input: [{ type: 'text', text: about + more + (lite ? reminder(ctx, previous) : '') }], thinking: 'medium', maxTokens: 32_000, timeout: 120_000 });
   let json;
-  if (!lite) ({ json } = await fill_(planForm(sells, few, tuned, most)));
+  // Google refuses a form with a long list in it ("too many states", from 6 scenes or with a highest number): how many is said in the words
+  if (!lite) ({ json } = await fill_(planForm(sells, Math.min(few, 3), tuned)));
   else { // a small model has room for one thing at a time: first the idea and the look, then the scenes
     const { properties } = planForm(sells, least, tuned), { scenes, music, tune, captions, post, ...idea } = properties;
     const first = (await fill_(obj(idea), '\n\nNow only the idea, the look and the facts. The scenes come next.')).json;
