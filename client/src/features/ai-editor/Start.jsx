@@ -92,7 +92,7 @@ export function Start({ home, draft, setDraft, files, addFiles, setRole, removeF
   const short = model === 'high' && !(options.seconds > 0 && options.seconds <= 15) ? priceAt(home.credits.high, 'video', 15) * n : 0;
   // a plan has a number of Lune High videos a month
   const high = model === 'high' && !(home.free > 0) ? home.highVideos : null, counts = highVideoCount(options.seconds) * n;
-  const over = !high || high.left >= counts ? '' : !high.left ? `You have made all ${high.limit} videos with Lune High of this month. Use Lune Lite, or wait for the 1st`
+  const over = !high || high.left >= counts ? '' : !high.left ? `You have made all ${high.limit} videos with Lune High of this month. Use Lune Lite. You get new ones ${high.when}`
     : `This counts as ${counts} videos with Lune High and you have ${high.left} left this month. ${high.left >= n ? 'Make it 15 seconds long, or use Lune Lite' : 'Use Lune Lite'}`;
   const cost = home.free > 0 && !list ? 'Your first one is free' : `${takes} credits${music ? `, about ${music} of them for AI music` : ''}${short ? `, 15 seconds only ${short}` : ''} · you have ${home.credits.left}${high ? `, and ${high.left} of ${high.limit} Lune High videos this month${counts > 1 ? ` (this counts as ${counts})` : ''}` : ''}`;
 

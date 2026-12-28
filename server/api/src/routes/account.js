@@ -175,7 +175,8 @@ router.get('/usage', async (req, res) => {
     usage: { used: usage.used, limit: usage.limit, remaining: usage.remaining, topup: usage.topup },
     storage: await storageUsage(req.user.id, usage.plan), // bytes
     trial: usage.trial,
-    resetsAt: usage.trial || usage.oneTime ? null : firstOfNextMonth(),
+    resetsAt: usage.trial || usage.oneTime ? null : usage.resetsAt,
+    endsThen: usage.endsThen,
     oneTime: usage.oneTime,
     daily,
     eventCount: events.length,
@@ -190,11 +191,6 @@ router.get('/usage', async (req, res) => {
     })),
   });
 });
-
-function firstOfNextMonth() {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth() + 1, 1);
-}
 
 // Closes the account for good. Needs the password and the word DELETE typed out.
 // Projects and files go; invoices stay (tax records) but are no longer tied to a login.

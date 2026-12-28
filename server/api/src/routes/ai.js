@@ -42,7 +42,7 @@ import { tuneCredits } from '../lib/ai/tune.js';
 import { hasAiMusic } from '../lib/aiMusic.js';
 import { HttpError, badRequest, notFound } from '../lib/errors.js';
 import { hasCutout } from '../lib/photoCutout.js';
-import { currentUsage } from '../lib/plans.js';
+import { currentUsage, whenNew } from '../lib/plans.js';
 import { rateLimit } from '../lib/rate-limit.js';
 import { aiEditorFor, getAiEditor } from '../lib/settings.js';
 import { charge, hasVoice } from '../lib/speech.js';
@@ -76,7 +76,7 @@ async function priceFor(req, settings, { version = false, model, seconds = 0, mu
   if (model !== 'lite') {
     if (!hasLuneHigh(usage.plan)) throw needsPaid();
     const high = await highLeft(req.user.id, usage.plan, req.params.id), takes = highVideoCount(seconds);
-    if (high && high.left < takes) throw tooManyHigh(usage.plan, high, takes);
+    if (high && high.left < takes) throw tooManyHigh(usage, high, takes);
   }
   if (left < credits - 1e-9) {
     const lite = videoPrices(settings, 'lite')[version ? 'version' : 'video'] + music;
@@ -85,7 +85,7 @@ async function priceFor(req, settings, { version = false, model, seconds = 0, mu
   return { credits, free: false };
 }
 const needsPaid = () => new HttpError(403, 'Lune High comes with every paid plan. On the Free plan, AI videos are made with Lune Lite.', { code: 'UPGRADE' });
-const tooManyHigh = (plan, { limit, left }, takes) => new HttpError(403, `${left ? `This counts as ${takes} videos with Lune High, and ${left} of the ${limit} on your ${plan.name} plan ${left === 1 ? 'is' : 'are'} left this month. Make it 15 seconds long, or use Lune Lite.` : `You have made all ${limit} videos with Lune High that your ${plan.name} plan has each month. Use Lune Lite, or wait for the 1st.`} Your credits stay as they are.`, { code: 'HIGH_LIMIT' });
+const tooManyHigh = ({ plan, ...usage }, { limit, left }, takes) => new HttpError(403, `${left ? `This counts as ${takes} videos with Lune High, and ${left} of the ${limit} on your ${plan.name} plan ${left === 1 ? 'is' : 'are'} left this month. Make it 15 seconds long, or use Lune Lite.` : `You have made all ${limit} videos with Lune High that your ${plan.name} plan has each month. Use Lune Lite. You get new ones ${whenNew(usage)}.`} Your credits stay as they are.`, { code: 'HIGH_LIMIT' });
 const tooFew = (credits, left, tip = '') => new HttpError(402, `This takes ${credits} credit${credits === 1 ? '' : 's'} and you have ${inWords(left)} left.${tip} Get more credits on the Billing page.`, { code: 'CREDITS' });
 // tries that failed or were stopped give the free one back
 const freeLeft = async (userId, settings) => settings.freeVideos - (await prisma.aiEdit.count({ where: { userId, free: true, status: { in: [...RUNNING, 'ready'] } } }));
@@ -137,7 +137,7 @@ router.get('/', async (req, res) => {
     prisma.aiEdit.findMany({ where: { userId: req.user.id, hidden: false, status: { not: 'draft' } }, orderBy: { createdAt: 'desc' }, take: 40 }),
     freeLeft(req.user.id, settings),
   ]);
-  const highVideos = isAdmin(req) ? null : await highLeft(req.user.id, usage.plan);
+  const high = isAdmin(req) ? null : await highLeft(req.user.id, usage.plan), highVideos = high && { ...high, when: whenNew(usage) };
   res.json({
     on: true, high: isAdmin(req) || hasLuneHigh(usage.plan), highVideos, testing: !settings.enabled, hasVoice: hasVoice(), hasCutout: hasCutout(), hasMusic: hasAiMusic(), credits: { high: videoPrices(settings, 'high'), lite: videoPrices(settings, 'lite'), ...videoPrices(settings, 'high'), freeReplans: settings.freeReplans, freeScenes: settings.freeScenes, left: Math.floor(usage.remaining + 1e-6) },
     free: isAdmin(req) ? 0 : Math.max(0, free), shop: profile.shop, styles: profile.styles.map(({ recipe: _r, ...s }) => s), edits: rows.map(card),

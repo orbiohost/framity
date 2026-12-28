@@ -167,7 +167,7 @@ export const GUIDES = [
         list: [
           'Captions take 10 credits for each minute of video, an AI voice 1 credit for every 200 characters, a photo cutout 3. Changes by the Assistant are counted by how much work they are. Editing by hand, translating and exporting are free.',
           'Your credits left are always in the top bar. The Usage page shows a daily chart and every charge.',
-          'Paid plans reset on the 1st of each month. Unused credits do not carry over, but credits you buy extra never expire.',
+          'Paid plans get new credits every month, on the day of the month you paid. Unused credits do not carry over, but credits you buy extra never expire.',
         ],
       },
       { h: 'Upgrade or renew' },

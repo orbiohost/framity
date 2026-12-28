@@ -1,4 +1,4 @@
-import { creditsInWords, DEFAULT_PLANS, formatMb, S3_MAX_OBJECT_MB, TRIAL_PLAN } from '@framity/shared';
+import { creditsInWords, DEFAULT_PLANS, formatMb, S3_MAX_OBJECT_MB, TRIAL_PLAN, usagePeriod } from '@framity/shared';
 import { config } from '../config.js';
 import { prisma } from '../db.js';
 import { HttpError } from './errors.js';
@@ -40,7 +40,6 @@ export async function getPlan(code) {
   );
 }
 
-const sameMonth = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth();
 const DAY = 24 * 60 * 60 * 1000;
 
 export const isTrialPlan = (plan) => plan.code === TRIAL_PLAN && (plan.trialDays || 0) > 0;
@@ -60,7 +59,7 @@ function trialState(account, plan) {
 
 const usageFields = { id: true, plan: true, planExpiresAt: true, creditsUsed: true, bonusCredits: true, topupCredits: true, usageResetAt: true, trialEndsAt: true, createdAt: true };
 
-// Paid plans reset on the 1st of each month, lazily, the first time we look in a new month.
+// Paid plans reset every month on the day they were paid for (usagePeriod), lazily, the first time we look after it.
 // Trial credits and the free plan's sign-up credits never reset, and neither do bought
 // packs (topupCredits): what is spent from a pack comes straight off that balance,
 // so `used` only ever counts the plan's own credits and `limit` includes what is left of packs.
@@ -73,8 +72,8 @@ export async function currentUsage(userId) {
 
   // the free plan's credits are given once, at sign-up: they never reset
   const oneTime = plan.code === TRIAL_PLAN;
-  const now = new Date();
-  if (!trial && !oneTime && (!account.usageResetAt || !sameMonth(new Date(account.usageResetAt), now))) {
+  const now = new Date(), period = !trial && !oneTime ? usagePeriod(account.planExpiresAt, now) : null;
+  if (period && (!account.usageResetAt || new Date(account.usageResetAt) < period.start)) {
     account = await prisma.user.update({
       where: { id: userId },
       data: { creditsUsed: 0, bonusCredits: 0, usageResetAt: now },
@@ -91,11 +90,20 @@ export async function currentUsage(userId) {
     plan,
     trial,
     oneTime,
+    resetsAt: period?.next || null,
+    // the paid time ends then: new credits come with a renewal
+    endsThen: !!period && !!account.planExpiresAt && period.next >= new Date(account.planExpiresAt),
     topup,
     used,
     limit,
     remaining: Math.max(limit - used, 0),
   };
+}
+
+/** "on 20 January 2027", or "when you renew it (it ends on ...)": when a paid plan has new credits and Lune High videos. */
+export function whenNew({ resetsAt, endsThen }) {
+  const day = new Date(resetsAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
+  return endsThen ? `when you renew your plan, which ends on ${day}` : `on ${day}`;
 }
 
 // Throws the message the user should see when they can't start new work.
@@ -110,7 +118,7 @@ export async function assertCanProcess(userId, { needCredits = true } = {}) {
       ? `You've used all ${creditsInWords(usage.limit)} of your trial. Choose a plan to keep going.`
       : usage.oneTime
         ? `You've used your ${creditsInWords(usage.limit)}. Choose a plan to keep going.`
-        : `You've used all ${creditsInWords(usage.limit)} of your ${usage.plan.name} plan this month. Buy extra credits on the Billing page, or wait for the reset on the 1st.`;
+        : `You've used all ${creditsInWords(usage.limit)} of your ${usage.plan.name} plan this month. Buy extra credits on the Billing page. You get new ones ${whenNew(usage)}.`;
     throw new HttpError(402, message, { code: 'CREDITS' });
   }
   return usage;

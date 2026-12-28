@@ -176,6 +176,25 @@ export const hasLuneHigh = (plan) => (plan?.aiModels ? plan.aiModels === 'all' :
 /** AI videos with Lune High a month on this plan, or null: no limit. A plan saved before the setting existed has the default of its code. */
 export const highLimit = (plan) => (hasLuneHigh(plan) ? num(plan.highVideos ?? DEFAULT_PLANS.find((p) => p.code === plan.code)?.highVideos) || null : 0);
 
+/**
+ * The month a paid plan is in: { start, next }, dates. Credits and Lune High videos are new at its start. It is
+ * counted back from the day the plan ends, so whoever pays on the 20th gets new ones on the 20th, once for every
+ * month paid. A plan without an end (given by an admin) goes by the calendar. The worker has the same rule
+ * (usage_period in framity_worker/db.py).
+ */
+export function usagePeriod(expiresAt, now = new Date()) {
+  if (!expiresAt) return { start: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)), next: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)) };
+  const end = new Date(expiresAt);
+  const back = (months) => { // (31 March, one back, is the last day of February)
+    const d = new Date(end), last = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - months + 1, 0)).getUTCDate();
+    d.setUTCFullYear(end.getUTCFullYear(), end.getUTCMonth() - months, Math.min(end.getUTCDate(), last));
+    return d;
+  };
+  let n = Math.max(1, (end.getUTCFullYear() - now.getUTCFullYear()) * 12 + end.getUTCMonth() - now.getUTCMonth());
+  while (back(n) > now) n++;
+  return { start: back(n), next: back(n - 1) };
+}
+
 /** Is any of these plans sold by the year? */
 export const sellsYearly = (plans) => (plans || []).some((p) => num(p.priceYearly) > 0);
 

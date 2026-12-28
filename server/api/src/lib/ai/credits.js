@@ -3,7 +3,7 @@
 //
 // Held in memory, like the work itself: the API runs as one instance, and after a restart there is
 // nothing left that would need them.
-import { highLimit } from '@framity/shared';
+import { highLimit, usagePeriod } from '@framity/shared';
 import { highVideoCount } from '@framity/shared/studio/aiEditor';
 import { prisma } from '../../db.js';
 import { currentUsage } from '../plans.js';
@@ -40,30 +40,29 @@ export async function creditsLeft(userId, except) {
   return { usage, left: usage.trial?.expired ? 0 : Math.max(0, usage.remaining - promised - heldOf(userId)) };
 }
 
-const monthOf = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-
 /**
- * AI videos with Lune High a plan has each month: { limit, left }, or null when there is no limit. Counted under
- * the name of the month, so the worker, which starts a new month for the credits too, need not know of it.
+ * AI videos with Lune High a plan has each month: { limit, left }, or null when there is no limit. Counted with
+ * the time of the last one, so the worker, which starts a new month for the credits too, need not know of it.
  * Bought credits don't raise it. except: a video that is not counted.
  */
 export async function highLeft(userId, plan, except) {
   const limit = highLimit(plan);
   if (!limit) return null;
   const [user, working] = await Promise.all([
-    prisma.user.findUnique({ where: { id: userId }, select: { highUsed: true, highMonth: true } }),
+    prisma.user.findUnique({ where: { id: userId }, select: { highUsed: true, highAt: true, planExpiresAt: true } }),
     prisma.aiEdit.findMany({ where: { userId, status: 'working', charged: false }, select: { id: true, free: true, input: true } }),
   ]);
-  const used = user?.highMonth === monthOf() ? user.highUsed || 0 : 0;
+  const used = user?.highAt && new Date(user.highAt) >= usagePeriod(user.planExpiresAt).start ? user.highUsed || 0 : 0;
   const promised = working.filter((e) => e.id !== except && !e.free).reduce((sum, e) => { const { model, options } = JSON.parse(e.input || '{}'); return sum + (model === 'lite' ? 0 : highVideoCount(options?.seconds)); }, 0);
   return { limit, left: Math.max(0, limit - used - promised) };
 }
 
 /** A video with Lune High is there: it counts for this month. */
 export async function countHigh(userId, seconds) {
-  const n = highVideoCount(seconds), highMonth = monthOf();
-  const { count } = await prisma.user.updateMany({ where: { id: userId, highMonth }, data: { highUsed: { increment: n } } });
-  if (!count) await prisma.user.updateMany({ where: { id: userId }, data: { highUsed: n, highMonth } });
+  const n = highVideoCount(seconds), highAt = new Date(), user = await prisma.user.findUnique({ where: { id: userId }, select: { planExpiresAt: true } });
+  if (!user) return;
+  const { count } = await prisma.user.updateMany({ where: { id: userId, highAt: { gte: usagePeriod(user.planExpiresAt).start } }, data: { highUsed: { increment: n }, highAt } });
+  if (!count) await prisma.user.updateMany({ where: { id: userId }, data: { highUsed: n, highAt } });
 }
 
 /** Dollars -> whole credits, at least one. */

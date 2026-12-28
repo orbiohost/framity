@@ -481,7 +481,7 @@ await check('Lune High: so many videos a month, longer ones count more, bought c
   assert.deepEqual([planWorth(DEFAULT_PLANS.find((p) => p.code === 'pro27'), { video: 75 }).highVideos, sellsYearly(DEFAULT_PLANS)], [8, false]);
   const me = tables.user[0], before = { ...me };
   tables.aiSpend.length = 0; // (what the check before this one spent)
-  Object.assign(me, { role: 'user', plan: 'plus', planExpiresAt: new Date(Date.now() + 9e8), creditsUsed: 0, topupCredits: 5000, usageResetAt: new Date(), highUsed: 4, highMonth: '2020-01' });
+  Object.assign(me, { role: 'user', plan: 'plus', planExpiresAt: new Date(Date.now() + 9e8), creditsUsed: 0, topupCredits: 5000, usageResetAt: new Date(), highUsed: 4, highAt: new Date(2020, 1, 1) });
   const plus = { code: 'plus', aiModels: 'all' };
   assert.deepEqual(await highLeft(me.id, plus), { limit: 4, left: 4 }); // (another month)
   await countHigh(me.id, 15);
@@ -494,16 +494,17 @@ await check('Lune High: so many videos a month, longer ones count more, bought c
   assert.equal(short.edit?.credits, 75, short.error);
   // one that is being made counts, itself not
   stopEdit(id);
-  await prisma.aiEdit.update({ where: { id }, data: { status: 'working' } });
-  assert.deepEqual([(await highLeft(me.id, plus)).left, (await highLeft(me.id, plus, id)).left], [0, 1]);
+  await prisma.aiEdit.update({ where: { id }, data: { status: 'cancelled' } });
+  const busy = await prisma.aiEdit.create({ data: { userId: me.id, projectId: 'p_busy', status: 'working', charged: false, free: false, credits: 75, claimedAt: new Date(Date.now() + 9e8), input: JSON.stringify({ model: 'high', options: { seconds: 15 } }) } }); // (nobody takes it up)
+  assert.deepEqual([(await highLeft(me.id, plus)).left, (await highLeft(me.id, plus, busy.id)).left], [0, 1]);
   const other = await ask('/edits', { projectId: 'p_limit2' });
   const none = await ask(`/edits/${other.id}/start`, { ...wish, model: 'high', options: { ...wish.options, seconds: 15 } });
   assert.ok(none.status === 403 && /all 4 videos/.test(none.error), none.error);
   const lite = await ask(`/edits/${other.id}/start`, { ...wish, model: 'lite' });
   assert.equal(lite.edit?.model, 'lite', lite.error);
   stopEdit(other.id);
-  await prisma.aiEdit.updateMany({ where: { id: { in: [id, other.id] } }, data: { status: 'cancelled' } });
-  Object.assign(me, { highUsed: null, highMonth: null }, before);
+  await prisma.aiEdit.updateMany({ where: { id: { in: [id, other.id, busy.id] } }, data: { status: 'cancelled' } });
+  Object.assign(me, { highUsed: null, highAt: null }, before);
   // the plans already saved: new prices once, what an admin chose stays
   const { highLimits } = await import('../src/lib/migrate.js'), saved = tables.plan.splice(0), row = (code, m, y) => ({ id: code, code, name: code, priceMonthly: m, priceYearly: y, creditsPerMonth: 1, features: [] });
   tables.plan.push(row('mini', 99, 990), row('lite', 189, 1990), row('pro27', 799, 5000), row('creator', 1299, 12990));

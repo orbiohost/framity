@@ -126,7 +126,7 @@ export function CreditsMeter({ showCta = true, className = '' }) {
       : `${c.trial.daysLeft} day${c.trial.daysLeft === 1 ? '' : 's'} of trial left`
     : c.oneTime
       ? 'Free credits are given once, at sign-up'
-      : 'Credits reset on the 1st of every month';
+      : usage.resetsAt ? `${usage.endsThen ? 'Plan runs until' : 'New credits on'} ${new Date(usage.resetsAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : 'New credits every month';
   const st = c.storage;
   const storageTone = !st ? 'blue' : c.storageFull ? 'red' : st.pct >= 80 ? 'orange' : 'blue';
 

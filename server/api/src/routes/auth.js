@@ -50,6 +50,8 @@ router.get('/me', async (req, res) => {
       planCode: usage.plan.code,
       trial: usage.trial,
       oneTime: usage.oneTime,
+      resetsAt: usage.resetsAt,
+      endsThen: usage.endsThen,
       storage: { used: storage.used, limit: storage.limit },
     },
   });

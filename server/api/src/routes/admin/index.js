@@ -147,10 +147,8 @@ router.get('/overview', async (_req, res) => {
       prisma.user.count({ where: { role: 'user', createdAt: { gte: monthStart } } }),
       prisma.user.count({ where: { status: 'suspended' } }),
       prisma.user.findMany({ where: { role: 'user', plan: { not: 'free' } }, select: { plan: true, billingCycle: true } }),
-      prisma.user.findMany({
-        where: { usageResetAt: { gte: monthStart }, creditsUsed: { gt: 0 } },
-        select: { plan: true, creditsUsed: true },
-      }),
+      // (from the history: every customer's own month starts on another day)
+      prisma.usageEvent.groupBy({ by: ['userId'], where: { createdAt: { gte: monthStart } }, _sum: { credits: true } }),
       prisma.invoice.findMany({
         where: { status: 'paid', paidAt: { gte: sixMonthsAgo } },
         select: { paidAt: true, taxableValue: true, cgst: true, sgst: true, igst: true, total: true },
@@ -201,8 +199,9 @@ router.get('/overview', async (_req, res) => {
 
   // what this month's processing has cost so far
   const perCredit = minuteCost(costs).total / CAPTION_CREDITS_PER_MINUTE;
-  const creditsUsed = usageRows.reduce((sum, u) => sum + (u.creditsUsed || 0), 0);
-  const freeCredits = usageRows.filter((u) => u.plan === 'free').reduce((sum, u) => sum + (u.creditsUsed || 0), 0);
+  const onFree = new Set((await prisma.user.findMany({ where: { id: { in: usageRows.map((u) => u.userId) }, plan: 'free' }, select: { id: true } })).map((u) => u.id));
+  const creditsUsed = usageRows.reduce((sum, u) => sum + (u._sum.credits || 0), 0);
+  const freeCredits = usageRows.filter((u) => onFree.has(u.userId)).reduce((sum, u) => sum + (u._sum.credits || 0), 0);
   // credits the AI used are not captions: they cost what Google asked for them
   const ai = { credits: aiCredits._sum.credits || 0, cost: (aiDays._sum.dollars || 0) * costs.usdToInr };
   const variableCost = Math.max(0, creditsUsed - ai.credits) * perCredit + ai.cost;

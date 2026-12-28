@@ -439,6 +439,26 @@ await check('a plan that has ended is over everywhere, and bought credits stay u
   assert.equal((await verifyToken(token)).user.plan, 'free');
   assert.equal((await b.get('/auth/me')).user.plan, 'free');
 });
+await check('credits are new on the day the plan was paid for, once for every month paid', async () => {
+  const { usagePeriod } = await import('@framity/shared'), at = (s) => new Date(`${s}T10:00:00Z`), show = (end, now) => { const p = usagePeriod(end && at(end), at(now)); return [p.start, p.next].map((d) => d.toISOString().slice(0, 10)).join(' '); };
+  // paid on 20 January: nothing new on 1 February
+  assert.equal(show('2027-02-20', '2027-01-20'), '2027-01-20 2027-02-20');
+  assert.equal(show('2027-02-20', '2027-02-01'), '2027-01-20 2027-02-20');
+  // two months paid, a year paid, short months, no end
+  assert.equal(show('2027-03-20', '2027-02-20'), '2027-02-20 2027-03-20');
+  assert.equal(show('2028-01-31', '2027-02-27'), '2027-01-31 2027-02-28');
+  assert.equal(show('2028-01-31', '2027-02-28'), '2027-02-28 2027-03-31');
+  assert.equal(show(null, '2027-02-14'), '2027-02-01 2027-03-01');
+  // every way to pay: the credits of the first day are never given a second time before a month is over
+  for (let i = 0; i < 800; i++) { const paid = new Date(Date.UTC(2027, 0, 1 + i, (i * 7) % 24)); assert.ok(usagePeriod(addCycle(paid, 'monthly'), paid).start <= paid && usagePeriod(addCycle(paid, 'yearly'), paid).start <= paid, paid.toISOString()); }
+  await member('period@example.com', { plan: 'mini', planExpiresAt: inDays(20), creditsUsed: 250, bonusCredits: 0, topupCredits: 0, usageResetAt: inDays(-5) });
+  const u = row('period@example.com');
+  assert.deepEqual([(await currentUsage(u.id)).remaining, (await currentUsage(u.id)).endsThen], [50, true]);
+  u.planExpiresAt = inDays(35); // (renewed early: the month it is in has started a while ago, or has just begun)
+  u.usageResetAt = inDays(-40);
+  const fresh = await currentUsage(u.id);
+  assert.deepEqual([fresh.remaining, fresh.endsThen, u.creditsUsed], [300, false, 0]);
+});
 await check('test cards are for admins on the live site', async () => {
   const b = await member('test@example.com'), was = config.razorpay.keyId;
   Object.assign(config, { isProd: true, secureCookies: true });

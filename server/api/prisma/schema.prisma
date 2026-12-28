@@ -31,9 +31,10 @@ model User {
   // bonusCredits) are used up, and what is spent comes off this balance.
   topupCredits        Float?    @default(0.0)
   usageResetAt        DateTime  @default(now())
-  // AI videos with Lune High this month (highVideoCount), and the month that counts for: "2027-01"
+  // AI videos with Lune High (highVideoCount), and when the last one was counted: one from before this
+  // month of the plan (usagePeriod) no longer counts
   highUsed            Int?
-  highMonth           String?
+  highAt              DateTime?
   lastLoginAt         DateTime?
 
   // "shape:<id>" for one of the built-in vector avatars, "photo:<timestamp>" for an uploaded

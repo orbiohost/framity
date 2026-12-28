@@ -182,9 +182,9 @@ export default function UsagePage() {
     );
   }
 
-  const { usage, trial, plan, resetsAt, daily, events, oneTime, storage } = data;
+  const { usage, trial, plan, resetsAt, endsThen, daily, events, oneTime, storage } = data;
   const period = trial ? 'trial' : oneTime ? 'free credit' : 'month';
-  let allowance = `Resets on ${fmtDate(resetsAt)}. Unused credits don't carry over.`;
+  let allowance = `${endsThen ? `Your plan runs until ${fmtDate(resetsAt)}. Renew it for new credits.` : `New credits on ${fmtDate(resetsAt)}.`} Unused credits don't carry over.`;
   if (trial) allowance = trial.expired ? 'Your trial has ended.' : `Trial ends ${fmtDate(trial.endsAt)} (${trial.daysLeft} day${trial.daysLeft === 1 ? '' : 's'} left).`;
   else if (oneTime) allowance = 'Free credits from sign-up. They don’t reset.';
   if (usage.topup > 0) allowance += ` Includes ${fmtCredits(usage.topup)} bought credits that never expire.`;

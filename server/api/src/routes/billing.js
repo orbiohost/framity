@@ -45,7 +45,7 @@ router.get('/', async (req, res) => {
 
   res.json({
     plan: { code: usage.plan.code, name: usage.plan.name, onSale: usage.plan.isActive !== false, expiresAt: planExpiresAt, cycle: billingCycle, uploadLimitMb: uploadLimitMb(usage.plan) },
-    usage: { used: usage.used, limit: usage.limit, oneTime: usage.oneTime, topup: usage.topup },
+    usage: { used: usage.used, limit: usage.limit, oneTime: usage.oneTime, topup: usage.topup, resetsAt: usage.resetsAt, endsThen: usage.endsThen },
     // extra credit packs: on sale only while a paid plan is active
     creditPacks: { packs: CREDIT_PACKS, canBuy: hasActivePaidPlan({ plan: usage.plan.code, planExpiresAt }) },
     storage, // bytes: { used, limit, remaining }

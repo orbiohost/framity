@@ -50,8 +50,8 @@ function CurrentPlan({ data }) {
       : plan.expiresAt
         ? !plan.onSale
           ? `Not sold any more · yours until ${fmtDate(plan.expiresAt)}`
-          : `${plan.cycle === 'yearly' ? 'Yearly' : 'Monthly'} · renews ${fmtDate(plan.expiresAt)}`
-        : 'Credits reset on the 1st';
+          : `${plan.cycle === 'yearly' ? 'Yearly' : 'Monthly'} · runs until ${fmtDate(plan.expiresAt)}${usage.resetsAt && !usage.endsThen ? ` · new credits on ${fmtDate(usage.resetsAt)}` : ''}`
+        : `New credits on ${fmtDate(usage.resetsAt)}`;
 
   return (
     <section className="flex flex-wrap items-center gap-x-10 gap-y-4 py-5 border-y border-white/[0.07]">

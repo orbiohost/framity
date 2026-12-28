@@ -1,4 +1,5 @@
 """MongoDB access. The web app owns the schema (Prisma); collections are User, Project, Job, Preset."""
+import calendar
 import math
 import json
 import uuid
@@ -200,11 +201,30 @@ class QuotaError(RuntimeError):
 _TRIAL_FALLBACK = {"creditsPerMonth": 50, "trialDays": None}
 
 
+def usage_period(expires_at, now):
+    """
+    When the month a paid plan is in began: counted back from the day the plan ends, or the 1st for a plan
+    without an end. The same rule as usagePeriod() in server/shared/src/billing.js.
+    """
+    if not expires_at:
+        return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+    def back(months):
+        total = expires_at.year * 12 + expires_at.month - 1 - months
+        year, month = total // 12, total % 12 + 1
+        return expires_at.replace(year=year, month=month, day=min(expires_at.day, calendar.monthrange(year, month)[1]))
+
+    months = max(1, (expires_at.year - now.year) * 12 + expires_at.month - now.month)
+    while back(months) > now:
+        months += 1
+    return back(months)
+
+
 def _plan_allowance(database, user):
     """
     What the user can still spend, split the way it is charged: the plan's monthly credits
     (plus an admin's bonus) first, then bought packs. Mirrors currentUsage() in the API:
-    paid plans reset each calendar month, the free plan's credits are given once at sign-up,
+    paid plans reset every month on the day they were paid for, the free plan's credits are given once at sign-up,
     and packs (topupCredits) never reset.
     """
     now = datetime.now(timezone.utc)
@@ -219,7 +239,7 @@ def _plan_allowance(database, user):
     # the free plan's credits (trial or not) are given once at sign-up: never reset
     one_time = code == "free"
     reset_at = user.get("usageResetAt")
-    new_month = bool(not one_time and reset_at and (reset_at.year, reset_at.month) != (now.year, now.month))
+    new_month = bool(not one_time and reset_at and reset_at < usage_period(user.get("planExpiresAt"), now))
     if new_month:
         used, bonus = 0.0, 0.0  # a new month the API hasn't reset yet (the reset clears the bonus too)
 

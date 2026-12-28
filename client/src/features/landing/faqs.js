@@ -74,7 +74,7 @@ export const MORE_FAQS = [
   },
   {
     q: 'Do unused credits carry over?',
-    a: 'No. Paid plans get a fresh allowance on the 1st of every month. Credits you buy extra never expire. The 50 free credits are given once, at sign-up.',
+    a: 'No. Paid plans get a fresh allowance every month, on the day of the month you paid. Credits you buy extra never expire. The 50 free credits are given once, at sign-up.',
   },
   {
     q: 'Which languages can it transcribe?',

@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Ban, CheckCircle2, Receipt, RotateCcw, Search, Trash2 } from 'lucide-react';
-import { formatMb, GST_STATES } from '@framity/shared';
+import { formatMb, GST_STATES, usagePeriod } from '@framity/shared';
 import { adminApi, fmtDate, fmtDateTime, inr } from '@/features/admin/api';
 import {
   Badge,
@@ -433,10 +433,8 @@ export default function AdminUsersPage() {
                   label: 'Credits used',
                   align: 'right',
                   render: (u) => {
-                    // usage resets lazily, so an old reset date means nothing used this month
-                    const reset = u.usageResetAt && new Date(u.usageResetAt);
-                    const now = new Date();
-                    const thisMonth = reset && reset.getMonth() === now.getMonth() && reset.getFullYear() === now.getFullYear();
+                    // usage resets lazily, so an old reset date means nothing used in this month of the plan
+                    const thisMonth = u.usageResetAt && new Date(u.usageResetAt) >= usagePeriod(u.planExpiresAt).start;
                     // trial credits never reset
                     return thisMonth || u.plan === 'free' ? Math.round(u.creditsUsed || 0) : 0;
                   },
