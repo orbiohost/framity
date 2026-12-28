@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, Check, CheckCircle2, HardDrive, Loader2, Lock, Sparkles, X } from 'lucide-react';
 import ShinyText from '@/components/reactbits/ShinyText';
-import { worthInWords, formatMb, GST_STATES, planWorth } from '@framity/shared';
+import { worthInWords, formatMb, GST_STATES, planWorth, sellsYearly } from '@framity/shared';
 import { cn } from '@/lib/cn';
 import { useSite } from '@/lib/site';
 import { billingApi } from './api';
@@ -162,7 +162,8 @@ export function UpgradeWindow({ onClose, onPaid, reason = null }) {
   const [summary, setSummary] = useState(null);
   const [plans, setPlans] = useState(null);
   const [error, setError] = useState('');
-  const [cycle, setCycle] = useState('monthly');
+  const [picked, setCycle] = useState('monthly');
+  const cycle = sellsYearly(plans) ? picked : 'monthly';
   const [state, setState] = useState(''); // GST state, asked for here if billing details lack it
   const [done, setDone] = useState(null);
   const { buy, busy, sheet } = useCheckout();
@@ -274,7 +275,7 @@ export function UpgradeWindow({ onClose, onPaid, reason = null }) {
                   : 'Upgrade for more credits, more storage and watermark-free exports.'}
               </p>
               {reason?.reason === 'storage' && <StorageReason reason={reason} fits={fits} onClose={onClose} />}
-              <div role="radiogroup" aria-label="Billing cycle" className="mt-5 inline-flex p-[3px] rounded-full bg-white/[0.05] border border-white/[0.08] text-[12.5px] font-medium">
+              {sellsYearly(plans) && <div role="radiogroup" aria-label="Billing cycle" className="mt-5 inline-flex p-[3px] rounded-full bg-white/[0.05] border border-white/[0.08] text-[12.5px] font-medium">
                 {[
                   ['monthly', 'Monthly'],
                   ['yearly', 'Yearly'],
@@ -293,7 +294,7 @@ export function UpgradeWindow({ onClose, onPaid, reason = null }) {
                     )}
                   </button>
                 ))}
-              </div>
+              </div>}
             </div>
 
             {/* plans */}

@@ -174,7 +174,7 @@ export const GUIDES = [
       {
         steps: [
           'Open Plan & Billing and add your billing details. Your state decides the GST on the invoice; add a GSTIN to claim input tax credit.',
-          'Choose monthly or yearly (yearly gets two months free) and pay with UPI, card, netbanking or a wallet.',
+          'Choose a plan and pay with UPI, card, netbanking or a wallet.',
           'Your plan switches on as soon as the payment is confirmed.',
         ],
       },

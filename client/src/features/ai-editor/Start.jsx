@@ -2,7 +2,7 @@
 /* Step 1: files, a wish, a style. */
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, Link2, Loader2, Mic, Paperclip, Square, X } from 'lucide-react';
-import { AI_LIMITS, aiMusicCredits, priceAt, rolesFor } from '@framity/shared/studio/aiEditor';
+import { AI_LIMITS, aiMusicCredits, highVideoCount, priceAt, rolesFor } from '@framity/shared/studio/aiEditor';
 import { toast } from '@/components/ui/dialogs';
 import { useUpgrade } from '@/features/billing/UpgradeDialog';
 import { AI_ACCEPT, aiApi } from './api';
@@ -89,14 +89,19 @@ export function Start({ home, draft, setDraft, files, addFiles, setRole, removeF
   const music = home.hasMusic ? aiMusicCredits(options, files, options.seconds) * n : 0, takes = priceAt(home.credits[model], 'video', options.seconds) * n + music;
   // nothing left on the Free plan, whose credits don't come back
   const locked = home.high === false && !(home.free > 0) && home.credits.left < takes;
-  const cost = home.free > 0 && !list ? 'Your first one is free' : `${takes} credits${music ? `, about ${music} of them for AI music` : ''} · you have ${home.credits.left}`;
+  const short = model === 'high' && !(options.seconds > 0 && options.seconds <= 15) ? priceAt(home.credits.high, 'video', 15) * n : 0;
+  // a plan has a number of Lune High videos a month
+  const high = model === 'high' && !(home.free > 0) ? home.highVideos : null, counts = highVideoCount(options.seconds) * n;
+  const over = !high || high.left >= counts ? '' : !high.left ? `You have made all ${high.limit} videos with Lune High of this month. Use Lune Lite, or wait for the 1st`
+    : `This counts as ${counts} videos with Lune High and you have ${high.left} left this month. ${high.left >= n ? 'Make it 15 seconds long, or use Lune Lite' : 'Use Lune Lite'}`;
+  const cost = home.free > 0 && !list ? 'Your first one is free' : `${takes} credits${music ? `, about ${music} of them for AI music` : ''}${short ? `, 15 seconds only ${short}` : ''} · you have ${home.credits.left}${high ? `, and ${high.left} of ${high.limit} Lune High videos this month${counts > 1 ? ` (this counts as ${counts})` : ''}` : ''}`;
 
   return (
     <>
       <div className="aie-wish">
         <label className="sr-only" htmlFor="aie-wish">What should the video be?</label>
         <textarea id="aie-wish" ref={box} value={wish} maxLength={AI_LIMITS.wish} placeholder={example} onChange={(e) => set('wish', e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !why && !busy && !locked) onStart(false); }} />
+          onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !why && !over && !busy && !locked) onStart(false); }} />
 
         {files.length > 0 && (
           <ul className="aie-fan" aria-label="Your files">
@@ -129,15 +134,15 @@ export function Start({ home, draft, setDraft, files, addFiles, setRole, removeF
           </button>
           <Customize {...custom} onStyles={onStyles} onShop={() => setShopOpen(true)} />
           <ModelSwitch value={model} onChange={(v) => set('model', v)} prices={home.credits} seconds={options.seconds} high={home.high !== false} onLocked={openUpgrade} />
-          <button type="button" className="aie-btn aie-main ml-auto !h-11 !px-5" disabled={!locked && (!!why || busy)} title={(!locked && why) || undefined} onClick={() => (locked ? openUpgrade() : list ? onBatch() : onStart(false))}>
+          <button type="button" className="aie-btn aie-main ml-auto !h-11 !px-5" disabled={!locked && (!!why || !!over || busy)} title={(!locked && (why || over)) || undefined} onClick={() => (locked ? openUpgrade() : list ? onBatch() : onStart(false))}>
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowUp className="w-4 h-4" />}{locked ? 'See the plans' : list ? `Make ${products.length} videos` : 'Plan my video'}
           </button>
         </div>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[12.5px] text-white/50">
-        <span>{why && !nothing && !locked ? why : `${cost}. ${MODELS.find((m) => m.id === model).about}`}</span>
-        {!list && !locked && <button type="button" className="underline underline-offset-4 decoration-white/25 hover:text-white disabled:opacity-40" disabled={!!why || busy} onClick={() => onStart(true)}>Make it without showing me the plan</button>}
+        <span>{why && !nothing && !locked ? why : over && !locked ? `${over}.` : `${cost}. ${MODELS.find((m) => m.id === model).about}`}</span>
+        {!list && !locked && <button type="button" className="underline underline-offset-4 decoration-white/25 hover:text-white disabled:opacity-40" disabled={!!why || !!over || busy} onClick={() => onStart(true)}>Make it without showing me the plan</button>}
       </div>
 
       <Changed {...custom} />

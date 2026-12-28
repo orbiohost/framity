@@ -46,7 +46,11 @@ export const CREDITS_PER_OLD_MINUTE = 10;
 
 export const creditsInWords = (n) => `${Math.round(n).toLocaleString('en-IN')} credit${Math.round(n) === 1 ? '' : 's'}`;
 
-// Prices are in INR and exclude GST. Yearly = 10x monthly (2 months free).
+// Prices are in INR and exclude GST. priceYearly 0: not sold by the year (since 2026-12-28, until it is known what
+// an AI video with Lune High really costs; it was 10x monthly).
+// highVideos: AI videos with Lune High a month, counted as videos of 15 seconds (highVideoCount in
+// studio/aiEditor.js). 0: no limit. Together with the prices it leaves at least 30 rupees a month on every
+// plan, also when a customer uses everything, at 43 rupees a video (highEconomics below).
 // The free plan is free forever, with creditsPerMonth given once at sign-up (it never resets).
 // Giving it trialDays turns it into a time-limited trial again: creditsPerMonth for the whole trial.
 // storageMb is how much video a user may keep in S3 at once (uploads + preview copies + Studio
@@ -80,8 +84,9 @@ export const DEFAULT_PLANS = [
     name: 'Mini',
     category: 'Hobby creators',
     tagline: 'For a reel or two every week',
-    priceMonthly: 99,
-    priceYearly: 990,
+    priceMonthly: 149,
+    priceYearly: 0,
+    highVideos: 2,
     creditsPerMonth: 200,
     aiModels: 'all',
     storageMb: 2 * 1024,
@@ -100,8 +105,9 @@ export const DEFAULT_PLANS = [
     name: 'Basic',
     category: 'New creators',
     tagline: 'For your first reels every week',
-    priceMonthly: 199,
-    priceYearly: 1990,
+    priceMonthly: 229,
+    priceYearly: 0,
+    highVideos: 3,
     creditsPerMonth: 450,
     aiModels: 'all',
     storageMb: 5 * 1024,
@@ -123,7 +129,8 @@ export const DEFAULT_PLANS = [
     category: 'Individual creators',
     tagline: 'For creators posting a few reels a week',
     priceMonthly: 399,
-    priceYearly: 3990,
+    priceYearly: 0,
+    highVideos: 4,
     creditsPerMonth: 950,
     aiModels: 'all',
     storageMb: 10 * 1024,
@@ -143,7 +150,8 @@ export const DEFAULT_PLANS = [
     category: 'Professional creators',
     tagline: 'For daily posting across channels',
     priceMonthly: 799,
-    priceYearly: 7990,
+    priceYearly: 0,
+    highVideos: 8,
     creditsPerMonth: 2000,
     aiModels: 'all',
     storageMb: 25 * 1024,
@@ -164,6 +172,12 @@ export const RETIRED_PLANS = ['starter', 'creator', 'business'];
 
 /** May this plan use Lune High? A plan saved before the setting existed: all but Free. */
 export const hasLuneHigh = (plan) => (plan?.aiModels ? plan.aiModels === 'all' : !!plan && plan.code !== TRIAL_PLAN);
+
+/** AI videos with Lune High a month on this plan, or null: no limit. A plan saved before the setting existed has the default of its code. */
+export const highLimit = (plan) => (hasLuneHigh(plan) ? num(plan.highVideos ?? DEFAULT_PLANS.find((p) => p.code === plan.code)?.highVideos) || null : 0);
+
+/** Is any of these plans sold by the year? */
+export const sellsYearly = (plans) => (plans || []).some((p) => num(p.priceYearly) > 0);
 
 // Extra credits a subscriber can buy on top of their plan (INR, excluding GST). They never expire and
 // are spent only after the plan's own credits, so the monthly reset never touches them.
@@ -190,12 +204,15 @@ export const creditsWorth = (credits, ai, high = true) => ({
   videos: ai?.liteVideo > 0 ? Math.floor(credits / ai.liteVideo) : 0, // with Lune Lite
   highVideos: ai?.video > 0 && high ? Math.floor(credits / ai.video) : 0, // up to 15 seconds
 });
-export const planWorth = (plan, ai) => creditsWorth(plan.creditsPerMonth, ai, hasLuneHigh(plan));
+export function planWorth(plan, ai) {
+  const worth = creditsWorth(plan.creditsPerMonth, ai, hasLuneHigh(plan));
+  return { ...worth, highVideos: Math.min(worth.highVideos, highLimit(plan) ?? Infinity) };
+}
 
 const some = (n, one, many = `${one}s`) => `${n.toLocaleString('en-IN')} ${n === 1 ? one : many}`;
-/** "95 minutes of captions, 237 small AI changes or 31 AI videos with Lune Lite" */
-export function worthInWords({ captionMinutes, liteChanges, videos }) {
-  const parts = [some(captionMinutes, 'minute of captions', 'minutes of captions'), liteChanges > 0 && some(liteChanges, 'small AI change'), videos > 0 && `${some(videos, 'AI video')} with Lune Lite`].filter(Boolean);
+/** "95 minutes of captions, 237 small AI changes, 31 AI videos with Lune Lite or 12 of 15 seconds with Lune High" */
+export function worthInWords({ captionMinutes, liteChanges, videos, highVideos }) {
+  const parts = [some(captionMinutes, 'minute of captions', 'minutes of captions'), liteChanges > 0 && some(liteChanges, 'small AI change'), videos > 0 && `${some(videos, 'AI video')} with Lune Lite`, highVideos > 0 && `${highVideos.toLocaleString('en-IN')} of 15 seconds with Lune High`].filter(Boolean);
   return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} or ${parts.at(-1)}` : parts[0];
 }
 
@@ -206,6 +223,9 @@ export const DEFAULT_COSTS = {
   // Speech to text at Cueito (Wapi Core), and the share of minutes it does; the rest runs on Modal
   cueitoPerMinuteUsd: 0.0043,
   cueitoSharePct: 100,
+
+  // An AI video of 15 seconds with Lune High (measured 2026-12-28, INR)
+  highVideoInr: 43,
 
   // Modal GPU (transcription). Studio runs on a T4 ($0.59/hr); Nova needs an L4 ($0.80/hr).
   gpuPerHourUsd: 0.59, // Studio engine GPU
@@ -288,7 +308,7 @@ function gatewayRate(c) {
 export function planEconomics(plan, input, cycle = 'monthly') {
   const c = withCostDefaults(input);
   const perMinute = minuteCost(c).total;
-  const price = cycle === 'yearly' ? num(plan.priceYearly) / 12 : num(plan.priceMonthly);
+  const price = cycle === 'yearly' ? (num(plan.priceYearly) || num(plan.priceMonthly) * 10) / 12 : num(plan.priceMonthly);
   const credits = num(plan.creditsPerMonth);
 
   const gst = price * (c.gstRate / 100);
@@ -325,6 +345,23 @@ export function planEconomics(plan, input, cycle = 'monthly') {
     suggestedMonthly: Math.max(suggested, 0),
     perMinute,
     perCredit: perMinute / CAPTION_CREDITS_PER_MINUTE,
+  };
+}
+
+/**
+ * What a plan leaves us a month when Lune High is used. videoCredits: its price for 15 seconds.
+ * none: a typical user without it; half: a typical user, half of the used credits on it;
+ * all: every credit used, as many videos as the plan allows and the rest on captions. null: the plan has no Lune High.
+ */
+export function highEconomics(plan, input, videoCredits) {
+  if (!(videoCredits > 0) || !(num(plan.priceMonthly) > 0) || !hasLuneHigh(plan)) return null;
+  const c = withCostDefaults(input), e = planEconomics(plan, c), credits = num(plan.creditsPerMonth), used = credits * (c.expectedUsagePct / 100);
+  const videos = Math.min(Math.floor(credits / videoCredits), highLimit(plan) ?? Infinity), half = Math.min(used / 2, videos * videoCredits);
+  return {
+    videos,
+    none: e.profitExpected,
+    half: e.profitExpected - half * (c.highVideoInr / videoCredits - e.perCredit),
+    all: e.net - e.storageCost - videos * c.highVideoInr - (credits - videos * videoCredits) * e.perCredit,
   };
 }
 

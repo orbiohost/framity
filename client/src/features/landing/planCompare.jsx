@@ -57,7 +57,7 @@ export const compareGroups = (ai) => [
         { label: 'Lune High', value: (p) => (hasLuneHigh(p) ? YES : NO), hint: 'The AI for large changes. It also looks at the picture' },
         { label: 'Small AI changes', value: (p) => many(p, planWorth(p, ai).liteChanges), hint: 'When all credits go to changes with Lune Lite, at about 4 credits each' },
         { label: 'AI videos, Lune Lite', value: (p) => many(p, planWorth(p, ai).videos), hint: `When all credits go to videos: ${ai.liteVideo} credits each, whatever their length` },
-        { label: 'AI videos, Lune High', value: (p) => (hasLuneHigh(p) ? many(p, planWorth(p, ai).highVideos) : NO), hint: `Every scene written, checked and improved: ${ai.video} credits up to 15 seconds, ${ai.video30} up to 30, ${ai.video60} for longer` },
+        { label: 'AI videos, Lune High', value: (p) => (hasLuneHigh(p) ? many(p, planWorth(p, ai).highVideos) : NO), hint: `Every scene written, checked and improved. The number is for videos of up to 15 seconds (${ai.video} credits). One of up to 30 seconds counts as 2 (${ai.video30} credits), a longer one as 4 (${ai.video60})` },
       ] : []),
     ],
   },

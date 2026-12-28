@@ -6,7 +6,7 @@ What is different from the plan below:
 
 - **Google model:** `gemini-helium`, at the same price as 3.8 Flash ($1.50 in, $7.50 out per million) and half the price for text it still has. It replaces 3.8 Flash everywhere.
 - **Lune Lite** does not write a whole scene by itself. It gives stage directions (place, time of day, people, things, movement, its own drawings), and our kit plays them as code. Lune High writes the code itself.
-- **Credits for an AI video:** Lune High 150 up to 15 seconds, 240 up to 30, 380 for longer; another version 90, 140, 220. Lune Lite 30 for any length, another version 20. The prices of the plans and the credits in them stay the same.
+- **Credits for an AI video:** Lune High 75 up to 15 seconds, 150 up to 30, 280 for longer; another version 60, 120, 220 (since 2026-12-28; before 150, 240, 380). Lune Lite 30 for any length, another version 20. The prices of the plans and the credits in them stay the same.
 - **Library skills:** 22 of 31 reach the AI Editor now, and Lune chooses them by what the wish means.
 
 Goal: the AI writes animation code for every prompt, as Claude Opus does. No templates and no AI pictures. The same in the AI Editor and in the Studio Assistant. Prices appear only when the user gave them. Skills in Admin really change the result. Design notes go. Lune Lite uses what Cueito's Lune can do now.

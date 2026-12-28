@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { highLimit } from '@framity/shared';
 import { listPlans, planStorageMb } from '../lib/plans.js';
 
 const router = Router();
@@ -10,6 +11,7 @@ router.get('/', async (_req, res) => {
     .map(({ code, name, category, tagline, priceMonthly, priceYearly, creditsPerMonth, aiModels, trialDays, maxResolution, watermark, features, isFeatured, ...rest }) => ({
       code, name, category, tagline, priceMonthly, priceYearly, creditsPerMonth, aiModels, trialDays, maxResolution, watermark, features, isFeatured,
       // limits for the plan comparison table
+      highVideos: highLimit({ code, aiModels, highVideos: rest.highVideos }) || 0,
       storageMb: planStorageMb({ code, storageMb: rest.storageMb }),
       maxUploadMb: rest.maxUploadMb,
       transparentExport: Boolean(rest.transparentExport),

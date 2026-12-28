@@ -3,7 +3,7 @@
 export const FAQS = [
   {
     q: 'Is there a free plan?',
-    a: 'Yes. Every new account is on the Free plan: 50 free credits at sign-up (enough for 5 minutes of captions) and 200 MB of storage, no credit card required. Exports are 720p with a small Framity watermark. For more, pick a plan from ₹99/month: paid plans add more credits, more storage (videos are kept until you delete them), higher export resolution and no watermark, and come with a GST invoice.',
+    a: 'Yes. Every new account is on the Free plan: 50 free credits at sign-up (enough for 5 minutes of captions) and 200 MB of storage, no credit card required. Exports are 720p with a small Framity watermark. For more, pick a plan from ₹149/month: paid plans add more credits, more storage (videos are kept until you delete them), higher export resolution and no watermark, and come with a GST invoice.',
   },
   {
     q: 'Is Framity only for captions?',
@@ -58,7 +58,7 @@ export const AI_EDITOR_FAQS = [
   },
   {
     q: 'What does a video by the AI Editor cost?',
-    a: 'It uses credits from your plan. You choose the AI: Lune Lite is on every plan and takes the same few credits for any length. Lune High comes with every paid plan and takes more for a longer video, because it writes, checks and improves every scene. The first plan is free, and the exact number is shown on the button before you confirm. Other versions cost less than a new video. The Pricing page shows how many videos each plan is enough for. Changes you ask the Assistant for in the Studio are counted by how much work they are: usually 1 to 5 credits with Lune Lite and 15 to 40 with Lune High. It asks before it uses more than 40.',
+    a: 'It uses credits from your plan. You choose the AI: Lune Lite is on every plan and takes the same few credits for any length. Lune High comes with every paid plan and takes more for a longer video, because it writes, checks and improves every scene. Each paid plan has a number of Lune High videos a month, counted as videos of 15 seconds; the Pricing page shows how many. The first plan is free, and the exact number is shown on the button before you confirm. Other versions cost less than a new video. Changes you ask the Assistant for in the Studio are counted by how much work they are: usually 1 to 5 credits with Lune Lite and 15 to 40 with Lune High. It asks before it uses more than 40.',
   },
   {
     q: 'What are Lune Lite and Lune High?',

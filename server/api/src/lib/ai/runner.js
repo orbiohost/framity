@@ -39,7 +39,7 @@ import { loadProject, openEditors, parseJson, saveProject } from '../studioProje
 import { buildVideo } from './build.js';
 import { photosToCut, trimCutout } from './cutouts.js';
 import { lookAtFiles } from './facts.js';
-import { videoPrices } from './credits.js';
+import { countHigh, videoPrices } from './credits.js';
 import { fill, makePlan } from './plan.js';
 import { fetchProduct } from './productLink.js';
 import { AiBusy } from './gemini.js';
@@ -54,7 +54,7 @@ const BEAT_MS = 20_000;
 const LOST_MS = 90_000; // no sign of life for so long: whoever worked on it is gone
 const PREPARE_MS = 40 * 60_000;
 const MAX_TRIES = 3;
-const MAX_COST = 1.4; // dollars for one video, far above a normal one
+const MAX_COST = 2; // dollars for one video, far above a normal one
 const DRAW_AT_ONCE = { [LUNE]: 3, other: 5 };
 const GOOD = 7; // of 10: a scene the art director is happy with
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -305,7 +305,7 @@ const STEPS = {
   async draw(s) {
     const { edit } = s, { plan, facts } = edit, list = plan.scenes.filter(isCode);
     if (!list.length) return 'build';
-    const who = { model: plannerOf(s.settings, edit.input).model, job: s.job }, { shape } = edit.input.options;
+    const who = { model: plannerOf(s.settings, edit.input).model, job: s.job, flex: true }, { shape } = edit.input.options;
     const have = { ...facts.codes }, marks = Object.fromEntries(list.map((x) => [x.id, markOf(plan, x, shape)]));
     let { cast } = facts;
     if (cast?.mark !== castMark(plan, shape)) {
@@ -388,6 +388,7 @@ const STEPS = {
       const credits = edit.free ? 0 : edit.credits || priceAt(videoPrices(settings, edit.input.model), edit.parentId ? 'version' : 'video', edit.input.options?.seconds);
       await s.save({ charged: true }); // first, so a restart here can't take them twice
       if (credits > 0) await charge(user.id, credits, { projectId: null, title: edit.plan.title, kind: 'ai-video' });
+      if (!edit.free && edit.input.model !== 'lite' && user.role !== 'admin') await countHigh(user.id, edit.input.options?.seconds).catch((err) => console.warn('ai: Lune High video not counted', err.message));
       await addVideo().catch(() => {});
     }
     const { plan } = edit;
@@ -415,7 +416,7 @@ function aboutScene(s, scene, cast) {
  * scene. Returns { fixed, cover, plain: ids }.
  */
 async function checkScenes(s) {
-  const { plan } = s.edit, who = { model: plannerOf(s.settings, s.edit.input).model, job: s.job }, codes = structuredClone(s.edit.facts.codes || {}), cast = s.edit.facts.cast?.src || '';
+  const { plan } = s.edit, who = { model: plannerOf(s.settings, s.edit.input).model, job: s.job, flex: true }, codes = structuredClone(s.edit.facts.codes || {}), cast = s.edit.facts.cast?.src || '';
   const list = plan.scenes.filter((x) => isCode(x) && codes[x.id]), best = new Map(), head = headOf(plan, cast), font = plan.look?.font;
   const lines = head ? head.split('\n').length : 0;
   const t0 = Date.now();
@@ -455,7 +456,7 @@ async function checkScenes(s) {
     await Promise.all(Array.from({ length: DRAW_AT_ONCE[who.model] || DRAW_AT_ONCE.other }, async () => {
       while (waiting.length) {
         const { x, r, n } = waiting.shift();
-        const src = await fixScene(plan, x, who, aboutScene(s, x, cast), { src: codes[x.id].src, layers: r.layers || [], near: r.near, image: r.image, problems: [...(r.error ? [`It does not run: ${r.error}${r.line > lines ? ` (line ${r.line - lines})` : ''}`] : []), ...(r.problems || []), ...(n && n.score < GOOD && n.notes ? [n.notes] : [])] });
+        const src = await fixScene(plan, x, who, aboutScene(s, x, cast), { src: codes[x.id].src, layers: r.layers || [], near: r.near, image: r.image, must: !r.ok, problems: [...(r.error ? [`It does not run: ${r.error}${r.line > lines ? ` (line ${r.line - lines})` : ''}`] : []), ...(r.problems || []), ...(n && n.score < GOOD && n.notes ? [n.notes] : [])] });
         if (s.stopped()) return;
         if (src && src !== codes[x.id].src) { codes[x.id] = { ...codes[x.id], src }; next.push(x); }
       }

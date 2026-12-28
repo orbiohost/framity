@@ -23,14 +23,14 @@
 //
 // The steps themselves: lib/ai/runner.js. The switch and the prices: Admin -> AI Editor.
 import express, { Router } from 'express';
-import { AI_DEFAULTS, AI_LANGUAGES, AI_LENGTHS, AI_LIMITS, AI_ROLES, AI_SHAPES, AI_STYLES, aiMusicCredits, priceAt } from '@framity/shared/studio/aiEditor';
+import { AI_DEFAULTS, AI_LANGUAGES, AI_LENGTHS, AI_LIMITS, AI_ROLES, AI_SHAPES, AI_STYLES, aiMusicCredits, highVideoCount, priceAt } from '@framity/shared/studio/aiEditor';
 import { FONT_FAMILIES } from '@framity/shared/studio/catalog';
 import { uid } from '@framity/shared/studio/model';
 import { hasLuneHigh } from '@framity/shared';
 import { VOICES } from '@framity/shared/studio/voices';
 import { prisma } from '../db.js';
 import { assistJob, forget, goOn, markUndone, startAssist, stopAssist, talkOf } from '../lib/ai/assistant.js';
-import { inLine, inWords, creditsLeft, videoPrices } from '../lib/ai/credits.js';
+import { highLeft, inLine, inWords, creditsLeft, videoPrices } from '../lib/ai/credits.js';
 import { photosToCut } from '../lib/ai/cutouts.js';
 import { generate, hasGemini } from '../lib/ai/gemini.js';
 import { hasLune } from '../lib/ai/lune.js';
@@ -73,7 +73,11 @@ async function priceFor(req, settings, { version = false, model, seconds = 0, mu
   if (isAdmin(req)) return { credits, free: false };
   if (!version && (await freeLeft(req.user.id, settings)) > 0) return { credits: 0, free: true };
   const { left, usage } = await creditsLeft(req.user.id, req.params.id);
-  if (model !== 'lite' && !hasLuneHigh(usage.plan)) throw needsPaid();
+  if (model !== 'lite') {
+    if (!hasLuneHigh(usage.plan)) throw needsPaid();
+    const high = await highLeft(req.user.id, usage.plan, req.params.id), takes = highVideoCount(seconds);
+    if (high && high.left < takes) throw tooManyHigh(usage.plan, high, takes);
+  }
   if (left < credits - 1e-9) {
     const lite = videoPrices(settings, 'lite')[version ? 'version' : 'video'] + music;
     throw tooFew(credits, left, !version && model !== 'lite' && left >= lite ? ` Lune Lite makes it for ${lite}.` : '');
@@ -81,6 +85,7 @@ async function priceFor(req, settings, { version = false, model, seconds = 0, mu
   return { credits, free: false };
 }
 const needsPaid = () => new HttpError(403, 'Lune High comes with every paid plan. On the Free plan, AI videos are made with Lune Lite.', { code: 'UPGRADE' });
+const tooManyHigh = (plan, { limit, left }, takes) => new HttpError(403, `${left ? `This counts as ${takes} videos with Lune High, and ${left} of the ${limit} on your ${plan.name} plan ${left === 1 ? 'is' : 'are'} left this month. Make it 15 seconds long, or use Lune Lite.` : `You have made all ${limit} videos with Lune High that your ${plan.name} plan has each month. Use Lune Lite, or wait for the 1st.`} Your credits stay as they are.`, { code: 'HIGH_LIMIT' });
 const tooFew = (credits, left, tip = '') => new HttpError(402, `This takes ${credits} credit${credits === 1 ? '' : 's'} and you have ${inWords(left)} left.${tip} Get more credits on the Billing page.`, { code: 'CREDITS' });
 // tries that failed or were stopped give the free one back
 const freeLeft = async (userId, settings) => settings.freeVideos - (await prisma.aiEdit.count({ where: { userId, free: true, status: { in: [...RUNNING, 'ready'] } } }));
@@ -132,8 +137,9 @@ router.get('/', async (req, res) => {
     prisma.aiEdit.findMany({ where: { userId: req.user.id, hidden: false, status: { not: 'draft' } }, orderBy: { createdAt: 'desc' }, take: 40 }),
     freeLeft(req.user.id, settings),
   ]);
+  const highVideos = isAdmin(req) ? null : await highLeft(req.user.id, usage.plan);
   res.json({
-    on: true, high: isAdmin(req) || hasLuneHigh(usage.plan), testing: !settings.enabled, hasVoice: hasVoice(), hasCutout: hasCutout(), hasMusic: hasAiMusic(), credits: { high: videoPrices(settings, 'high'), lite: videoPrices(settings, 'lite'), ...videoPrices(settings, 'high'), freeReplans: settings.freeReplans, freeScenes: settings.freeScenes, left: Math.floor(usage.remaining + 1e-6) },
+    on: true, high: isAdmin(req) || hasLuneHigh(usage.plan), highVideos, testing: !settings.enabled, hasVoice: hasVoice(), hasCutout: hasCutout(), hasMusic: hasAiMusic(), credits: { high: videoPrices(settings, 'high'), lite: videoPrices(settings, 'lite'), ...videoPrices(settings, 'high'), freeReplans: settings.freeReplans, freeScenes: settings.freeScenes, left: Math.floor(usage.remaining + 1e-6) },
     free: isAdmin(req) ? 0 : Math.max(0, free), shop: profile.shop, styles: profile.styles.map(({ recipe: _r, ...s }) => s), edits: rows.map(card),
   });
 });

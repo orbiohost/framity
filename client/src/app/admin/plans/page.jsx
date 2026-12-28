@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pencil, Plus, Star, Trash2 } from 'lucide-react';
-import { formatMb, hasLuneHigh, RESOLUTIONS, planEconomics } from '@framity/shared';
+import { formatMb, hasLuneHigh, highLimit, RESOLUTIONS, planEconomics } from '@framity/shared';
 import { adminApi, inr } from '@/features/admin/api';
 import {
   Badge,
@@ -110,7 +110,7 @@ function Line({ label, value, strong }) {
 
 function PlanEditor({ plan, costs, onClose, onSaved }) {
   const isNew = !plan.id;
-  const [form, setForm] = useState({ ...plan, featuresText: (plan.features || []).join('\n') });
+  const [form, setForm] = useState({ ...plan, highVideos: highLimit(plan) || 0, featuresText: (plan.features || []).join('\n') });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const set = (key) => (v) => setForm((f) => ({ ...f, [key]: v?.target ? v.target.value : v }));
@@ -123,6 +123,7 @@ function PlanEditor({ plan, costs, onClose, onSaved }) {
       priceMonthly: Number(rest.priceMonthly) || 0,
       priceYearly: Number(rest.priceYearly) || 0,
       creditsPerMonth: Math.round(Number(rest.creditsPerMonth) || 0),
+      highVideos: Math.max(0, Math.round(Number(rest.highVideos) || 0)),
       // free plan only: a number of days makes it a time-limited trial, empty or 0 = free forever
       trialDays: isFree && Number(rest.trialDays) > 0 ? Math.round(Number(rest.trialDays)) : null,
       // plans no longer limit the size of one file: only their storage stops an upload
@@ -182,7 +183,7 @@ function PlanEditor({ plan, costs, onClose, onSaved }) {
         <Field label="Monthly price (₹, excl. GST)">
           <NumberInput value={form.priceMonthly} onChange={set('priceMonthly')} min={0} disabled={isFree} />
         </Field>
-        <Field label="Yearly price (₹, excl. GST)" hint={form.priceMonthly ? `10× monthly = ${inr(form.priceMonthly * 10)}` : undefined}>
+        <Field label="Yearly price (₹, excl. GST)" hint={form.priceMonthly ? `0 = not sold by the year. 10× monthly = ${inr(form.priceMonthly * 10)}` : undefined}>
           <NumberInput value={form.priceYearly} onChange={set('priceYearly')} min={0} disabled={isFree} />
         </Field>
         <Field label={isFree ? (Number(form.trialDays) > 0 ? 'Credits for the whole trial' : 'Free credits (once, at sign-up)') : 'Credits per month'}>
@@ -214,6 +215,11 @@ function PlanEditor({ plan, costs, onClose, onSaved }) {
             <option value="all">Lune Lite and Lune High</option>
           </Select>
         </Field>
+        {hasLuneHigh(form) && (
+          <Field label="Lune High videos a month" hint="Counted as videos of 15 seconds: up to 30 s is 2, longer is 4. 0 = no limit">
+            <NumberInput value={form.highVideos} onChange={set('highVideos')} min={0} />
+          </Field>
+        )}
         <Field label="Sort order" hint="Lower shows first on the pricing page">
           <NumberInput value={form.sortOrder} onChange={set('sortOrder')} min={0} />
         </Field>

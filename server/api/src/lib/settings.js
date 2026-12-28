@@ -112,14 +112,15 @@ export const DEFAULT_AI_EDITOR = {
   liteModel: 'lune',
   dailyDollars: 20, // no new videos for the rest of the day (UTC) once this much is spent
   // prices in credits
-  videoCredits: 150, // Lune High, up to 15 seconds: every scene is written, looked at and improved
-  videoCredits30: 240,
-  videoCredits60: 380,
-  versionCredits: 90, // another version of a video
-  versionCredits30: 140,
+  // (measured 2026-12-28: a scene costs us about 6 rupees, half of that when Google's flex tier has room. The Mini plan, 200 credits, has to be enough for two)
+  videoCredits: 75, // Lune High, up to 15 seconds: every scene is written, looked at and improved
+  videoCredits30: 150,
+  videoCredits60: 280,
+  versionCredits: 60, // another version of a video
+  versionCredits30: 120,
   versionCredits60: 220,
-  replanCredits: 40, // another plan, after the free ones
-  sceneCredits: 12, // one scene of a plan again, after the free ones
+  replanCredits: 15, // another plan, after the free ones
+  sceneCredits: 6, // one scene of a plan again, after the free ones
   // the same with Lune Lite, which is on every plan
   liteVideoCredits: 30,
   liteVersionCredits: 20,
@@ -145,14 +146,15 @@ export async function getAiEditor() {
 }
 
 // Prices saved before a new way of making videos came: those nobody had changed follow the new ones.
-const OLD_PRICES = { videoCredits: 80, versionCredits: 50, liteVideoCredits: 40, liteVersionCredits: 25 };
+const FIRST_PRICES = { videoCredits: 80, versionCredits: 50, liteVideoCredits: 40, liteVersionCredits: 25 };
+const OLD_PRICES = { videoCredits: 150, videoCredits30: 240, videoCredits60: 380, versionCredits: 90, versionCredits30: 140, replanCredits: 40, sceneCredits: 12 };
 
 function cleanAiEditor(values = {}) {
-  if (values.prices !== 2) values = Object.fromEntries(Object.entries(values).filter(([k, v]) => OLD_PRICES[k] !== Number(v)));
+  if (values.prices !== 3) { const old = values.prices === 2 ? OLD_PRICES : { ...OLD_PRICES, ...FIRST_PRICES }; values = Object.fromEntries(Object.entries(values).filter(([k, v]) => old[k] !== Number(v))); }
   const v = { ...DEFAULT_AI_EDITOR, ...values };
   const number = (k, max) => (Number.isFinite(Number(v[k])) && v[k] !== '' && v[k] !== null ? Math.min(max, Math.max(0, Number(v[k]))) : DEFAULT_AI_EDITOR[k]);
   return {
-    enabled: v.enabled === true, prices: 2,
+    enabled: v.enabled === true, prices: 3,
     emails: [...new Set((Array.isArray(v.emails) ? v.emails : String(v.emails || '').split(/[\s,;]+/)).map((e) => String(e).trim().toLowerCase()).filter((e) => e.includes('@')))].slice(0, 500),
     liteModel: String(v.liteModel || 'lune').trim() === 'lune' ? 'lune' : GOOGLE_MODEL,
     dailyDollars: number('dailyDollars', 10_000),

@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { RotateCcw, Save } from 'lucide-react';
-import { CAPTION_CREDITS_PER_MINUTE, DEFAULT_COSTS, breakEven, fixedMonthlyCost, formatMb, minuteCost, planEconomics } from '@framity/shared';
+import { CAPTION_CREDITS_PER_MINUTE, DEFAULT_COSTS, breakEven, fixedMonthlyCost, formatMb, highEconomics, minuteCost, planEconomics } from '@framity/shared';
 import { adminApi, inr } from '@/features/admin/api';
 import { Badge, Button, Card, ErrorNote, Field, NumberInput, PageHeader, Spinner, Table } from '@/features/admin/components/ui';
 
@@ -15,6 +15,10 @@ const GROUPS = [
       ['cueitoPerMinuteUsd', 'Speech to text ($/minute)', 'Their price for one minute of sound'],
       ['cueitoSharePct', 'Minutes done by Cueito (%)', 'The rest runs on Modal'],
     ],
+  },
+  {
+    title: 'Lune High',
+    fields: [['highVideoInr', 'A 15-second video (₹)', 'What Google asks for one. 43 measured on 28 December 2026']],
   },
   {
     title: 'Modal GPU (transcription)',
@@ -216,6 +220,8 @@ export default function AdminCostsPage() {
             </p>
           </Card>
 
+          {ai && <HighProfit plans={plans} costs={costs} credits={ai.settings.videoCredits} />}
+
           {ai && <AiCosts ai={ai} costs={costs} perMinute={perMinute.total} />}
 
           <Card title="What-if: monthly profit for a subscriber mix">
@@ -261,6 +267,34 @@ export default function AdminCostsPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+const Profit = ({ value }) => <span className={`tabular-nums ${value < 0 ? 'text-rose-400' : 'text-emerald-400'}`}>{Math.round(value) < 0 ? '−' : ''}{inr(Math.abs(value))}</span>;
+
+/** What each plan leaves when its credits go to AI videos with Lune High. */
+function HighProfit({ plans, costs, credits }) {
+  const rows = plans.map((p) => ({ ...p, high: highEconomics(p, costs, credits) })).filter((p) => p.high);
+  if (!rows.length) return null;
+  return (
+    <Card title="Profit with Lune High, per subscriber a month">
+      <Table
+        rowKey="code"
+        rows={rows}
+        columns={[
+          { key: 'name', label: 'Plan', render: (p) => <span className="text-white font-medium">{p.name}</span> },
+          { key: 'price', label: 'Price', align: 'right', render: (p) => inr(p.priceMonthly) },
+          { key: 'videos', label: 'Videos, 15 s', align: 'right', render: (p) => `up to ${p.high.videos}` },
+          { key: 'none', label: 'Typical, none', align: 'right', render: (p) => <Profit value={p.high.none} /> },
+          { key: 'half', label: 'Typical, half', align: 'right', render: (p) => <Profit value={p.high.half} /> },
+          { key: 'all', label: 'All of it', align: 'right', render: (p) => <Profit value={p.high.all} /> },
+        ]}
+      />
+      <p className="px-5 py-3 text-xs text-white/40 border-t border-white/[0.07]">
+        A 15-second video takes {credits} credits and costs you {inr(costs.highVideoInr, 2)}. “Typical” uses {costs.expectedUsagePct}% of the credits: none or half
+        of those on Lune High. “All of it” makes every video the plan allows and uses all other credits on captions. Gateway fees and storage are taken out, fixed bills are not.
+      </p>
+    </Card>
   );
 }
 

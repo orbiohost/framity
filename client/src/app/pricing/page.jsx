@@ -2,7 +2,7 @@ import { FinalCta, Footer, PageHero, Pricing } from '@/features/landing/sections
 import { pageMeta } from '@/lib/seo';
 
 export const metadata = pageMeta({
-  title: 'Framity Pricing: AI Video Editor, Free Plan or from ₹99',
+  title: 'Framity Pricing: AI Video Editor, Free Plan or from ₹149',
   description: 'Simple Framity plans priced in rupees. Start free with 50 free credits, no credit card required. Pay with UPI or cards, GST invoice with every payment.',
   path: '/pricing',
 });

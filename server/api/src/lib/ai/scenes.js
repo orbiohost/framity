@@ -78,6 +78,7 @@ ${KIT_GUIDE}
 
 # Rules
 - Answer with the code only: helpers and constants if you need them, then function draw(ctx, t, s). No explanation.
+- Write it compactly, at most about 170 lines: calls with their options on one line, several short statements on a line, loops for what repeats, no comments and no empty lines. A few things drawn very well are better than many.
 - Draw what the storyboard says, in the look of this video. When a thing can't be drawn exactly, draw the nearest thing that tells the same, and draw it well: build it from several shapes with light, shade and small details.
 - All words come from s.f (f.title, f.text, f.line1, f.price …): never write their text into the code, and check that a field is there before you use it. Write no other words, names, numbers or prices into the picture, except harmless ones that belong to a drawn thing (a clock, a key).
 - Colours come from the fields f.bg, f.c1, f.c2, f.c3, f.accent, and from blend, shade and rgba of them; other natural colours (skin, sky, leaves) where the picture needs them.
@@ -341,7 +342,7 @@ function brief(plan, scene, { shape, seconds, media, captions, cast, voice, lite
 
 async function answer(who, { system, text, images = [], thinking, tokens }) {
   const input = [...images.map((data) => ({ type: 'image', data, mime_type: 'image/jpeg' })), { type: 'text', text }];
-  return (await generate({ model: who.model, job: who.job, system, input, thinking, maxTokens: tokens, timeout: 240_000 })).text;
+  return (await generate({ model: who.model, job: who.job, system, input, thinking, maxTokens: tokens, timeout: 240_000, flex: who.flex })).text;
 }
 
 /** The code out of an answer, or what is wrong with it. */
@@ -361,11 +362,12 @@ function read(text, head) {
  */
 export async function writeCast(plan, who, shape) {
   const many = plan.scenes.filter(isCode);
-  if (who.model === LUNE || many.length < 3 || !plan.look?.world) return '';
+  if (who.model === LUNE || many.length < 5 || // (for a few scenes it costs more than it saves)
+     !plan.look?.world) return '';
   try {
     const text = await answer(who, {
       system: RULES, thinking: 'medium', tokens: 16_000,
-      text: `${brief(plan, many[0], { shape, seconds: many[0].seconds, media: [] })}\n\n# But first\nDon't write a scene yet. Write 2 to 5 functions for what comes back in several scenes of this video: the hero object, the place as a background with depth, a texture or light of its own. Each is called like hero(ctx, x, y, size, t, o) or place(ctx, t, s, o), draws from its arguments only, and has a comment line that says what its arguments do. No function draw. All scenes:\n${many.map((s, i) => `${i + 1}. ${s.shows}`).join('\n')}`,
+      text: `${brief(plan, many[0], { shape, seconds: many[0].seconds, media: [] })}\n\n# But first\nDon't write a scene yet. Write 2 to 5 functions for what comes back in several scenes of this video: the hero object, the place as a background with depth, a texture or light of its own. Each is called like hero(ctx, x, y, size, t, o) or place(ctx, t, s, o), draws from its arguments only, and has a comment line that says what its arguments do. All of them together at most about 110 lines. No function draw. All scenes:\n${many.map((s, i) => `${i + 1}. ${s.shows}`).join('\n')}`,
     });
     const src = codeOf(text).replace(/^\s*const PEOPLE\s*=\s*\{[\s\S]*?\n\};?\n/m, '');
     if (/function\s+draw\s*\(/.test(src) || src.length > 14_000 || checkCode(`${headOf(plan)}\n${src}`)) return '';
@@ -379,16 +381,26 @@ export async function writeCast(plan, who, shape) {
 /** Writes one scene. Resolves to its code (without the head), or null when no readable code came back twice. */
 export async function writeScene(plan, scene, who, about) {
   const lite = who.model === LUNE, head = headOf(plan, about.cast), text = brief(plan, scene, { ...about, lite });
-  let wrong = null;
-  for (let i = 0; i < 2; i++) {
+  let wrong = null, bad = '';
+  for (let i = 0; i < (lite ? 2 : 3); i++) {
     try {
       if (lite) {
         const made = await directScene(plan, scene, who, about);
         if (made) return stageCode(made, plan, scene, about.captions);
       } else {
+        // code with a slip in it is put right in its place, which takes a tenth of writing it again
+        if (bad) {
+          const next = patched(bad, await answer(who, { system: RULES, text: `${text}\n\n# This is what you wrote\n\`\`\`js\n${bad}\n\`\`\`\n\nIt can't be used: ${wrong.text}${wrong.line > 0 ? ` (line ${wrong.line}: ${(bad.split('\n')[wrong.line - 1] || '').trim().slice(0, 200)})` : ''}. Answer only with the places that change, each like this, the old lines copied exactly from above:\n${PATCH}`, thinking: 'low', tokens: 8000 }));
+          const then = next && read(next, head);
+          if (then && !then.wrong) return then.src;
+          bad = '';
+          continue;
+        }
         const last = read(await answer(who, { system: RULES, text: text + (wrong ? `\n\nYour last answer could not be used: ${wrong.text}${wrong.line > 0 ? ` (line ${wrong.line})` : ''}. Write it again.` : ''), thinking: 'medium', tokens: 24_000 }), head);
         if (!last.wrong) return last.src;
         wrong = last.wrong;
+        console.warn(`ai: scene ${scene.id} can't be used: ${wrong.text}`);
+        if (!i && /function\s+draw\s*\(/.test(last.src)) bad = last.src;
       }
     } catch (err) {
       if (!(err instanceof AiBusy)) throw err;
@@ -397,11 +409,30 @@ export async function writeScene(plan, scene, who, about) {
   return null;
 }
 
+const PATCH = '<<<<<<<\nold lines\n=======\nnew lines\n>>>>>>>';
+/** A code with the changes of such an answer. null: none of them fits. The whole code as an answer is fine too. */
+export function patched(src, answer) {
+  const list = [...String(answer).matchAll(/^<{5,}[^\n]*\n([\s\S]*?)\n?^={5,}[^\n]*\n([\s\S]*?)\n?^>{5,}/gm)];
+  if (!list.length) return /function\s+draw\s*\(/.test(answer) ? answer : null;
+  let out = src, n = 0;
+  for (const [, old, now] of list) {
+    if (!old.trim()) continue;
+    // (spaces at the ends of lines are the usual slip)
+    const lines = old.replace(/^\n+|\s+$/g, '').split('\n').map((l) => l.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const found = [...out.matchAll(new RegExp(`^[ \\t]*${lines.join('[ \\t]*\\r?\\n[ \\t]*')}[ \\t]*$`, 'gm'))], at = out.indexOf(old);
+    if (found.length === 1) out = out.slice(0, found[0].index) + now + out.slice(found[0].index + found[0][0].length);
+    else if (at >= 0 && out.indexOf(old, at + 1) < 0) out = out.slice(0, at) + now + out.slice(at + old.length);
+    else continue;
+    n++;
+  }
+  return n ? out : null;
+}
+
 /**
  * The scene again, better. problems: what went wrong when it ran, or how it looked. layers: [{ name, text }] the
- * ones that failed. image: its strip of moments. Resolves to the new code, or null.
+ * ones that failed. image: its strip of moments. must: it can't stay as it is. Resolves to the new code, or null.
  */
-export async function fixScene(plan, scene, who, about, { src, problems = [], layers = [], near, image }) {
+export async function fixScene(plan, scene, who, about, { src, problems = [], layers = [], near, image, must }) {
   const lite = who.model === LUNE, head = headOf(plan, about.cast), was = lite && stageOf(src);
   const seen = image ? '; the picture shows moments of it, from beginning to end' : '';
   try {
@@ -411,8 +442,12 @@ export async function fixScene(plan, scene, who, about, { src, problems = [], la
       const next = await directScene(plan, scene, who, about, `\n\n# These were your directions\n${JSON.stringify({ ...was.stage, code: Object.entries(was.draws).map(([name, code]) => ({ name, code })) })}\n\n# They were played${seen}. This has to be better\n${list}\n\nGive the whole directions again with this put right. Keep what is good.`, image ? [image] : []);
       return next && stageCode(next, plan, scene, about.captions);
     }
-    const text = `${brief(plan, scene, { ...about, lite: false })}\n\n# This is what you wrote\n\`\`\`js\n${src}\n\`\`\`\n\n# It was run${seen}. This has to be better\n${[...layers.map((l) => `- Layer ${l.name} does not work: ${l.text}`), ...problems.map((p) => `- ${p}`)].join('\n')}${near ? `\nThe line that failed: ${near}` : ''}\n\nWrite the whole scene again with this put right. Keep what is good.`;
-    const next = read(await answer(who, { system: RULES, text, images: image ? [image] : [], thinking: 'medium', tokens: 24_000 }), head);
+    const text = `${brief(plan, scene, { ...about, lite: false })}\n\n# This is what you wrote\n\`\`\`js\n${src}\n\`\`\`\n\n# It was run${seen}. This has to be better\n${[...layers.map((l) => `- Layer ${l.name} does not work: ${l.text}`), ...problems.map((p) => `- ${p}`)].join('\n')}${near ? `\nThe line that failed: ${near}` : ''}\n\nPut this right and keep what is good.`, images = image ? [image] : [];
+    const parts = patched(src, await answer(who, { system: RULES, text: `${text} Don't write the scene again: answer only with the places that change, each like this, the old lines copied exactly from above and just enough of them to be found once:\n${PATCH}`, images, thinking: 'medium', tokens: 16_000 }));
+    if (parts) { const next = read(parts, head); if (!next.wrong) return next.src; }
+    // (a scene that already plays is not worth writing twice)
+    if (!layers.length && !near && !must) return null;
+    const next = read(await answer(who, { system: RULES, text: `${text} Write the whole scene again.`, images, thinking: 'medium', tokens: 24_000 }), head);
     return next.wrong ? null : next.src;
   } catch (err) {
     if (!(err instanceof AiBusy)) throw err;

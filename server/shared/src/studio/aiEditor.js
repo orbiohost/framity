@@ -42,6 +42,9 @@ export const AI_SCRIPT_FONTS = { hi: 'Mukta', mr: 'Mukta' };
  */
 export const priceAt = (prices, kind, seconds) => ((seconds > 0 && seconds <= 15 ? null : prices.long?.[seconds > 30 ? 60 : 30]) || prices)[kind];
 
+/** How many of the plan's Lune High videos one takes: 1 up to 15 seconds, 2 up to 30 (and on "Auto"), 4 for longer. */
+export const highVideoCount = (seconds) => (seconds > 30 ? 4 : seconds > 0 && seconds <= 15 ? 1 : 2);
+
 /**
  * What AI music adds to the price of a video: nothing when the user did not choose it, or brought their own.
  * seconds: of the video; 0 is not known yet, about half a minute.

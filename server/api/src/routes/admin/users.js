@@ -141,6 +141,7 @@ router.patch('/:id', async (req, res) => {
   }
   if (body.resetUsage) {
     data.creditsUsed = 0;
+    data.highUsed = 0;
     data.usageResetAt = new Date();
   }
 

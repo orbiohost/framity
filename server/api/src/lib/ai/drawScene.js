@@ -41,7 +41,7 @@ export async function drawScene(a, ctx) {
   const seconds = old ? old.duration : Math.min(20, Math.max(1.5, Number(a.seconds) || 5)), look = await lookOf(ctx, shows), title = a.title === undefined ? '' : String(a.title).trim().slice(0, 90);
   const scene = { id: `s${stage.clips.length + 1}`, type: 'code', shows, title, text: '', files: [], seconds }, plan = { title: stage.doc.name || 'Video', look, facts, scenes: [scene] };
   const who = { model: LUNE, job: ctx.job }, about = { shape, seconds, media: [], captions: false, cast: '', voice: '' };
-  let src = old ? await fixScene(plan, scene, who, about, { src: old.code.src, problems: [`The user wants: ${shows}`] }) : null;
+  let src = old ? await fixScene(plan, scene, who, about, { src: old.code.src, must: true, problems: [`The user wants: ${shows}`] }) : null;
   src ??= await writeScene(plan, scene, who, about);
   if (!src) return { failed: true, text: 'The scene could not be drawn: the AI is too busy. Nothing was changed. Start your answer with CANNOT and say so.' };
   let out = null;
@@ -49,7 +49,7 @@ export async function drawScene(a, ctx) {
     const code = [headOf(plan), src].filter(Boolean).join('\n');
     out = await ctx.run(...(old ? ['update_code_scene', { clip_id: old.id, code, ...(title ? { fields: fieldsOf(plan, scene).filter((f) => f.type === 'text') } : {}) }] : ['add_code_scene', { code, duration: seconds, name: title || shows.slice(0, 40), font: look.font, fields: fieldsOf(plan, scene), ...(a.start >= 0 && a.start !== null ? { start: Number(a.start) } : {}) }]));
     if (!out.failed && out.data?.applied) break;
-    const again = i ? null : await fixScene(plan, scene, who, about, { src, problems: [`It does not run: ${out.data?.error || out.text}`.slice(0, 400)], near: out.data?.near });
+    const again = i ? null : await fixScene(plan, scene, who, about, { src, must: true, problems: [`It does not run: ${out.data?.error || out.text}`.slice(0, 400)], near: out.data?.near });
     if (!again) break;
     src = again;
   }

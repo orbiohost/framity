@@ -6,7 +6,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Building2, Check, Mail, MessageCircle, Minus } from 'lucide-react';
-import { CAPTION_CREDITS_PER_MINUTE, DEFAULT_PLANS, formatMb as formatMbSafe, planWorth, VOICE_CHARS_PER_CREDIT, worthInWords } from '@framity/shared';
+import { CAPTION_CREDITS_PER_MINUTE, DEFAULT_PLANS, formatMb as formatMbSafe, planWorth, sellsYearly, VOICE_CHARS_PER_CREDIT, worthInWords } from '@framity/shared';
 import { CUTOUT_CREDITS } from '@framity/shared/studio/photoCutout';
 import { cn } from '@/lib/cn';
 import { compareGroups, CONTACT_PLANS, NO, YES, planCaveat, planPoints, rowDiffers } from './planCompare';
@@ -370,7 +370,7 @@ function CreditsGuide({ ai }) {
   const rows = [
     ...(ai ? [
       ['An AI video with Lune Lite', `${ai.liteVideo} credits`, 'On every plan, any length. Drawn and animated scenes, music and AI voice'],
-      ['An AI video with Lune High', `${ai.video} to ${ai.video60} credits`, `On paid plans. ${ai.video} up to 15 seconds, ${ai.video30} up to 30, ${ai.video60} for longer. It writes every scene, looks at it and improves it`],
+      ['An AI video with Lune High', `${ai.video} to ${ai.video60} credits`, `On paid plans, a number of them each month. ${ai.video} up to 15 seconds, ${ai.video30} up to 30 (counts as 2), ${ai.video60} for longer (counts as 4). It writes every scene, looks at it and improves it`],
       ['Another version of a video', `from ${ai.liteVersion} credits`, 'Shorter, another shape or another language'],
       ['A change with Lune Lite', '1 to 5 credits', `Everyday changes in the Studio, on every plan. Never more than ${ai.liteMax}`],
       ['A change with Lune High', '15 to 40 credits', `On paid plans. It follows the work, and it asks before it uses more than ${ai.asksAt}`],
@@ -402,7 +402,8 @@ function CreditsGuide({ ai }) {
 export function Pricing({ heading = true, compare = false }) {
   // live plans from the server; the shared defaults show until they arrive (or if the API is down)
   const [plans, setPlans] = useState(DEFAULT_PLANS);
-  const [cycle, setCycle] = useState('monthly');
+  const [picked, setCycle] = useState('monthly');
+  const cycle = sellsYearly(plans) ? picked : 'monthly';
   const [showCompare, setShowCompare] = useState(compare);
   const [diffOnly, setDiffOnly] = useState(false);
   const offerState = useOffer();
@@ -431,9 +432,7 @@ export function Pricing({ heading = true, compare = false }) {
         </div>
       )}
 
-      <div className="flex justify-center mb-10">
-        <CycleToggle cycle={cycle} setCycle={setCycle} />
-      </div>
+      {sellsYearly(plans) && <div className="flex justify-center mb-10"><CycleToggle cycle={cycle} setCycle={setCycle} /></div>}
 
       <div className={cn('grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-7', cards.length >= 6 ? 'lg:grid-cols-3' : cards.length === 5 ? 'xl:grid-cols-5' : cards.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3')}>
         {cards.map((plan) => (

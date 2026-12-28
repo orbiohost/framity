@@ -203,7 +203,7 @@ function NewInvoice({ initialUserId, onClose, onCreated }) {
           <Field label="Billing cycle">
             <Select value={form.cycle} onChange={set('cycle')}>
               <option value="monthly">Monthly · {plan && inr(plan.priceMonthly)}</option>
-              <option value="yearly">Yearly · {plan && inr(plan.priceYearly)}</option>
+              {(!plan || plan.priceYearly > 0) && <option value="yearly">Yearly · {plan && inr(plan.priceYearly)}</option>}
             </Select>
           </Field>
         )}

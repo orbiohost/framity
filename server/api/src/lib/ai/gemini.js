@@ -17,6 +17,7 @@ export const geminiKey = () => process.env.GEMINI_API_KEY?.trim() || '';
 export const hasGemini = () => !!geminiKey();
 const root = () => (process.env.GEMINI_BASE_URL?.trim() || 'https://generativelanguage.googleapis.com').replace(/\/+$/, '');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const FLEX_WAIT = 180_000; // longer than this nobody should wait to save a rupee
 let pauseUnit = 1000;
 export const setPauseUnit = (ms) => (pauseUnit = ms); // (tests don't wait)
 
@@ -66,11 +67,12 @@ const words = (steps) => steps.filter((s) => s.type === 'model_output').flatMap(
 /**
  * One call of Gemini Helium, the only model used here. input: a text, or parts and steps as Google's docs name them. schema: the answer is JSON
  * of that shape, parsed. tools: functions it may ask for; they come back in `calls`, and `steps` is
- * what to put in front of their results in the next call.
+ * what to put in front of their results in the next call. flex: may take a few minutes, for half the price
+ * (Google's flex tier); when it has no room, the same is asked in the usual way.
  */
-export async function generate({ input, system, schema, tools, thinking = 'low', maxTokens = 16_000, job, timeout, tries }) {
+export async function generate({ input, system, schema, tools, thinking = 'low', maxTokens = 16_000, job, timeout, tries, flex }) {
   const model = GOOGLE_MODEL;
-  const res = await send(`${root()}/v1beta/interactions`, () => ({
+  const call = (cheap, limits) => send(`${root()}/v1beta/interactions`, () => ({
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Api-Revision': REVISION },
     body: JSON.stringify({
@@ -79,10 +81,26 @@ export async function generate({ input, system, schema, tools, thinking = 'low',
       ...(schema ? { response_format: { type: 'text', mime_type: 'application/json', schema } } : {}),
       ...(tools ? { tools: tools.map((t) => ({ type: 'function', ...t })) } : {}),
       generation_config: { max_output_tokens: maxTokens, thinking_level: thinking },
+      ...(cheap ? { service_tier: 'flex' } : {}),
     }),
-  }), { timeout, tries });
+  }), limits);
+  let res;
+  if (flex && !job?.noFlex) {
+    // (when it is full it says so at once; an answer that never comes is waited for only once in a job)
+    for (let i = 0; i < 3 && !res; i++) {
+      const t0 = Date.now();
+      if (i) await sleep(6 * pauseUnit);
+      try {
+        res = await call(true, { timeout: FLEX_WAIT, tries: 1 });
+      } catch (err) {
+        if (err.spent || !(err instanceof AiBusy)) throw err;
+        if (Date.now() - t0 > 60_000) { if (job) job.noFlex = true; break; }
+      }
+    }
+  }
+  res ??= await call(false, { timeout, tries });
   const data = await res.json();
-  const cost = costOf(model, data.usage, await getAiEditor());
+  const cost = costOf(model, data.usage, await getAiEditor()) * (data.service_tier === 'flex' ? 0.5 : 1);
   await addSpend(cost, job, tokensOf(data.usage)).catch((err) => console.warn('gemini: cost not saved', err.message));
   const steps = data.steps || [];
   const text = words(steps);

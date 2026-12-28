@@ -264,7 +264,7 @@ await check('the Free plan makes videos with Lune Lite for its price, and not wi
   assert.ok(few.status === 402 && /Lune Lite makes it for 30/.test(few.error), JSON.stringify(few).slice(0, 400));
   Object.assign(tables.user[0], { creditsUsed: 0 });
   const high = await ask(`/edits/${next.id}/start`, wish);
-  assert.deepEqual([high.edit?.model, high.edit?.credits], ['high', 240], high.error); // (Auto is about half a minute)
+  assert.deepEqual([high.edit?.model, high.edit?.credits], ['high', 150], high.error); // (Auto is about half a minute)
   stopEdit(next.id);
   await prisma.aiEdit.update({ where: { id: next.id }, data: { status: 'cancelled' } });
 });
@@ -422,6 +422,97 @@ await check('a cutout made by hand still takes its credits', async () => {
   const before = used();
   assert.deepEqual([before, (await cutOutPhoto(user, other)).credits, used()], [0, 3, 3]);
   jpegs.bottle = bottle;
+});
+
+await check('Lune High costs less: half price when there is room, slips put right in place, few scenes, new credit prices', async () => {
+  const { writeScene, patched } = await import('../src/lib/ai/scenes.js'), { makePlan } = await import('../src/lib/ai/plan.js'), { getAiEditor } = await import('../src/lib/settings.js'), { setPauseUnit } = await import('../src/lib/ai/gemini.js');
+  // changes: found although the spaces differ, "$&" stays as it is, places that are not there are left out
+  assert.equal(patched('a(1);\n  b(2);\nc(3);', '<<<<<<<\nb(2);  \n=======\n  b("$&");\n>>>>>>>\n<<<<<<<\nnone\n=======\nx\n>>>>>>>'), 'a(1);\n  b("$&");\nc(3);');
+  assert.equal(patched('a(1);\na(1);', '<<<<<<<\na(1);\n=======\nb\n>>>>>>>'), null); // (twice there: which one?)
+  const asked = [], was = process.env.GEMINI_BASE_URL;
+  let full = 0, answers = [];
+  const google = http.createServer(async (q, r) => {
+    const parts = []; for await (const x of q) parts.push(x);
+    const body = JSON.parse(Buffer.concat(parts)); asked.push(body);
+    if (body.service_tier === 'flex' && full-- > 0) return r.writeHead(503).end('{"error":{"message":"at capacity"}}');
+    r.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ service_tier: body.service_tier || 'standard', steps: [{ type: 'model_output', content: [{ type: 'text', text: answers.shift() }] }], usage: { total_input_tokens: 0, total_output_tokens: 1e6 } }));
+  });
+  await new Promise((r) => google.listen(0, '127.0.0.1', r));
+  process.env.GEMINI_BASE_URL = `http://127.0.0.1:${google.address().port}`; setPauseUnit(1);
+  try {
+    const plan = { title: 'T', look: { colors: ['#111111', '#ffffff'], font: 'Inter', people: [] }, facts: { products: [], offer: {} }, scenes: [{ id: 's1', type: 'code', shows: 'A boat', title: '', text: '', files: [], seconds: 3 }] };
+    const about = { shape: '9:16', seconds: 3, media: [], cast: '' }, code = 'function draw(ctx, t, s) {\n  circle(ctx, 10, 10, 5, { fill: s.f.c1 });\n}';
+    const job = { cost: 0 }, who = { model: 'gemini-helium', job, flex: true };
+    answers = [code];
+    assert.ok((await writeScene(plan, plan.scenes[0], who, about)).includes('circle(ctx, 10'));
+    assert.equal(job.cost, 3.75); // a million written, half price
+    full = 3; answers = [code];
+    await writeScene(plan, plan.scenes[0], who, about);
+    assert.deepEqual([asked.slice(1).map((b) => b.service_tier || 'usual'), job.cost], [['flex', 'flex', 'flex', 'usual'], 11.25]);
+    asked.length = 0; full = 0;
+    answers = [code.replace('5, {', '5, { ('), '<<<<<<<\n  circle(ctx, 10, 10, 5, { ( fill: s.f.c1 });\n=======\n  circle(ctx, 10, 10, 6, { fill: s.f.c1 });\n>>>>>>>'];
+    assert.ok((await writeScene(plan, plan.scenes[0], who, about))?.includes('10, 6, {'));
+    assert.deepEqual([asked.length, asked[1].generation_config.thinking_level], [2, 'low']);
+    // as many scenes as the price of the length covers; the user's own footage sets its own number
+    const most = async (seconds, files = []) => { asked.length = 0; answers = ['{}', '{}']; const { ctx } = material([]); await makePlan({ ...ctx, files, wish: 'A story of a boat', options: { ...ctx.options, seconds } }, { model: 'gemini-helium', job: {} }).catch(() => {}); return asked.find((b) => b.response_format?.schema?.properties.scenes)?.response_format.schema.properties.scenes.maxItems; };
+    assert.deepEqual([await most(15), await most(30), await most(60), await most(0), await most(30, [{ id: 'm1', name: 'a.mp4', kind: 'video', role: 'auto' }])], [4, 7, 14, 7, undefined]);
+  } finally {
+    process.env.GEMINI_BASE_URL = was; setPauseUnit(1000); google.close();
+  }
+  // prices saved before: the old ones follow, one the admin chose stays
+  const row = await prisma.setting.findUnique({ where: { id: 'aiEditor' } }), prices = async (values) => { await prisma.setting.upsert({ where: { id: 'aiEditor' }, create: { id: 'aiEditor', value: JSON.stringify(values) }, update: { value: JSON.stringify(values) } }); const a = await getAiEditor(); return [a.videoCredits, a.videoCredits30, a.videoCredits60, a.replanCredits]; };
+  assert.deepEqual(await prices({ prices: 2, videoCredits: 150, videoCredits30: 200, videoCredits60: 380, replanCredits: 40 }), [75, 200, 280, 15]);
+  assert.deepEqual(await prices({ videoCredits: 80 }), [75, 150, 280, 15]);
+  assert.deepEqual(await prices({ prices: 3, videoCredits: 150 }), [150, 150, 280, 15]);
+  if (row) await prisma.setting.update({ where: { id: 'aiEditor' }, data: { value: row.value } });
+  // the smallest paid plan is enough for two
+  const { DEFAULT_PLANS, planWorth } = await import('@framity/shared/billing').catch(() => import('@framity/shared'));
+  assert.equal(planWorth(DEFAULT_PLANS.find((p) => p.code === 'mini'), { video: 75, liteVideo: 30 }).highVideos, 2);
+  // the profit table in Admin -> Costs
+  const { highEconomics } = await import('@framity/shared'), left = (code) => { const h = highEconomics(DEFAULT_PLANS.find((p) => p.code === code), {}, 75); return h && [h.videos, h.none, h.half, h.all].map(Math.round); };
+  assert.deepEqual([left('free'), left('mini'), left('lite'), left('plus'), left('pro27')].map((x) => x && [x[0], x[3]]), [null, [2, 43], [3, 30], [4, 44], [8, 54]]);
+});
+
+await check('Lune High: so many videos a month, longer ones count more, bought credits do not add any', async () => {
+  const { highLeft, countHigh } = await import('../src/lib/ai/credits.js'), { highVideoCount } = await import('@framity/shared/studio/aiEditor'), { highLimit, planWorth, sellsYearly, DEFAULT_PLANS } = await import('@framity/shared');
+  assert.deepEqual([15, 20, 30, 0, 60].map(highVideoCount), [1, 2, 2, 2, 4]);
+  // 0 is no limit, a plan from before has the default of its code, one that is not sold any more has none
+  assert.deepEqual([highLimit({ code: 'plus', aiModels: 'all' }), highLimit({ code: 'plus', aiModels: 'all', highVideos: 0 }), highLimit({ code: 'plus', aiModels: 'all', highVideos: 9 }), highLimit({ code: 'creator', aiModels: 'all' }), highLimit({ code: 'free', aiModels: 'lite' })], [4, null, 9, null, 0]);
+  assert.deepEqual([planWorth(DEFAULT_PLANS.find((p) => p.code === 'pro27'), { video: 75 }).highVideos, sellsYearly(DEFAULT_PLANS)], [8, false]);
+  const me = tables.user[0], before = { ...me };
+  tables.aiSpend.length = 0; // (what the check before this one spent)
+  Object.assign(me, { role: 'user', plan: 'plus', planExpiresAt: new Date(Date.now() + 9e8), creditsUsed: 0, topupCredits: 5000, usageResetAt: new Date(), highUsed: 4, highMonth: '2020-01' });
+  const plus = { code: 'plus', aiModels: 'all' };
+  assert.deepEqual(await highLeft(me.id, plus), { limit: 4, left: 4 }); // (another month)
+  await countHigh(me.id, 15);
+  await countHigh(me.id, 30);
+  assert.deepEqual([me.highUsed, await highLeft(me.id, plus)], [3, { limit: 4, left: 1 }]);
+  const { id } = await ask('/edits', { projectId: 'p_limit' }), wish = { wish: 'A video for my bakery' }, start = (seconds, model = 'high') => ask(`/edits/${id}/start`, { ...wish, model, options: { ...wish.options, seconds } });
+  const long = await start(30);
+  assert.ok(long.status === 403 && /counts as 2/.test(long.error) && /1 of the 4/.test(long.error), JSON.stringify(long).slice(0, 300));
+  const short = await start(15);
+  assert.equal(short.edit?.credits, 75, short.error);
+  // one that is being made counts, itself not
+  stopEdit(id);
+  await prisma.aiEdit.update({ where: { id }, data: { status: 'working' } });
+  assert.deepEqual([(await highLeft(me.id, plus)).left, (await highLeft(me.id, plus, id)).left], [0, 1]);
+  const other = await ask('/edits', { projectId: 'p_limit2' });
+  const none = await ask(`/edits/${other.id}/start`, { ...wish, model: 'high', options: { ...wish.options, seconds: 15 } });
+  assert.ok(none.status === 403 && /all 4 videos/.test(none.error), none.error);
+  const lite = await ask(`/edits/${other.id}/start`, { ...wish, model: 'lite' });
+  assert.equal(lite.edit?.model, 'lite', lite.error);
+  stopEdit(other.id);
+  await prisma.aiEdit.updateMany({ where: { id: { in: [id, other.id] } }, data: { status: 'cancelled' } });
+  Object.assign(me, { highUsed: null, highMonth: null }, before);
+  // the plans already saved: new prices once, what an admin chose stays
+  const { highLimits } = await import('../src/lib/migrate.js'), saved = tables.plan.splice(0), row = (code, m, y) => ({ id: code, code, name: code, priceMonthly: m, priceYearly: y, creditsPerMonth: 1, features: [] });
+  tables.plan.push(row('mini', 99, 990), row('lite', 189, 1990), row('pro27', 799, 5000), row('creator', 1299, 12990));
+  await highLimits();
+  assert.deepEqual(tables.plan.map((p) => [p.code, p.priceMonthly, p.priceYearly, p.highVideos]), [['mini', 149, 0, 2], ['lite', 189, 0, 3], ['pro27', 799, 5000, 8], ['creator', 1299, 12990, undefined]]);
+  tables.plan[0].priceMonthly = 99;
+  await highLimits();
+  assert.equal(tables.plan[0].priceMonthly, 99);
+  tables.plan.splice(0, 9, ...saved);
 });
 
 console.log(failed ? `${failed} failed` : 'all good');

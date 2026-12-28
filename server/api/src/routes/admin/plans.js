@@ -15,6 +15,8 @@ const planSchema = z.object({
   priceYearly: z.number().min(0).max(10_000_000),
   creditsPerMonth: z.number().int().min(0).max(1_000_000),
   aiModels: z.enum(['lite', 'all']).optional(),
+  // AI videos with Lune High a month, 0 = no limit
+  highVideos: z.number().int().min(0).max(10_000).optional(),
   trialDays: z.number().int().min(1).max(365).nullable().optional(),
   // plans no longer limit the size of one file (only their storage does): always saved as 0
   maxUploadMb: z

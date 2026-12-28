@@ -34,6 +34,7 @@ export async function migrate() {
   await removeUploadLimits();
   await addMiniPlan();
   if (toCredits) await newPlans();
+  if (toCredits) await highLimits();
 
   // free accounts from before trials existed get a full trial from today instead of being cut off
   const trialEndsAt = await trialEndFor();
@@ -226,6 +227,22 @@ async function removeUploadLimits() {
     console.log(`migrate: removed the file size limit from ${updated} plan(s)`);
   }
   await prisma.setting.create({ data: { id: marker, value: new Date().toISOString() } });
+}
+
+// Lune High videos are limited by the month, Mini costs 149 and Basic 229 rupees, and no plan is sold by the year for
+// now (DEFAULT_PLANS says why). Runs once (a Setting row marks it); a price an admin has changed stays.
+export async function highLimits() {
+  const marker = 'migration:high-limits';
+  if (await prisma.setting.findUnique({ where: { id: marker } })) return;
+  const before = { mini: [99, 990], lite: [199, 1990], plus: [399, 3990], pro27: [799, 7990] };
+  for (const [code, [month, year]] of Object.entries(before)) {
+    const plan = await prisma.plan.findUnique({ where: { code } }), spec = DEFAULT_PLANS.find((p) => p.code === code);
+    if (!plan) continue;
+    await prisma.plan.update({ where: { code }, data: { highVideos: plan.highVideos ?? spec.highVideos, ...(plan.priceMonthly === month ? { priceMonthly: spec.priceMonthly } : {}), ...(plan.priceYearly === year ? { priceYearly: 0 } : {}) } });
+  }
+  clearPlanCache();
+  await prisma.setting.create({ data: { id: marker, value: new Date().toISOString() } });
+  console.log('migrate: Lune High videos are limited by the month, new prices for Mini and Basic');
 }
 
 // AI minutes became credits: ten for each (docs/CREDITS-AND-LUNE-PLAN.md). Documents get the new fields

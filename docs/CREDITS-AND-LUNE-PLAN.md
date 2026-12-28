@@ -203,3 +203,18 @@ Phases 2, 5 and 6 go live together, so nobody sees half of each.
 - Gemini: the measurements in `AI-ASSISTANT-AND-CREDITS-PLAN.md`, moved from ₹88 to ₹96.
 - Storage, transfer and payment fee: `server/shared/src/billing.js`. The live values in Admin -> Costs were not checked.
 - Rupee: [Deccan Herald, 18 September 2026](https://www.deccanherald.com/business/rupee-closes-unchanged-at-9589-against-us-dollar-4150798)
+
+## Changed on 28 December 2026
+
+A 15-second video with Lune High costs about ₹43 at Google (measured), so Lune High is limited by the month. Every plan leaves
+at least ₹30 a month, also when all of it is used. No plan is sold by the year until the real cost is known.
+
+| Plan | Price | Credits | Lune High videos a month | Left for us, all used |
+|---|---|---|---|---|
+| Mini | ₹149 | 200 | 2 | ₹43 |
+| Basic | ₹229 | 450 | 3 | ₹30 |
+| Plus | ₹399 | 950 | 4 | ₹44 |
+| Pro | ₹799 | 2,000 | 8 | ₹54 |
+
+Up to 15 seconds counts as 1 video (75 credits), up to 30 as 2 (150), longer as 4 (280). Bought credits do not raise the limit.
+All of it can be changed in Admin -> Plans, and Admin -> Costs shows the profit.

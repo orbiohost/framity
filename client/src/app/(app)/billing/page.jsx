@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Check, CheckCircle2, ChevronRight, Download, Loader2, Minus, Pencil, ShieldCheck, Zap } from 'lucide-react';
-import { creditsWorth, formatMb, hasLuneHigh, GST_STATES, isValidGstin, planWorth, stateName, worthInWords } from '@framity/shared';
+import { creditsWorth, formatMb, hasLuneHigh, GST_STATES, isValidGstin, planWorth, sellsYearly, stateName, worthInWords } from '@framity/shared';
 import { billingApi, invoicePdfUrl } from '@/features/billing/api';
 import { PaymentsOffNote } from '@/features/billing/PaymentsOffNote';
 import { useCheckout } from '@/features/billing/useCheckout';
@@ -119,7 +119,7 @@ function CreditPacks({ packs, canBuy, gst, payments, busy, onBuy }) {
                 <span className="text-[15px] font-semibold text-white tabular-nums">{inr(p.price)}</span>
                 <span className="text-[11.5px] text-white/40 tabular-nums">{inr(perCredit(p) * 100)} per 100</span>
               </div>
-              <div className="mt-1 text-[12px] leading-snug text-white/55">{worthInWords(creditsWorth(p.credits, ai))}</div>
+              <div className="mt-1 text-[12px] leading-snug text-white/55">{worthInWords(creditsWorth(p.credits, ai, false))}</div>
               <div className="text-[11px] text-white/35 tabular-nums">{gst ? `${inr(p.price * (1 + gst / 100), 2)} incl. GST · one-time` : 'One-time'}</div>
               <button
                 type="button"
@@ -149,7 +149,7 @@ const rowsOf = (ai) => [
   ['Credits', 'Credits', (p) => `${p.creditsPerMonth.toLocaleString('en-IN')} / month`],
   // the same credits, spent on one thing or the other
   ['for captions', 'for captions', (p) => `up to ${planWorth(p, ai).captionMinutes} min`],
-  ...(ai ? [['or small AI changes', 'or AI changes', (p) => `up to ${planWorth(p, ai).liteChanges}`], ['or AI videos with Lune Lite', 'or AI videos', (p) => `up to ${planWorth(p, ai).videos}`]] : []),
+  ...(ai ? [['or small AI changes', 'or AI changes', (p) => `up to ${planWorth(p, ai).liteChanges}`], ['or AI videos with Lune Lite', 'or AI videos', (p) => `up to ${planWorth(p, ai).videos}`], ['or with Lune High, up to 15 s', 'or with High', (p) => (hasLuneHigh(p) ? `up to ${planWorth(p, ai).highVideos}` : 'No')]] : []),
   ['AI models', 'AI models', (p) => (hasLuneHigh(p) ? 'Lune Lite and High' : 'Lune Lite')],
   ['Storage', 'Storage', (p) => formatMb(p.storageMb)],
   ['Export quality', 'Export', (p) => RES[p.maxResolution] || p.maxResolution],
@@ -452,7 +452,8 @@ function Invoices({ invoices }) {
 export default function BillingPage() {
   const [data, setData] = useState(null);
   const [plans, setPlans] = useState([]);
-  const [cycle, setCycle] = useState('monthly');
+  const [picked, setCycle] = useState('monthly');
+  const cycle = sellsYearly(plans) ? picked : 'monthly';
   const { buy: checkout, buyCredits: checkoutCredits, busy, sheet } = useCheckout(); // same checkout as the upgrade dialog
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(null);
@@ -547,7 +548,7 @@ export default function BillingPage() {
             <h2 className="text-[17px] font-semibold text-white">{activePaid ? 'Renew or compare plans' : 'Compare plans'}</h2>
             <p className="text-[12.5px] text-white/45 mt-0.5">Prices exclude GST. Cancel anytime: a plan simply doesn&apos;t renew.</p>
           </div>
-          <div role="radiogroup" aria-label="Billing cycle" className="inline-flex p-[3px] rounded-[11px] bg-white/[0.05] border border-white/[0.07] text-[12.5px] font-medium">
+          {sellsYearly(plans) && <div role="radiogroup" aria-label="Billing cycle" className="inline-flex p-[3px] rounded-[11px] bg-white/[0.05] border border-white/[0.07] text-[12.5px] font-medium">
             {[
               ['monthly', 'Monthly'],
               ['yearly', 'Yearly'],
@@ -567,7 +568,7 @@ export default function BillingPage() {
                 {c === 'yearly' && <span className="ml-1.5 text-[11px] text-ios-green">2 months free</span>}
               </button>
             ))}
-          </div>
+          </div>}
         </div>
 
         <PaymentsOffNote payments={data.payments} className="mb-1 mt-3" />
