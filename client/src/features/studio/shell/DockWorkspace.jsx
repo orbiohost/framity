@@ -90,10 +90,12 @@ export function DockWorkspace() {
 
   const maxNode = maxed && findNode(tree, maxed);
   return (
-    <div className="dk-root" data-dragging={dragging ? '' : undefined}>
-      {maxNode?.type === 'group' ? <GroupView node={maxNode} ctx={ctx} /> : <NodeView node={tree} ctx={ctx} />}
+    <>
       <VerticalTip />
-    </div>
+      <div className="dk-root" data-dragging={dragging ? '' : undefined}>
+        {maxNode?.type === 'group' ? <GroupView node={maxNode} ctx={ctx} /> : <NodeView node={tree} ctx={ctx} />}
+      </div>
+    </>
   );
 }
 
