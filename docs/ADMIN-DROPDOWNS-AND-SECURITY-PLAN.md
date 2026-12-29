@@ -51,5 +51,8 @@ Setting a first password on a Google account does not.
 
 - Checked: `npm run check:accounts` (41, nine of them new), the other six check scripts, lint, the client
   build, and the dropdown in Chrome with made-up data (users, jobs, invoices, GST, settings, pricing on a phone).
+- Checked later the same day, also with made-up data: the AI Editor, the upload window, and the Studio's project,
+  text, blend and export dropdowns (computer and phone size), the downloader and
+  the caption designer. Found and fixed: with a list open, Delete removed the layer behind it.
 - Not tried: the brand storage check (it needs R2), a real transcription or export with the changed worker,
-  and the dropdown inside the Studio, the AI Editor, the downloader, the upload window and the caption designer.
+  and the dropdown inside the Studio's clip, sound and captions panels, and the downloader's "This PC" mode.

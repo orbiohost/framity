@@ -38,6 +38,11 @@ const LOOK = {
   empty: 'px-2.5 py-3 text-center text-[13px] text-white/40',
 };
 
+// While a list is open its keys are its own: Delete must not remove a layer behind it, nor a letter pick a
+// tool. Listening from the moment this file loads puts it ahead of every shortcut handler in the app.
+let openList = null;
+if (typeof window !== 'undefined') window.addEventListener('keydown', (e) => openList?.(e), true);
+
 /**
  * The app's dropdown: our own list instead of the browser's. className styles the button.
  * `options`: [value, label] pairs, { value, label, disabled } objects, or { group, options } for a titled
@@ -61,6 +66,7 @@ export function Select({
   const btn = useRef(null);
   const menu = useRef(null);
   const typed = useRef({ text: '', at: 0 });
+  const onKey = useRef(null);
   const listId = useId();
   const canSearch = searchable ?? choices.length > 12;
 
@@ -117,17 +123,11 @@ export function Select({
     const off = (e) => !menu.current?.contains(e.target) && !btn.current?.contains(e.target) && close(false);
     const scroll = (e) => e.target.contains?.(btn.current) && close(false); // what scrolls elsewhere doesn't move the button
     const resize = () => (window.innerWidth === width ? place() : close(false)); // only the height: a phone's keyboard came up
-    // before anyone else hears of it: Escape closes the list, not the dialog around it
-    const escape = (e) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      e.stopPropagation();
-      close();
-    };
+    const keys = (e) => onKey.current(e);
+    openList = keys;
     window.addEventListener('pointerdown', off, true);
     window.addEventListener('scroll', scroll, true);
     window.addEventListener('resize', resize);
-    window.addEventListener('keydown', escape, true);
     // on a touch screen the keyboard would cover the list: there a tap on the search box brings it
     const touch = window.matchMedia?.('(pointer: coarse)').matches;
     ((!touch && menu.current?.querySelector('input')) || menu.current)?.focus({ preventScroll: true });
@@ -135,7 +135,7 @@ export function Select({
       window.removeEventListener('pointerdown', off, true);
       window.removeEventListener('scroll', scroll, true);
       window.removeEventListener('resize', resize);
-      window.removeEventListener('keydown', escape, true);
+      if (openList === keys) openList = null;
     };
   }, [open, place]);
   // keep the highlighted row in view
@@ -152,22 +152,27 @@ export function Select({
     }
   };
   const onMenuKey = (e) => {
+    if (e.ctrlKey || e.metaKey) return; // Ctrl+S and the like still reach the page
+    e.stopImmediatePropagation();
     if (e.key === 'ArrowDown') move(1);
     else if (e.key === 'ArrowUp') move(-1);
     else if (e.key === 'Home') move(1, -1);
     else if (e.key === 'End') move(-1, visibleChoices.length);
     else if (e.key === 'Enter' || (e.key === ' ' && !canSearch)) pick(visibleChoices[active]);
-    else if (e.key === 'Tab') close(); // on from the button
-    else if (!canSearch && e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+    else if (e.key === 'Escape') close(); // the list, not the dialog around it
+    else if (e.key === 'Tab') return close(); // on from the button
+    else if (!canSearch && e.key.length === 1) {
       // type to jump, like a native select
       const now = Date.now();
       typed.current = { text: (now - typed.current.at < 700 ? typed.current.text : '') + e.key.toLowerCase(), at: now };
       const i = visibleChoices.findIndex((c) => String(c.label).toLowerCase().startsWith(typed.current.text));
       if (i >= 0) setActive(i);
     } else return;
-    if (e.key !== 'Tab') e.preventDefault();
-    e.stopPropagation();
+    e.preventDefault();
   };
+  useEffect(() => {
+    onKey.current = onMenuKey;
+  });
 
   let ci = -1;
   const name = ariaLabel || title;
@@ -211,7 +216,6 @@ export function Select({
           aria-label={name}
           aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
           tabIndex={-1}
-          onKeyDown={onMenuKey}
           style={{ left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom, maxHeight: pos.maxHeight }}
         >
           {canSearch && (

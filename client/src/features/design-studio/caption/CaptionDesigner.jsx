@@ -126,7 +126,7 @@ export function CaptionDesigner({ id }) {
   // shortcuts
   useEffect(() => {
     const onKey = (e) => {
-      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable || e.target.ariaHasPopup === 'listbox';
       const mod = e.metaKey || e.ctrlKey;
       const st = useDesigner.getState();
       if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); save(); return; }
