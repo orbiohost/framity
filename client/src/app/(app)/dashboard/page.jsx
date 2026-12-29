@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Plus, Search, X } from 'lucide-react';
 import { formatMb } from '@framity/shared';
 import { creditsOf, useAuth } from '@/components/AuthProvider';
@@ -14,6 +14,12 @@ import { pendingTemplate } from '@/features/captions/pendingTemplate';
 import { InstallAppButton } from '@/features/install/InstallAppButton';
 
 const MB = 1024 * 1024;
+
+const greetingNow = () => {
+  const hour = new Date().getHours();
+  return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+};
+const never = () => () => {};
 
 // Home: a greeting with the project count, one row to start anything, and the latest work.
 // The full lists live on /projects (caption projects) and /studio (Studio edits).
@@ -34,8 +40,8 @@ export default function HomePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, []);
 
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  // the page is built ahead of time, when the visitor's hour is not known: empty until it is open
+  const greeting = useSyncExternalStore(never, greetingNow, () => '');
   const storage = creditsOf(usage)?.storage;
   const facts = [
     count !== null && `${count} project${count === 1 ? '' : 's'}`,
@@ -47,8 +53,7 @@ export default function HomePage() {
       <header className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <div className="min-w-0 mr-auto">
           <h1 className="text-[24px] sm:text-[26px] leading-tight font-semibold tracking-[-0.02em] text-white truncate">
-            {greeting}
-            {firstName ? `, ${firstName}` : ''}
+            {greeting ? `${greeting}${firstName ? `, ${firstName}` : ''}` : '\u00a0'}
           </h1>
           <p className="mt-1 h-[18px] text-[13px] text-white/45 tabular-nums">{facts.join(' · ')}</p>
         </div>

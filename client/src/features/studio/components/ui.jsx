@@ -253,11 +253,17 @@ export function Tabs({ tabs, value, onChange }) {
 
 export function Modal({ title, onClose, children, footer, width = 520 }) {
   useBack(true, onClose); // busy (no onClose): back does nothing, rather than closing what is under it
+  // one listener for as long as it is open: the Escape shortcut redraws the editor before this hears the
+  // key, and a listener swapped by that redraw would miss it
+  const closing = useRef(onClose);
   useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose?.();
+    closing.current = onClose;
+  }, [onClose]);
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && closing.current?.();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, []);
   return (
     <div className="st-modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
       <div className="st-modal" style={{ maxWidth: width }} role="dialog" aria-label={title}>
