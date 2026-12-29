@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Search } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { takeKeys } from '@/lib/keysFirst';
 
 const normOption = (o) =>
   Array.isArray(o)
@@ -37,11 +38,6 @@ const LOOK = {
   check: 'w-4 h-4 shrink-0 text-brand-soft',
   empty: 'px-2.5 py-3 text-center text-[13px] text-white/40',
 };
-
-// While a list is open its keys are its own: Delete must not remove a layer behind it, nor a letter pick a
-// tool. Listening from the moment this file loads puts it ahead of every shortcut handler in the app.
-let openList = null;
-if (typeof window !== 'undefined') window.addEventListener('keydown', (e) => openList?.(e), true);
 
 /**
  * The app's dropdown: our own list instead of the browser's. className styles the button.
@@ -123,8 +119,8 @@ export function Select({
     const off = (e) => !menu.current?.contains(e.target) && !btn.current?.contains(e.target) && close(false);
     const scroll = (e) => e.target.contains?.(btn.current) && close(false); // what scrolls elsewhere doesn't move the button
     const resize = () => (window.innerWidth === width ? place() : close(false)); // only the height: a phone's keyboard came up
-    const keys = (e) => onKey.current(e);
-    openList = keys;
+    // while it is open the keys are its own: Delete must not remove a layer behind it, nor a letter pick a tool
+    const giveBack = takeKeys((e) => onKey.current(e));
     window.addEventListener('pointerdown', off, true);
     window.addEventListener('scroll', scroll, true);
     window.addEventListener('resize', resize);
@@ -135,7 +131,7 @@ export function Select({
       window.removeEventListener('pointerdown', off, true);
       window.removeEventListener('scroll', scroll, true);
       window.removeEventListener('resize', resize);
-      if (openList === keys) openList = null;
+      giveBack();
     };
   }, [open, place]);
   // keep the highlighted row in view

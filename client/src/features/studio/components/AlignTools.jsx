@@ -18,6 +18,7 @@ import { VISUAL_KINDS } from '../model';
 import { align, distribute } from '../align';
 import { activeGuide } from '../socialGuide';
 import { toggleAnchorTool } from '../advanced/AnchorAligner';
+import { takeEscape } from '@/lib/keysFirst';
 import { openMenu } from './ui';
 
 export const ALIGNS = [
@@ -147,12 +148,11 @@ export function AlignViewerButton({ header = false }) {
       if (pop.current?.contains(e.target) || btn.current?.contains(e.target)) return;
       setOpen(false);
     };
-    const esc = (e) => e.key === 'Escape' && setOpen(false);
+    const giveBack = takeEscape(() => setOpen(false));
     window.addEventListener('pointerdown', close, true);
-    window.addEventListener('keydown', esc);
     return () => {
       window.removeEventListener('pointerdown', close, true);
-      window.removeEventListener('keydown', esc);
+      giveBack();
     };
   }, [open]);
   useLayoutEffect(() => {

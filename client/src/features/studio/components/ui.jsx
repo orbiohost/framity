@@ -13,6 +13,7 @@ import { PrecomposeHost } from './PrecomposeDialog';
 import { ExplodeTextHost } from '../advanced/ExplodeText';
 import { PopoverHost } from './Popover';
 import { Select as AppSelect } from '@/components/ui/select';
+import { takeEscape } from '@/lib/keysFirst';
 import { portalHost } from './portalHost';
 import { useConvertImport } from '../convertImport';
 
@@ -322,13 +323,12 @@ function MenuPanel({ menu, close }) {
   const phone = usePhoneSheet(close);
   useEffect(() => {
     const onDown = (e) => !ref.current?.contains(e.target) && close();
-    const onKey = (e) => e.key === 'Escape' && close();
+    const giveBack = takeEscape(close); // the menu only: the layer behind it stays selected
     window.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey);
     window.addEventListener('blur', close);
     return () => {
+      giveBack();
       window.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey);
       window.removeEventListener('blur', close);
     };
   }, [menu, close]);
