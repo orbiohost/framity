@@ -4,6 +4,7 @@
 import { EventEmitter } from 'events';
 import { prisma } from '../db.js';
 import { badRequest, HttpError, notFound } from './errors.js';
+import { campaignForNew } from './campaigns.js';
 import { reconcileStudioFolder } from './storage.js';
 
 const MB = 1024 * 1024;
@@ -113,13 +114,14 @@ async function inTurn(key, work) {
 /**
  * Save a whole document. baseVersion is the version the change was made from: if the server copy
  * moved on since, the save is refused (409) unless `force`. source says who saved ('editor' | 'mcp').
+ * campaignId: the campaign of a new project; left out, it is the one of what it was made from.
  * Returns { version, updatedAt } or throws HttpError(409) with { version, updatedAt } on err.details.
  */
 export function saveProject(userId, clientId, doc, options) {
   return inTurn(`${userId}:${clientId}`, () => save(userId, clientId, doc, options));
 }
 
-async function save(userId, clientId, doc, { baseVersion, force = false, source = 'editor', client = null } = {}) {
+async function save(userId, clientId, doc, { baseVersion, force = false, source = 'editor', client = null, campaignId } = {}) {
   if (!doc || typeof doc !== 'object' || Array.isArray(doc) || doc.id !== clientId) throw badRequest('Invalid project');
   if (!Array.isArray(doc.clips) || !Array.isArray(doc.media) || !Array.isArray(doc.tracks)) throw badRequest('Invalid project');
 
@@ -149,7 +151,7 @@ async function save(userId, clientId, doc, { baseVersion, force = false, source 
   };
   const saved = existing
     ? await prisma.studioProject.update({ where, data: { ...data, version: existing.version + 1 } })
-    : await prisma.studioProject.create({ data: { ...data, userId, clientId, version: 1 } });
+    : await prisma.studioProject.create({ data: { ...data, userId, clientId, version: 1, campaignId: campaignId === undefined ? await campaignForNew(userId, clientId, data.capflowIds) : campaignId } });
   // the project is saved either way: a Storage hiccup is fixed by the next save
   await reconcileStudioFolder(userId, clientId, doc).catch((err) => console.warn('studio: storage folder update failed', clientId, err.message));
   emitProjectEvent(userId, clientId, { type: 'saved', version: saved.version, source, ...(client ? { client } : {}) });

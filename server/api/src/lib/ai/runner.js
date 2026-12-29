@@ -76,7 +76,7 @@ class NothingDrawn extends HttpError { constructor() { super(503, 'The scenes co
 /** What an edit is made with: files, what is known of them, the wish. */
 export function contextOf(edit) {
   const { input, facts } = edit;
-  return { files: input.files || [], prep: edit.prep || [], seen: facts?.seen || {}, wish: input.wish || '', options: input.options, shop: input.shop, brand: input.brand, link: facts?.link || null, styles: input.styles || [] };
+  return { files: input.files || [], prep: edit.prep || [], seen: facts?.seen || {}, wish: input.wish || '', options: input.options, shop: input.shop, brand: input.brand, link: facts?.link || null, styles: input.styles || [], userId: edit.userId, campaign: input.campaign || null, skillUse: input.skills?.use || [], skillOff: input.skills?.off || [] };
 }
 
 /** Start it, or go on with it. Does nothing when it is being worked on or others go first. */
@@ -216,8 +216,10 @@ const STEPS = {
     const { edit } = s;
     if (!edit.plan) {
       s.report(0.1, 'Thinking about the best way to show this');
-      const before = await prisma.aiEdit.findMany({ where: { userId: edit.userId, id: { not: edit.id }, plan: { not: null } }, orderBy: { createdAt: 'desc' }, take: 5, select: { plan: true } });
-      const recent = edit.parentId ? [] : before.map((r) => parseJson(r.plan)).filter((p) => p?.look).map((p) => `${p.title}: ${p.idea || p.why || ''} Look: ${p.look.art}`.slice(0, 260));
+      // in a series only its own videos count, and more of them: the look is the same, so the ideas have to differ
+      const series = edit.input.campaign?.style && edit.campaignId;
+      const before = await prisma.aiEdit.findMany({ where: { userId: edit.userId, id: { not: edit.id }, plan: { not: null }, ...(series ? { campaignId: edit.campaignId } : {}) }, orderBy: { createdAt: 'desc' }, take: series ? 10 : 5, select: { plan: true } });
+      const recent = edit.parentId ? [] : before.map((r) => parseJson(r.plan)).filter((p) => p?.look).map((p) => (series ? `${p.title}: ${p.idea || p.why || ''} It opens with: ${p.scenes?.[0]?.shows || p.scenes?.[0]?.title || ''}` : `${p.title}: ${p.idea || p.why || ''} Look: ${p.look.art}`).slice(0, 260));
       const plan = await makePlan({ ...contextOf(edit), recent }, { ...plannerOf(s.settings, edit.input), job: s.job, change: edit.input.change, previous: edit.input.previous });
       await s.save({ plan, title: plan.title, skills: s.job.skills || [] });
     }

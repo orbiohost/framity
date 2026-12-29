@@ -7,8 +7,11 @@ import { toast } from '@/components/ui/dialogs';
 import { Select } from '@/components/ui/select';
 import { useUpgrade } from '@/features/billing/UpgradeDialog';
 import { AI_ACCEPT, aiApi } from './api';
+import { NO_SKILLS } from '@/features/skills/api';
+import { SkillChips } from '@/features/skills/SkillChips';
 import { Changed, Customize } from './Customize';
 import { clock, KindIcon, MODELS, ModelSwitch } from './parts';
+import { ProjectBar } from './ProjectBar';
 import { readProducts } from './productList';
 import { startRecording } from './record';
 import { ShopDialog } from './ShopDialog';
@@ -41,7 +44,7 @@ function useTyping(active) {
   return text;
 }
 
-export function Start({ home, draft, setDraft, files, addFiles, setRole, removeFile, onStart, onBatch, busy, level, setMood, onShop, onStyles }) {
+export function Start({ home, draft, setDraft, files, addFiles, setRole, removeFile, onStart, onBatch, busy, level, setMood, onShop, onStyles, campaigns, onProject, onNewProject }) {
   const { wish, link, style, options, products } = draft;
   const [linkOpen, setLinkOpen] = useState(!!link), [shopOpen, setShopOpen] = useState(false);
   const [rec, setRec] = useState(null), [hearing, setHearing] = useState(false);
@@ -75,7 +78,8 @@ export function Start({ home, draft, setDraft, files, addFiles, setRole, removeF
 
   const sending = files.some((f) => !f.error && f.progress < 1), bad = files.some((f) => f.error);
   const list = products?.length > 0;
-  const nothing = !files.length && !wish.trim() && !link.trim() && !list;
+  const campaign = campaigns.find((c) => c.id === draft.campaignId), known = campaign && ['about', 'offer', 'notes'].some((k) => campaign.brief[k]);
+  const nothing = !files.length && !wish.trim() && !link.trim() && !list && !known;
   const why = nothing ? 'Add a file, or write what you want' : bad ? 'Take out the files that could not be added' : sending ? 'Your files are still being sent' : style === 'own' && !wish.trim() ? 'Write what the video should be' : '';
   const readList = async (file) => {
     if (!file) return set('products', []);
@@ -99,6 +103,7 @@ export function Start({ home, draft, setDraft, files, addFiles, setRole, removeF
 
   return (
     <>
+      <ProjectBar campaigns={campaigns} draft={draft} onPick={onProject} onNew={onNewProject} />
       <div className="aie-wish">
         <label className="sr-only" htmlFor="aie-wish">What should the video be?</label>
         <textarea id="aie-wish" ref={box} value={wish} maxLength={AI_LIMITS.wish} placeholder={example} onChange={(e) => set('wish', e.target.value)}
@@ -145,6 +150,7 @@ export function Start({ home, draft, setDraft, files, addFiles, setRole, removeF
       </div>
 
       <Changed {...custom} />
+      <div className="mt-3"><SkillChips text={wish} place="editor" campaignId={draft.campaignId} value={draft.skills || NO_SKILLS} onChange={(v) => set('skills', v)} /></div>
 
       {shopOpen && <ShopDialog shop={home.shop} onSaved={onShop} onClose={() => setShopOpen(false)} />}
     </>

@@ -61,6 +61,9 @@ model User {
   studioMedia    StudioMedia[]
   checkpoints    StudioCheckpoint[]
   brandKits      BrandKit[]
+  campaigns      Campaign[]
+  campaignStyles CampaignStyle[]
+  userSkills     UserSkill[]
   brandAssets    BrandAsset[]
   studioLibrary  StudioLibrary?
   studioShares   StudioShare[]
@@ -172,12 +175,14 @@ model Project {
   transcript    String? // JSON string of { segments: [...] }
   styleConfig   String? // JSON string of CaptionStyle
   isExpired     Boolean  @default(false)
+  campaignId       String? // Campaign.id
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
   jobs Job[]
 
   @@index([userId])
+  @@index([userId, campaignId])
 }
 
 model Preset {
@@ -360,11 +365,68 @@ model StudioProject {
   // caption projects (Project.id) this edit's transcripts come from, so every device opening one
   // of them finds this edit instead of making another
   capflowIds   String[]
+  campaignId   String? // Campaign.id. Never part of doc: an older open editor would write over it
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
   @@unique([userId, clientId])
   @@index([userId])
+  @@index([userId, campaignId])
+}
+
+// What the screens call a project: one campaign, client or series, with many videos in it (lib/campaigns.js).
+// (In the code and for AI apps it is a "campaign", because "project" has always meant one video there.)
+// Its videos are the StudioProject, Project and AiEdit rows with its id; without one a video is in no project.
+model Campaign {
+  id        String   @id @default(uuid()) @map("_id")
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  kind      String   @default("other") // ads | reels | launch | client | other
+  brief     String? // JSON: { about, audience, offer, link, language, notes }
+  kitId     String? // BrandKit.id
+  folderId  String? // Folder.id of its shared files
+  styleId   String? // the CampaignStyle new videos get
+  skillIds  String[] // skills that always go along: UserSkill ids and ids of the library
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, updatedAt])
+}
+
+// The look of a finished video, kept for the next ones of its campaign. Only how it looks and sounds, never its scenes.
+model CampaignStyle {
+  id         String   @id @default(uuid()) @map("_id")
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  campaignId String
+  name       String
+  data       String // JSON (lib/campaignStyle.js)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([userId, campaignId])
+}
+
+// A skill a user made for their own videos (lib/ai/skills/mine.js). Nobody else gets it.
+model UserSkill {
+  id        String    @id @default(uuid()) @map("_id")
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  about     String    @default("")
+  words     String[] // that bring it in
+  text      String // for Lune High and connected apps
+  lite      String    @default("") // the same, short, for Lune Lite
+  plan      String    @default("") // and for the plan of an AI video
+  enabled   Boolean   @default(true)
+  origin    String    @default("own") // own | video | library | file | app
+  used      Int       @default(0)
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([userId, updatedAt])
 }
 
 // An invite link to a Studio project (lib/sharing.js): one per role, "comment" or "edit".
@@ -670,6 +732,7 @@ model AiEdit {
   free       Boolean   @default(false) // the account's free try
   parentId   String? // the video it is another version of
   batchId    String? // made together from a list of products
+  campaignId String? // Campaign.id
   claimedAt  DateTime? // the API working on it; an old one means it stopped
   tries      Int       @default(0)
   hidden     Boolean   @default(false)
@@ -678,6 +741,7 @@ model AiEdit {
   updatedAt  DateTime  @updatedAt
 
   @@index([status, updatedAt])
+  @@index([userId, campaignId])
   @@index([prepStatus, createdAt])
   @@index([userId, createdAt])
 }

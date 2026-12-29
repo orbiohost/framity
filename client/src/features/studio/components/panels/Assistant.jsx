@@ -5,15 +5,16 @@
  * assistant; "Undo" goes back to the checkpoint made before the request. The conversation is kept
  * with the project, so a request that runs is found again after a reload.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowUp, Check, ChevronDown, Clock, Cloud, Film, FolderOpen, Layers, Loader2, Mic, MousePointer2, Paperclip, Plus, RotateCcw, Shuffle, Square, SquarePen, Upload, X } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, Clock, Cloud, Film, FolderOpen, GraduationCap, Layers, Loader2, Mic, MousePointer2, Paperclip, Plus, RotateCcw, Shuffle, Square, SquarePen, Upload, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { backTo } from '@framity/shared/studio/checkpoint';
 import { notifyUsageChanged } from '@/components/AuthProvider';
 import { Orb } from '@/features/ai-editor/Orb';
 import { aiApi } from '@/features/ai-editor/api';
 import { startRecording } from '@/features/ai-editor/record';
+import { NO_SKILLS, skillsApi, usePicked, without, withSkill } from '@/features/skills/api';
 import { CAPTIONS_ID } from '../../captions';
 import { useOpenStudio, useStudio } from '../../store';
 import { compAt } from '../../advanced/comp';
@@ -26,6 +27,7 @@ import { pickMedia } from '../MediaPicker';
 import { Dropdown, openMenu, pickFiles } from '../ui';
 import { StorageImportDialog } from './StorageImport';
 
+const SkillDialog = lazy(() => import('@/features/skills/SkillDialog').then((m) => ({ default: m.SkillDialog })));
 const S = () => useStudio.getState();
 const Open = () => useOpenStudio.getState();
 
@@ -72,11 +74,34 @@ export function Assistant() {
   const [text, setText] = useState(() => drafts.get(id) || ''), [busy, setBusy] = useState(false), [failed, setFailed] = useState(null);
   const [rec, setRec] = useState(null), [hearing, setHearing] = useState(false), [level, setLevel] = useState(0);
   const [files, setFiles] = useState([]), [storage, setStorage] = useState(false);
+  const [skills, setSkills] = useState(NO_SKILLS), [allSkills, setAllSkills] = useState(null), [keeping, setKeeping] = useState('');
   const end = useRef(null), box = useRef(null), here = useRef(true);
   const about = useAbout();
   // Free has Lune Lite only (the server checks it too); the names of before 2026-12 still count
   const named = { quick: 'lite', smart: 'high' }[saved] || saved, mode = home?.high === false ? 'lite' : named;
   const running = talk?.find((r) => !isOver(r));
+  const picked = usePicked({ text, place: mode === 'high' ? 'high' : 'lite', projectId: id, skills, on: !!home && !running && (text.trim().length > 3 || skills.use.length > 0) });
+
+  // words that came along from another page (?ask=)
+  const asked = useStudio((s) => s.assistantAsk);
+  useEffect(() => { if (!asked) return; useStudio.setState({ assistantAsk: null }); setText(asked); box.current?.focus(); }, [asked]);
+  // what would make the video better is worked out from the saved project: again after each save, at most every 20 seconds
+  const savedAt = useStudio((s) => s.sync?.at), looked = useRef(0);
+  useEffect(() => {
+    if (!savedAt || Date.now() - looked.current < 20_000) return;
+    looked.current = Date.now();
+    aiApi.ideas(id).then((d) => here.current && setHome((h) => h && { ...h, ...d })).catch(() => {});
+  }, [savedAt, id]);
+  const addSkill = async (e) => {
+    const at = { clientX: e.clientX, clientY: e.clientY, currentTarget: e.currentTarget, preventDefault() {}, stopPropagation() {} };
+    try {
+      const all = allSkills || await skillsApi.list();
+      setAllSkills(all);
+      const items = (list) => list.filter((s) => !picked.some((p) => p.id === s.id)).map((s) => ({ label: s.name, hint: s.about || undefined, onClick: () => setSkills((v) => withSkill(v, s.id)) }));
+      const mine = items(all.mine.filter((s) => s.enabled));
+      openMenu(at, [{ heading: t('My skills') }, ...mine, { label: t('Write a new one'), icon: Plus, onClick: () => setKeeping(' ') }, { heading: t('Library') }, ...items(all.library)]);
+    } catch (x) { S().notify(x.message, 'error'); }
+  };
 
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   useEffect(() => { drafts.set(id, text); }, [id, text]);
@@ -135,8 +160,9 @@ export function Assistant() {
     try {
       S().flushEdits();
       await syncCurrent({ auto: true }); // it works on the server's copy: that has to be this one
-      const { request } = await api('/api/ai/assist', { method: 'POST', body: { projectId: id, text: ask, mode: how, selected: about.ids, time: Open().time, comp: about.comp?.id, range: about.range, files: files.map((m) => m.id) } });
+      const { request } = await api('/api/ai/assist', { method: 'POST', body: { projectId: id, text: ask, mode: how, selected: about.ids, time: Open().time, comp: about.comp?.id, range: about.range, files: files.map((m) => m.id), skills } });
       setFiles([]);
+      setSkills(NO_SKILLS);
       put(request);
     } catch (e) {
       setFailed({ text: ask, error: e.message, more: e.code === 'CREDITS' || e.status === 402 ? 'Get more credits' : e.code === 'UPGRADE' ? 'See the plans' : '' });
@@ -223,7 +249,7 @@ export function Assistant() {
         {talk?.map((r) => (
           <Exchange key={r.id} r={r} t={t} show={show} high={home?.high} onHigh={() => send(r.text, 'high')} onStop={() => stop(r)}
             onGo={() => { put({ ...r, status: 'working' }); api(`/api/ai/assist/${r.id}/go-on`, { method: 'POST' }).catch((e) => S().notify(e.message, 'error')); }}
-            latest={r === last} undo={canUndo && r === last ? (
+            latest={r === last} onKeep={() => setKeeping(r.text)} undo={canUndo && r === last ? (
               <>
                 <button type="button" className="st-as-act" disabled={busy || !!running} onClick={() => undo(r)}><RotateCcw className="w-3.5 h-3.5" />{t('Undo')}</button>
                 <button type="button" className="st-as-act" disabled={busy || !!running} title={t('Undo this and do it differently')} onClick={() => another(r)}><Shuffle className="w-3.5 h-3.5" />{t('Try another way')}</button>
@@ -237,21 +263,29 @@ export function Assistant() {
 
       {!running && talk && !text && (
         <div className="st-as-ideas" data-talk={talk.length > 0 || undefined} aria-label={t('Ideas')}>
-          {(about.kind === 'none' ? about.ideas : IDEAS[about.kind]).slice(0, talk.length ? 2 : 4).map((x) => <button key={x} type="button" className="st-as-idea" disabled={busy} onClick={() => send(t(x))}>{t(x)}</button>)}
+          {about.kind === 'none' && home?.ideas?.map((x) => (
+            // (one that costs more than the request itself is only written down: the user sends it)
+            <button key={x.id} type="button" className="st-as-better" disabled={busy} title={t(x.why)} onClick={() => (x.credits ? (setText(t(x.say)), box.current?.focus()) : send(t(x.say)))}>
+              <b>{t(x.title)}{x.credits > 0 && <em>{`+${credits(x.credits, t)}`}</em>}</b><span>{t(x.why)}</span>
+            </button>
+          ))}
+          {(about.kind === 'none' ? (home?.ideas?.length ? [] : about.ideas) : IDEAS[about.kind]).slice(0, talk.length ? 2 : 4).map((x) => <button key={x} type="button" className="st-as-idea" disabled={busy} onClick={() => send(t(x))}>{t(x)}</button>)}
         </div>
       )}
 
       <form className="st-as-box" onSubmit={(e) => { e.preventDefault(); send(text); }}>
-        {(about.chips.length > 0 || files.length > 0) && (
+        {(about.chips.length > 0 || files.length > 0 || picked.length > 0) && (
           <div className="st-as-about">
             {about.chips.map(({ key, Icon, label, off }) => <span key={key} title={label}><Icon className="w-3 h-3 shrink-0" /><i>{label}</i><button type="button" aria-label={`${t('Not about')} ${label}`} onClick={off}><X className="w-3 h-3" /></button></span>)}
             {files.map((m) => <span key={m.id} title={m.name}><Paperclip className="w-3 h-3 shrink-0" /><i>{m.name}</i><button type="button" aria-label={`${t('Not with')} ${m.name}`} onClick={() => setFiles(files.filter((x) => x !== m))}><X className="w-3 h-3" /></button></span>)}
+            {picked.map((s) => <span key={s.id} title={`${t('Skill')}: ${s.name}`}><GraduationCap className="w-3 h-3 shrink-0" /><i>{s.name}</i><button type="button" aria-label={`${t('Without the skill')} ${s.name}`} onClick={() => setSkills(without(skills, s.id))}><X className="w-3 h-3" /></button></span>)}
           </div>
         )}
         <textarea ref={box} value={text} rows={2} maxLength={1000} placeholder={rec ? t('Listening…') : t('What should change?')} aria-label={t('What should change?')} onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text); } }} />
         <div className="st-as-row">
           <button type="button" className="st-btn ghost icon" disabled={!!running || !home} aria-label={t('Add files')} title={t('Add files')} onClick={attach}><Plus className="w-4 h-4" /></button>
+          <button type="button" className="st-btn ghost icon" disabled={!!running || !home} aria-label={t('Add a skill')} title={t('Add a skill')} onClick={addSkill}><GraduationCap className="w-4 h-4" /></button>
           <Dropdown className="st-as-model" menuWidth={270} value={mode} ariaLabel={t('AI model')} onChange={(v) => S().setPref('assistantMode', v)}
             options={MODES.filter(([v]) => v !== 'auto' || home?.high !== false).map(([v, l, tip]) => { const locked = v === 'high' && home?.high === false; return { value: v, label: t(l), hint: t(tip), disabled: locked, note: locked ? t('paid plans') : undefined }; })} />
           <span className="st-as-left" title={home && !home.unlimited ? `${t(home.high ? 'Lune Lite usually takes 1 to 5 credits, Lune High 15 to 40.' : 'A change usually takes 1 to 5 credits.')}${home.high ? ` ${t('It asks before it uses more than')} ${home.askAt}.` : ''}` : undefined}>{left}</span>
@@ -261,6 +295,7 @@ export function Assistant() {
           {running ? <button type="button" className="st-btn icon" aria-label={t('Stop')} title={t('Stop')} onClick={() => stop(running)}><Square className="w-3 h-3 fill-current" /></button> : <button className="st-btn primary icon" aria-label={t('Send')} title={t('Send')} disabled={!text.trim() || busy || !home}>{busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ArrowUp className="w-3.5 h-3.5" />}</button>}
         </div>
       </form>
+      {keeping && <Suspense fallback={null}><SkillDialog say={keeping.trim()} onClose={() => setKeeping('')} onSaved={(s) => { setAllSkills(null); S().notify(`${t('Saved to your skills')}: ${s.name}`); }} /></Suspense>}
     </div>
   );
 }
@@ -314,7 +349,7 @@ function Progress({ phase, t }) {
 }
 
 /** One request and what became of it. */
-function Exchange({ r, t, show, undo, latest, onStop, onGo, high, onHigh }) {
+function Exchange({ r, t, show, undo, latest, onKeep, onStop, onGo, high, onHigh }) {
   const [all, setAll] = useState(false);
   const works = r.status === 'working', done = r.steps.filter((s) => s.done && (works || s.clip || Number.isFinite(s.time))), steps = works ? r.steps.slice(-4) : all ? done : done.slice(0, 4);
   return (
@@ -344,9 +379,10 @@ function Exchange({ r, t, show, undo, latest, onStop, onGo, high, onHigh }) {
           {!works && done.length > 4 && <li><button type="button" onClick={() => setAll(!all)}><ChevronDown className="w-3 h-3" data-up={all || undefined} /><span>{all ? t('Show less') : `${done.length - 4} ${t('more')}`}</span></button></li>}
         </ul>
       )}
+      {isOver(r) && r.used?.length > 0 && <p className="st-as-used"><GraduationCap className="w-3 h-3" />{r.used.map((s) => s.name).join(', ')}</p>}
       {isOver(r) && (undo || r.undone || r.needsHigh || r.credits > 0) && (
         <div className="st-as-foot">
-          {r.undone ? <em>{t('Undone')}</em> : undo}{r.needsHigh && <NextStep high={high} t={t} onHigh={onHigh} />}
+          {r.undone ? <em>{t('Undone')}</em> : undo}{latest && !r.undone && <button type="button" className="st-as-act" title={t('The AI does it like this whenever it fits')} onClick={onKeep}><GraduationCap className="w-3.5 h-3.5" />{t('Save as my skill')}</button>}{r.needsHigh && <NextStep high={high} t={t} onHigh={onHigh} />}
           {r.credits > 0 && <em className="cost" title={t('Undo does not give credits back')}>{`${MODEL[r.model] || ''} · ${credits(r.credits, t)}`}</em>}
         </div>
       )}

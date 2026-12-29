@@ -14,11 +14,14 @@ import { AI_DEFAULTS, AI_LIMITS, roleFor, styleOf } from '@framity/shared/studio
 import { uid } from '@framity/shared/studio/model';
 import { useAuth } from '@/components/AuthProvider';
 import { confirmDialog, toast } from '@/components/ui/dialogs';
+import { campaignsApi } from '@/features/campaigns/api';
+import { NO_SKILLS } from '@/features/skills/api';
 import { aiApi, draftStore, kindOf, peek, sendFile, takeCarried, takeShared } from './api';
 import { Making } from './Making';
 import { Orb } from './Orb';
 import { clock } from './parts';
 import { Plan } from './Plan';
+import { inProject } from './ProjectBar';
 import { photoFor } from './productList';
 import { Result } from './Result';
 import { modelFor, Start } from './Start';
@@ -27,7 +30,7 @@ import './aiEditor.css';
 // only when the server could not add the music and the preview by itself
 const HiddenEditor = dynamic(() => import('@/features/studio/agent/HiddenEditor').then((m) => m.HiddenEditor), { ssr: false });
 
-const EMPTY = { wish: '', link: '', style: 'auto', options: AI_DEFAULTS, products: [] };
+const EMPTY = { wish: '', link: '', style: 'auto', options: AI_DEFAULTS, products: [], campaignId: '', styleId: '', skills: NO_SKILLS };
 const HEAD = {
   start: ['What shall we make?', 'Say it in one line, with or without files. Every scene is made for your idea, and you can change it all.'],
   working: ['I am on it', ''],
@@ -42,15 +45,35 @@ const THUMBS = 'framity:ai-thumbs';
 const readThumbs = () => { try { return JSON.parse(sessionStorage.getItem(THUMBS)) || {}; } catch { return {}; } };
 
 export function AiEditor() {
-  const router = useRouter(), id = useSearchParams().get('v');
+  const router = useRouter(), query = useSearchParams(), id = query.get('v'), forProject = query.get('project'), forStyle = query.get('style');
   const { user, refresh } = useAuth();
   const [home, setHome] = useState(null), [draft, setDraft] = useState(() => ({ ...EMPTY, model: readModel() })), [files, setFiles] = useState([]), [edit, setEdit] = useState(null);
-  const [busy, setBusy] = useState(false), [over, setOver] = useState(false), [mood, setMood] = useState(null), [thumbs, setThumbs] = useState({}), [ask, setAsk] = useState(false);
-  useEffect(() => { try { if (draft.model) localStorage.setItem(MODEL, draft.model); } catch { /* only not remembered */ } }, [draft.model]);
+  const [busy, setBusy] = useState(false), [over, setOver] = useState(false), [mood, setMood] = useState(null), [thumbs, setThumbs] = useState({}), [ask, setAsk] = useState(false), [campaigns, setCampaigns] = useState([]);
+  // (Lune Lite chosen by the style of a project is no choice of the user)
+  useEffect(() => { try { if (draft.model && !draft.styleId) localStorage.setItem(MODEL, draft.model); } catch { /* only not remembered */ } }, [draft.model, draft.styleId]);
   const level = useRef(0), making = useRef(null), filesNow = useRef(files), notify = useRef(false);
   filesNow.current = files;
 
   const reload = useCallback(() => aiApi.home().then(setHome).catch((e) => toast.error(e.message)), []);
+  const loadProjects = useCallback(async () => { const { campaigns: list } = await campaignsApi.list(); setCampaigns(list); return list; }, []);
+  const hasMusic = !!home?.hasMusic;
+  /** styleId: undefined for the usual one of the project. */
+  const forCampaign = useCallback((c, styleId) => setDraft((d) => inProject(d, c, styleId === undefined ? c?.styleId || '' : styleId, { usual: readModel(), hasMusic })), [hasMusic]);
+  // coming from a project (?project=, ?style=), or back to a draft whose project may be gone
+  const loaded = !!home;
+  useEffect(() => {
+    if (id || !loaded) return undefined;
+    let live = true;
+    loadProjects().then((list) => {
+      if (!live) return;
+      if (forProject) {
+        const c = list.find((x) => x.id === forProject);
+        if (c) forCampaign(c, forStyle === 'none' ? '' : forStyle || undefined);
+        router.replace('/ai-editor');
+      } else setDraft((d) => { const c = list.find((x) => x.id === d.campaignId); return d.campaignId && (!c || (d.styleId && !c.styles.some((s) => s.id === d.styleId))) ? inProject(d, c || null, '', { usual: readModel() }) : d; });
+    }).catch(() => {}); // (without projects the page works as before)
+    return () => { live = false; };
+  }, [id, loaded, forProject, forStyle, loadProjects, forCampaign, router]);
   const patch = (fid, change) => setFiles((list) => list.map((f) => (f.id === fid ? { ...f, ...change } : f)));
 
   /** The project the files go into, made with the first file. */
@@ -153,8 +176,8 @@ export function AiEditor() {
   useEffect(() => { setAsk('Notification' in window && Notification.permission === 'default'); notify.current = 'Notification' in window && Notification.permission === 'granted'; }, []);
 
   const open = (next) => { setEdit(next); router.push(next ? `/ai-editor?v=${next.id}` : '/ai-editor'); window.scrollTo({ top: 0 }); };
-  const fresh = () => { making.current = null; setFiles([]); setDraft((d) => ({ ...EMPTY, options: d.options, model: d.model })); draftStore.write(null); };
-  const bodyOf = (list, extra) => ({ model: modelFor(draft, home), wish: draft.wish, link: draft.link, style: draft.style, options: draft.options, files: list.map(({ id: fid, name, kind, role, mime, size, duration }) => ({ id: fid, name, kind, role, mime, size, duration })), ...extra });
+  const fresh = () => { making.current = null; setFiles([]); setDraft((d) => ({ ...EMPTY, options: d.options, model: d.model, campaignId: d.campaignId, styleId: d.styleId })); draftStore.write(null); };
+  const bodyOf = (list, extra) => ({ model: modelFor(draft, home), wish: draft.wish, link: draft.link, style: draft.style, options: draft.options, skills: draft.skills, ...(draft.campaignId ? { campaignId: draft.campaignId, styleId: draft.style === 'auto' ? draft.styleId : '' } : {}), files: list.map(({ id: fid, name, kind, role, mime, size, duration }) => ({ id: fid, name, kind, role, mime, size, duration })), ...extra });
 
   const start = async (direct) => {
     setBusy(true);
@@ -187,6 +210,16 @@ export function AiEditor() {
       fresh();
       toast.success(`${made} videos are being made. They appear below, one after the other.`);
     } catch (e) { toast.error(`${made ? `${made} of ${products.length} videos were started. ` : ''}${e.message}`); } finally { setBusy(false); reload(); }
+  };
+
+  /** The next video in the look of this one: its project and its style are made when they are not there yet. */
+  const next = async (made) => {
+    const at = made || edit.campaign;
+    if (made) await campaignsApi.move(made.id, [{ kind: 'ai', id }]);
+    if (made || !edit.campaign?.style) await campaignsApi.saveStyle(at.id, { editId: id, reuse: true });
+    setEdit(null);
+    router.push(`/ai-editor?project=${at.id}`);
+    window.scrollTo({ top: 0 });
   };
 
   const act = async (work) => { setBusy(true); try { setEdit(await work()); } catch (e) { toast.error(e.message); } finally { setBusy(false); } };
@@ -222,12 +255,13 @@ export function AiEditor() {
                 <div className="max-w-[860px] mx-auto" data-drag={over || undefined}>
                   <Start home={home} draft={draft} setDraft={setDraft} files={files} addFiles={addFiles} busy={busy} level={level} setMood={setMood}
                     setRole={(fid, role) => patch(fid, { role })} removeFile={(fid) => setFiles((l) => l.filter((f) => f.id !== fid))}
-                    onStart={start} onBatch={batch} onShop={(shop) => setHome((h) => ({ ...h, shop }))} onStyles={(styles) => setHome((h) => ({ ...h, styles }))} />
+                    onStart={start} onBatch={batch} onShop={(shop) => setHome((h) => ({ ...h, shop }))} onStyles={(styles) => setHome((h) => ({ ...h, styles }))}
+                    campaigns={campaigns} onProject={forCampaign} onNewProject={async (c) => { const list = await loadProjects(); forCampaign(list.find((x) => x.id === c.id)); }} />
                 </div>
               )}
               {status === 'working' && <Making edit={edit} thumbs={thumbs} canNotify={ask} onNotify={async () => { notify.current = (await Notification.requestPermission()) === 'granted'; setAsk(false); }} onCancel={() => act(() => aiApi.cancel(id))} />}
               {status === 'check' && <Plan edit={edit} setEdit={setEdit} thumbs={thumbs} home={home} onCancel={async () => { if (await confirmDialog('This plan will be thrown away. Nothing was charged.', { title: 'Start over?', confirmLabel: 'Start over' })) { await aiApi.cancel(id).catch(() => {}); open(null); } }} />}
-              {status === 'ready' && <Result key={id} edit={edit} home={home} onVersion={async (body) => { open(await aiApi.version(id, body)); reload(); }} onStyle={(s) => setHome((h) => ({ ...h, styles: [...h.styles, s] }))} onNew={() => open(null)} onFinish={() => act(() => aiApi.finish(id))} />}
+              {status === 'ready' && <Result key={id} edit={edit} home={home} onVersion={async (body) => { open(await aiApi.version(id, body)); reload(); }} onStyle={(s) => setHome((h) => ({ ...h, styles: [...h.styles, s] }))} onNew={() => open(null)} onNext={next} onFinish={() => act(() => aiApi.finish(id))} />}
               {['failed', 'cancelled'].includes(status) && <div className="flex gap-2"><button type="button" className="aie-btn aie-main" disabled={busy} onClick={() => act(() => aiApi.retry(id))}>Try again</button><button type="button" className="aie-btn" onClick={() => open(null)}>New video</button></div>}
             </motion.div>
           </AnimatePresence>

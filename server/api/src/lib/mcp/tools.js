@@ -6,6 +6,9 @@
 // the clip's start. Positions are offsets of the clip centre from the frame centre, as a fraction
 // of the frame (-0.5 .. 0.5), scale 1 = fitted to the frame.
 import { prisma } from '../../db.js';
+import { campaignOf } from '../campaigns.js';
+import { APPS_NOTE, forApps, suggestionsFor } from '../suggest.js';
+import { CAMPAIGN_ARG, campaignBy, campaignForApp, campaignTools } from './campaignTools.js';
 import { badRequest, HttpError, notFound } from '../errors.js';
 import { SUMMARY_FIELDS, emitProjectEvent, loadProject, openEditors, saveProject, summary } from '../studioProjects.js';
 import {
@@ -228,8 +231,15 @@ function placeTrack(doc, track, position) {
   doc.tracks.splice(0, doc.tracks.length, ...others.slice(0, index), track, ...others.slice(index));
 }
 
+/** What belongs around a project: its campaign, and what would make it better. */
+async function around(user, doc) {
+  const campaign = await campaignOf(user.id, doc.id), ideas = await suggestionsFor(user.id, doc, campaign);
+  return { ...(campaign ? { campaign: { campaign_id: campaign.id, name: campaign.name, more: 'get_campaign has its brief and style' } } : {}), ...(ideas.length ? { suggestions: { note: APPS_NOTE, list: forApps(ideas) } } : {}) };
+}
+
 export const TOOLS = [
   ...findTools(() => TOOLS),
+  ...campaignTools,
   {
     name: 'list_projects',
     title: 'List projects',
@@ -251,11 +261,11 @@ export const TOOLS = [
     annotations: { readOnlyHint: true },
     run: async (user, a) => {
       const { project, doc } = await loadProject(user.id, projectId(a));
-      if (a.summary === true && !a.comp_id) return { version: project.version, summary: summaryOf(doc, seenIn(project)) };
+      if (a.summary === true && !a.comp_id) return { version: project.version, summary: summaryOf(doc, seenIn(project)), ...(await around(user, doc)) };
       const view = readDoc(doc, a);
       if (view !== doc) return { ...describe(view, project.version), comp_id: a.comp_id, name: doc.comps.find((e) => e.id === a.comp_id).name };
       const uploads = uploadsOf(user.id, doc.id);
-      const full = { ...describe(doc, project.version), ...(doc.comps?.length ? { compositions: describeComps(doc) } : {}), ...(uploads.length ? { uploads } : {}) };
+      const full = { ...describe(doc, project.version), ...(doc.comps?.length ? { compositions: describeComps(doc) } : {}), ...(uploads.length ? { uploads } : {}), ...(await around(user, doc)) };
       const since = a.since_version != null ? sinceVersion(user, doc.id, full, num(a.since_version, 'since_version', { min: 0 })) : null;
       if (since) { remember(user, doc.id, full); return since; }
       if (a.from === undefined && a.to === undefined) { remember(user, doc.id, full); return full; }
@@ -304,9 +314,9 @@ export const TOOLS = [
   {
     name: 'create_project',
     title: 'Create a project',
-    description: 'A new, empty Studio project. Add media with add_media or get_upload_link, or the user adds theirs in the editor.',
+    description: 'A new, empty Studio project (one video). With campaign it belongs to that ad campaign or series and you get its brief and style. Add media with add_media or get_upload_link, or the user adds theirs in the editor.',
     scope: 'write',
-    inputSchema: obj({ name: { type: 'string' }, aspect: { type: 'string', enum: Object.keys(ASPECTS) }, width: { type: 'integer', minimum: CANVAS_MIN, maximum: CANVAS_MAX, description: 'Custom canvas width in px (with height; replaces aspect and resolution)' }, height: { type: 'integer', minimum: CANVAS_MIN, maximum: CANVAS_MAX, description: 'Custom canvas height in px (with width)' }, resolution: { type: 'string', enum: Object.keys(RESOLUTIONS) }, fps: { type: 'number', minimum: 1, maximum: 120, description: '23.976, 24, 25, 29.97, 30, 50, 59.94, 60 or another rate' }, social_guide: { type: 'string', enum: GUIDE_IDS, description: 'Show this app\'s safe area (makes the project 9:16)' } }),
+    inputSchema: obj({ name: { type: 'string' }, campaign: CAMPAIGN_ARG, aspect: { type: 'string', enum: Object.keys(ASPECTS) }, width: { type: 'integer', minimum: CANVAS_MIN, maximum: CANVAS_MAX, description: 'Custom canvas width in px (with height; replaces aspect and resolution)' }, height: { type: 'integer', minimum: CANVAS_MIN, maximum: CANVAS_MAX, description: 'Custom canvas height in px (with width)' }, resolution: { type: 'string', enum: Object.keys(RESOLUTIONS) }, fps: { type: 'number', minimum: 1, maximum: 120, description: '23.976, 24, 25, 29.97, 30, 50, 59.94, 60 or another rate' }, social_guide: { type: 'string', enum: GUIDE_IDS, description: 'Show this app\'s safe area (makes the project 9:16)' } }),
     run: async (user, a) => {
       const guide = a.social_guide ? oneOf(a.social_guide, GUIDE_IDS, 'social media guide') : null;
       if (guide && a.aspect && a.aspect !== '9:16') throw badRequest('Social media guides are for 9:16 videos');
@@ -319,8 +329,9 @@ export const TOOLS = [
       if (a.width || a.height) setCanvasSize(doc.settings, ...canvasPx(a));
       if (guide && !guideFits(doc.settings)) throw badRequest('Social media guides are for 9:16 videos');
       if (guide) doc.socialGuide = guide;
-      const saved = await saveProject(user.id, doc.id, doc, { source: 'mcp' });
-      return { project_id: doc.id, version: saved.version, open_url: `/studio/${doc.id}` };
+      const campaign = a.campaign === undefined ? null : await campaignBy(user.id, a.campaign);
+      const saved = await saveProject(user.id, doc.id, doc, { source: 'mcp', campaignId: campaign?.id || null });
+      return { project_id: doc.id, version: saved.version, open_url: `/studio/${doc.id}`, ...(campaign ? { campaign: await campaignForApp(user.id, campaign.id), ...(campaign.made ? { new_campaign: true } : {}) } : {}) };
     },
   },
   {

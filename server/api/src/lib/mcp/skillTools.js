@@ -4,6 +4,7 @@
 import { contentEnd } from '@framity/shared/studio/model';
 import { prisma } from '../../db.js';
 import { AFTER, fillRecipe, mayStep } from '../ai/skills/recipe.js';
+import { countUse, mineFor } from '../ai/skills/mine.js';
 import { skillsFor } from '../ai/skills/store.js';
 import { badRequest, HttpError, notFound } from '../errors.js';
 import { loadProject, parseJson } from '../studioProjects.js';
@@ -21,18 +22,21 @@ const spread = (hex) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i
 export const skillTools = (toolsByName) => [{
   name: 'use_skill',
   title: 'Use a ready-made skill',
-  description: 'Makes a ready-made piece in one call, from the words you fill in: an offer with price and contact, a tips list, a festival greeting, a SaaS promo and others. find_tools says which skill fits and which blanks it has. Give only facts the user gave: what you leave out is not shown. Without fill it changes nothing and says how the job is done well.',
+  description: 'Know-how and ready-made pieces. Makes a ready-made piece in one call, from the words you fill in: an offer with price and contact, a tips list, a festival greeting, a SaaS promo and others. find_tools says which skill fits and which blanks it has. Give only facts the user gave: what you leave out is not shown. Without fill it changes nothing, needs no project_id, and says how the job is done well.',
   scope: 'write',
-  inputSchema: obj({ ...P, skill: { type: 'string', description: 'Its id, e.g. "product-offer"' }, fill: { type: 'object', description: 'The blanks by name, e.g. {"name":"Cotton kurta","price":"₹899"}. "start" says when it begins, in seconds' } }, ['project_id', 'skill']),
+  scopeFor: (a) => (a.fill ? 'write' : 'read'),
+  inputSchema: obj({ ...P, skill: { type: 'string', description: 'Its id, e.g. "product-offer"' }, fill: { type: 'object', description: 'The blanks by name, e.g. {"name":"Cotton kurta","price":"₹899"}. "start" says when it begins, in seconds' } }, ['skill']),
   run: async (user, a, auth) => {
-    const id = projectId(a), wanted = str(a.skill, 'skill', 80), given = auth?.skills;
+    const wanted = str(a.skill, 'skill', 80), given = auth?.skills;
     // the Assistant hands over the ones that went along with the request (also a draft an admin tries out)
-    const list = given?.length ? given : await skillsFor('apps'), skill = list.find((s) => s.id === wanted) || (await skillsFor('apps')).find((s) => s.id === wanted);
+    const list = given?.length ? given : await skillsFor('apps'), skill = list.find((s) => s.id === wanted) || (await skillsFor('apps')).find((s) => s.id === wanted) || (await mineFor(user.id)).find((s) => s.id === wanted);
     if (!skill) throw notFound(`There is no skill "${wanted}". With ready-made steps there are: ${list.filter((s) => s.recipe).map((s) => s.id).join(', ')}`);
     if (!a.fill || !skill.recipe) {
       if (a.fill) throw badRequest(`"${skill.name}" has no ready-made steps. How it is done: ${skill.text}`);
+      if (!given?.length) await countUse([skill]);
       return { unchanged: true, skill: skill.id, how: skill.text, ...(skill.recipe ? { fill: blanksOf(skill.recipe) } : {}) };
     }
+    const id = projectId(a);
     if (typeof a.fill !== 'object' || Array.isArray(a.fill)) throw badRequest('fill must be an object with the blanks by name');
     const known = [...skill.recipe.blanks.map((b) => b.key), 'start'], odd = Object.keys(a.fill).filter((k) => !known.includes(k));
     const fill = { ...a.fill }, colour = skill.recipe.blanks.find((b) => b.brand);

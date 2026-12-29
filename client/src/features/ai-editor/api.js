@@ -26,6 +26,8 @@ export const aiApi = {
   idea: (id, idea) => post(`/edits/${id}/replan`, { idea }).then(edit),
   make: (id) => post(`/edits/${id}/make`).then(edit),
   version: (id, body) => post(`/edits/${id}/version`, body).then(edit),
+  /** What would make a video better: { ideas: [{ id, title, why, credits, say }], campaign }. */
+  ideas: (projectId) => api(`/api/ai/ideas?project=${encodeURIComponent(projectId)}`),
   finish: (id) => post(`/edits/${id}/finish`).then(edit),
   retry: (id) => post(`/edits/${id}/retry`).then(edit),
   cancel: (id) => post(`/edits/${id}/cancel`).then(edit),

@@ -23,7 +23,8 @@ export async function copyProject(user, doc, name) {
       const row = rows.get(id);
       if (row) made.push(await prisma.studioMedia.create({ data: { userId: user.id, projectId: doc.id, mediaId: map[id], key: row.key, size: row.size } }));
     }
-    const { version } = await saveProject(user.id, doc.id, doc, { source: 'mcp' });
+    const was = await prisma.studioProject.findUnique({ where: { userId_clientId: { userId: user.id, clientId: from } } });
+    const { version } = await saveProject(user.id, doc.id, doc, { source: 'mcp', campaignId: was?.campaignId || null });
     await copySeen(user.id, from, doc.id, map).catch((err) => console.warn('studio: notes not copied', err.message));
     return { version, missing };
   } catch (err) {

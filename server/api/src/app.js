@@ -25,6 +25,8 @@ import siteRoutes from './routes/site.js';
 import storageRoutes from './routes/storage.js';
 import studioRoutes from './routes/studio.js';
 import brandRoutes from './routes/brand.js';
+import campaignRoutes from './routes/campaigns.js';
+import skillRoutes from './routes/skills.js';
 import renderRoutes from './routes/render.js';
 import uploadRoutes from './routes/upload.js';
 import importRoutes from './routes/imports.js';
@@ -121,6 +123,8 @@ export function createApp() {
   app.use('/api/media', requireVerified, mediaRoutes);
   app.use('/api/studio', requireVerified, studioRoutes);
   app.use('/api/brand', requireVerified, brandRoutes);
+  app.use('/api/campaigns', requireVerified, campaignRoutes);
+  app.use('/api/skills', requireVerified, skillRoutes);
   app.use('/api/ai', requireVerified, aiRoutes);
   app.use('/api/admin', requireAdmin, adminRoutes);
 

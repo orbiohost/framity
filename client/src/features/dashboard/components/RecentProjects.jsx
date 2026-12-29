@@ -14,6 +14,7 @@ import {
   CloudUpload,
   Copy,
   FileVideo,
+  FolderInput,
   FolderOpen,
   LayoutGrid,
   List,
@@ -31,6 +32,7 @@ import { uid } from '@/features/studio/model';
 import { deleteRemote, projectSyncState, sharedInfo, syncAll } from '@/features/studio/sync';
 import { useStudio } from '@/features/studio/store';
 import { PROJECT_ACCEPT, PROJECT_EXT, importProjectFile, isProjectFile } from '@/features/studio/projectFile';
+import { MoveDialog } from '@/features/campaigns/MoveDialog';
 import { getLanguageLabel } from '@/lib/languages';
 import { cn } from '@/lib/cn';
 
@@ -70,7 +72,7 @@ const KIND = {
 // Caption projects (server) and Studio edits (this browser, synced with the account) in one shape, newest first.
 // A caption project that a Studio edit uses (opened in the Studio, or made by its "Generate captions")
 // is that edit's: it shows once, as the edit, not as a second card.
-function toItems(projects, edits, account) {
+export function toItems(projects, edits, account) {
   const inStudio = new Set(edits.flatMap((e) => e.capflowIds || []));
   const captions = projects.filter((p) => !inStudio.has(p.id)).map((p) => ({
     key: `c_${p.id}`,
@@ -248,12 +250,16 @@ function ViewToggle({ value, onChange }) {
   );
 }
 
+const none = () => {};
+
 // --- shared bits ---------------------------------------------------------------------
 
-/** Open / duplicate / delete behind a ⋮ button. */
-function ItemMenu({ item, duplicate, remove, className }) {
+/** Open / duplicate / move / delete behind a ⋮ button. */
+function ItemMenu({ item, duplicate, remove, onMoved, className }) {
   const router = useRouter();
+  const [moving, setMoving] = useState(false);
   return (
+    <>
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={`More actions for ${item.title}`}
@@ -273,6 +279,12 @@ function ItemMenu({ item, duplicate, remove, className }) {
           <Copy />
           Duplicate
         </DropdownMenuItem>
+        {!item.shared && (
+          <DropdownMenuItem onSelect={() => setMoving(true)}>
+            <FolderInput />
+            Move to a project
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem destructive onSelect={() => remove(item)}>
           <Trash2 />
@@ -280,11 +292,13 @@ function ItemMenu({ item, duplicate, remove, className }) {
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    {moving && <MoveDialog video={item} onClose={() => setMoving(false)} onMoved={onMoved || none} />}
+    </>
   );
 }
 
 /** A project's picture: kept whole (most are vertical) over a blurred copy that fills the frame. */
-function Thumb({ item, className, icon = 'w-7 h-7', zoom }) {
+export function Thumb({ item, className, icon = 'w-7 h-7', zoom }) {
   const Fallback = item.kind === 'studio' ? Clapperboard : FileVideo;
   return (
     <div className={cn('relative overflow-hidden bg-[#141212]', className)}>
@@ -307,7 +321,7 @@ function Thumb({ item, className, icon = 'w-7 h-7', zoom }) {
 const CARD_GRID = 'grid grid-cols-1 min-[520px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-x-4 gap-y-6';
 const CHIP = 'inline-flex items-center gap-1.5 h-5 px-1.5 rounded-[5px] text-[10.5px] font-semibold bg-black/70 text-white/90 backdrop-blur-md tabular-nums';
 
-function Card({ item, duplicate, remove }) {
+function Card({ item, duplicate, remove, onMoved }) {
   const tag = item.status ? (
     <span className={CHIP}>
       <span className={cn('w-1.5 h-1.5 rounded-full', item.status.dot)} />
@@ -337,7 +351,7 @@ function Card({ item, duplicate, remove }) {
             <SyncBadge state={item.sync} className="shrink-0" />
           </div>
         </Link>
-        <ItemMenu item={item} duplicate={duplicate} remove={remove} className="-mr-1" />
+        <ItemMenu item={item} duplicate={duplicate} remove={remove} onMoved={onMoved} className="-mr-1" />
       </div>
     </div>
   );
@@ -345,7 +359,7 @@ function Card({ item, duplicate, remove }) {
 
 // --- list --------------------------------------------------------------------------
 
-function Row({ item, duplicate, remove }) {
+function Row({ item, duplicate, remove, onMoved }) {
   const { label, icon: KindIcon } = KIND[item.kind];
   return (
     <li className="group flex items-center gap-4 px-2 py-2 rounded-lg hover:bg-white/[0.04] transition-colors">
@@ -375,12 +389,12 @@ function Row({ item, duplicate, remove }) {
       </div>
       <div className="hidden md:block w-14 shrink-0 text-right text-[12.5px] text-white/50 tabular-nums">{item.length || '—'}</div>
       <div className="hidden lg:block w-28 shrink-0 text-right text-[12.5px] text-white/45">{ago(item.updated)}</div>
-      <ItemMenu item={item} duplicate={duplicate} remove={remove} />
+      <ItemMenu item={item} duplicate={duplicate} remove={remove} onMoved={onMoved} />
     </li>
   );
 }
 
-function ListView({ items, duplicate, remove }) {
+function ListView({ items, duplicate, remove, onMoved }) {
   return (
     <div className="rounded-xl border border-white/[0.07] bg-[#131111] p-1.5">
       <div className="hidden sm:flex items-center gap-4 px-2 pt-1.5 pb-2.5 mb-1 border-b border-white/[0.06] text-[12px] font-medium text-white/40">
@@ -393,7 +407,7 @@ function ListView({ items, duplicate, remove }) {
       </div>
       <ul className="space-y-px">
         {items.map((item) => (
-          <Row key={item.key} item={item} duplicate={duplicate} remove={remove} />
+          <Row key={item.key} item={item} duplicate={duplicate} remove={remove} onMoved={onMoved} />
         ))}
       </ul>
     </div>
@@ -418,9 +432,10 @@ function Skeletons() {
 
 /**
  * All recent work in one place: caption projects and Studio edits together.
- * `query` filters by name; `onCount` hears how many projects there are in all.
+ * `query` filters by name; `onCount` hears how many videos there are in all. The Projects page shows only
+ * those `only` lets through, under its own title; `empty: null` leaves the section out when there are none.
  */
-export function RecentProjects({ projects, loading, duplicate: duplicateCaption, remove: removeCaption, onUpload, query = '', onCount }) {
+export function RecentProjects({ projects, loading, duplicate: duplicateCaption, remove: removeCaption, onUpload, query = '', onCount, title = 'Recent', only, onMoved, empty }) {
   const [view, setView] = useSaved(VIEW_KEY, 'grid', ['grid', 'list']);
   const [sort, setSort] = useSaved(SORT_KEY, 'edited', Object.keys(SORTS));
   const [edits, setEdits] = useState(null);
@@ -469,7 +484,7 @@ export function RecentProjects({ projects, loading, duplicate: duplicateCaption,
   const account = useStudio((s) => s.sync?.state);
   const syncedAt = useStudio((s) => s.sync?.at);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- syncedAt: see above
-  const all = useMemo(() => toItems(projects, edits || [], account), [projects, edits, account, syncedAt]);
+  const all = useMemo(() => toItems(projects, edits || [], account).filter(only || Boolean), [projects, edits, account, syncedAt, only]);
   const ready = !loading && edits !== null;
 
   useEffect(() => {
@@ -489,7 +504,7 @@ export function RecentProjects({ projects, loading, duplicate: duplicateCaption,
   else if (!all.length)
     body = (
       <div className="py-14 px-6 rounded-xl border border-dashed border-white/[0.1] text-center">
-        <div className="text-[14px] font-medium text-white/80">No projects yet</div>
+        <div className="text-[14px] font-medium text-white/80">No videos yet</div>
         <p className="mt-1 text-[13px] text-white/45">Caption a video or start a blank edit above, and it shows up here.</p>
         <button
           type="button"
@@ -501,22 +516,23 @@ export function RecentProjects({ projects, loading, duplicate: duplicateCaption,
       </div>
     );
   else if (!items.length)
-    body = <div className="py-12 rounded-xl border border-dashed border-white/[0.1] text-center text-[13.5px] text-white/45">No projects match “{query.trim()}”</div>;
-  else if (view === 'list') body = <ListView items={shown} duplicate={duplicate} remove={remove} />;
+    body = <div className="py-12 rounded-xl border border-dashed border-white/[0.1] text-center text-[13.5px] text-white/45">No videos match “{query.trim()}”</div>;
+  else if (view === 'list') body = <ListView items={shown} duplicate={duplicate} remove={remove} onMoved={onMoved} />;
   else
     body = (
       <div className={CARD_GRID}>
         {shown.map((item) => (
-          <Card key={item.key} item={item} duplicate={duplicate} remove={remove} />
+          <Card key={item.key} item={item} duplicate={duplicate} remove={remove} onMoved={onMoved} />
         ))}
       </div>
     );
 
+  if (empty === null && ready && !all.length) return null;
   return (
     <section className="mt-10" aria-labelledby="recent-heading">
       <div className="flex items-center gap-2 mb-4">
         <h2 id="recent-heading" className="flex items-center gap-2 text-[15px] font-semibold text-white mr-auto">
-          Recent
+          {title}
           {ready && all.length > 0 && (
             <span className="inline-flex items-center h-5 px-1.5 rounded-[5px] bg-white/[0.07] text-[11px] font-medium text-white/55 tabular-nums">
               {q ? `${items.length} of ${all.length}` : all.length}
@@ -536,9 +552,9 @@ export function RecentProjects({ projects, loading, duplicate: duplicateCaption,
             {showAll ? 'Show less' : `Show all ${items.length}`}
             <ChevronDown className={cn('w-4 h-4 transition-transform', showAll && 'rotate-180')} />
           </button>
-          <Link href="/projects" className="inline-flex items-center h-9 px-3 rounded-lg text-[12.5px] font-medium text-white/50 hover:text-white transition-colors">
-            Caption projects & folders
-          </Link>
+          {!only && <Link href="/projects" className="inline-flex items-center h-9 px-3 rounded-lg text-[12.5px] font-medium text-white/50 hover:text-white transition-colors">
+            All projects
+          </Link>}
         </div>
       )}
     </section>

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ArrowRightLeft, Clapperboard, Download, FolderOpen, HardDrive, Home, Menu, Palette, PanelLeft, Plug, Search, Sparkles, WandSparkles, X } from 'lucide-react';
+import { ArrowRightLeft, Clapperboard, Download, FolderOpen, GraduationCap, HardDrive, Home, Menu, Palette, PanelLeft, Plug, Search, Sparkles, WandSparkles, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useAuth } from './AuthProvider';
 import { Brand } from './Brand';
@@ -29,6 +29,7 @@ const SECTIONS = [
     items: [
       { href: '/reel-templates', label: 'Reel templates', icon: Clapperboard },
       { href: '/brand', label: 'Brand kit', icon: Palette },
+      { href: '/skills', label: 'Skills', icon: GraduationCap },
       // Video Studio is reached from "Start new" on the Home page, not the sidebar
       // opens the template picker instead of leaving the app
       { id: 'templates', label: 'Caption templates', icon: Sparkles },

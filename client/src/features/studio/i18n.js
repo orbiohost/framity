@@ -19,6 +19,13 @@ const HI = {
   'Music': 'संगीत', 'Sound effects': 'साउंड इफ़ेक्ट', 'Voiceover': 'वॉइसओवर', 'Apply to all cuts': 'सभी कट पर लगाएँ', 'Adjustment layer': 'एडजस्टमेंट लेयर',
   // the Assistant panel
   'Assistant': 'असिस्टेंट', 'Ask the Assistant': 'असिस्टेंट से कहें', 'What should change?': 'क्या बदलना है?', 'Say it in your own words. Select a clip first to talk about that one.': 'अपने शब्दों में बताएँ। किसी एक क्लिप के लिए पहले उसे चुनें।',
+  // skills, and what would make the video better (server/api/src/lib/suggest.js)
+  'Add a skill': 'स्किल जोड़ें', 'Skill': 'स्किल', 'My skills': 'मेरी स्किल', 'Library': 'लाइब्रेरी', 'Write a new one': 'नई स्किल लिखें', 'Without the skill': 'यह स्किल हटाएँ:', 'Save as my skill': 'मेरी स्किल बनाएँ', 'Saved to your skills': 'आपकी स्किल में सेव हुआ', 'The AI does it like this whenever it fits': 'जब भी ठीक लगे, AI ऐसे ही करेगा',
+  'Add captions': 'कैप्शन जोड़ें', 'Add captions to the speech': 'बोली हुई बातों के कैप्शन जोड़ो', 'Music made for this video': 'इसी वीडियो के लिए बना संगीत', 'Make AI music that fits this video': 'इस वीडियो के लिए AI संगीत बनाओ',
+  'Add background music': 'बैकग्राउंड संगीत जोड़ें', 'Add background music that fits': 'सही बैकग्राउंड संगीत जोड़ो', 'Cut the pauses': 'खाली ठहराव काटें', 'Cut the long pauses in the speech': 'बोलने के बीच के लंबे ठहराव काटो',
+  'Let an AI voice say it': 'AI आवाज़ से बुलवाएँ', 'Add an AI voice that says the texts': 'लिखे हुए शब्द AI आवाज़ से बुलवाओ', 'Use my brand': 'मेरा ब्रांड लगाएँ', 'Use my brand colours, font and logo': 'मेरे ब्रांड के रंग, फ़ॉन्ट और लोगो लगाओ',
+  'Smooth the cuts': 'कट को स्मूद करें', 'Add fitting transitions between the clips': 'क्लिप के बीच सही ट्रांज़िशन लगाओ', 'Bring the photos to life': 'फ़ोटो में जान डालें', 'Add slow zooms to the photos': 'फ़ोटो पर धीमा ज़ूम लगाओ',
+  'Start with a strong line': 'दमदार लाइन से शुरू करें', 'Add a strong hook title at the start': 'शुरुआत में दमदार हुक टाइटल लगाओ', 'Add sound effects': 'साउंड इफ़ेक्ट जोड़ें', 'Add fitting sound effects to the titles': 'टाइटल पर सही साउंड इफ़ेक्ट लगाओ',
   'Try again': 'फिर कोशिश करें', 'left': 'बाकी', 'See the plans': 'प्लान देखें', 'Do it with Lune High': 'Lune High से करें', 'paid plans': 'पेड प्लान में', 'AI model': 'AI मॉडल', 'Undo all of this': 'यह सब पहले जैसा करें',
   'Saving your project': 'आपका प्रोजेक्ट सेव हो रहा है', 'Ideas': 'सुझाव', 'Not about': 'इसे हटाएँ:', 'Listening…': 'सुन रहा हूँ…',
   'Make the price bigger…': 'कीमत बड़ी करो…', 'Auto': 'ऑटो', 'Lune Lite': 'Lune Lite', 'Lune High': 'Lune High',

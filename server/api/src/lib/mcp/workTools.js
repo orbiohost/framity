@@ -7,6 +7,8 @@ import { loadProject, openEditors } from '../studioProjects.js';
 import { backTo } from '@framity/shared/studio/checkpoint';
 import { clipEnd, clipsOnTrack, projectDuration } from '@framity/shared/studio/model';
 import { activeGuide, guideById, guideFits, outsideSides, safeRect } from '@framity/shared/studio/guides';
+import { campaignOf } from '../campaigns.js';
+import { APPS_NOTE, forApps, suggestionsFor } from '../suggest.js';
 import { FILLER_WORDS, cutOut, findWords, hasAnyCaptions, timelineSegments } from '@framity/shared/studio/transcript';
 import { lineSpeaker } from '@framity/shared/studio/speakers';
 import { soloHides, soloTest } from '@framity/shared/studio/visibility';
@@ -268,7 +270,7 @@ export const workTools = (asPicture) => [
       const { images, info } = asPicture(answer);
       const frames = info.frames || [];
       const sound = info.sound || {};
-      const { list, overlapping } = problemsOf(doc, from, to);
+      const { list, overlapping } = problemsOf(doc, from, to), next = await suggestionsFor(user.id, doc, await campaignOf(user.id, id));
       return {
         version: project.version,
         duration: round(projectDuration(doc)),
@@ -276,6 +278,7 @@ export const workTools = (asPicture) => [
         problems: problemsSeen({ frames, sound, missing: info.missing_files || [], notShown: info.not_shown || [], notDrawn: info.effects_not_drawn || [] }, list).slice(0, 80),
         ...(overlapping.length ? { texts_on_top_of_each_other: overlapping } : {}),
         ideas: ideasFor(doc, from, to),
+        ...(next.length ? { suggestions: { note: APPS_NOTE, list: forApps(next) } } : {}),
         sound,
         captions: !hasAnyCaptions(doc.captions) ? 'none' : doc.captions.enabled === false ? 'made, but hidden' : 'on',
         canvas: info.canvas,

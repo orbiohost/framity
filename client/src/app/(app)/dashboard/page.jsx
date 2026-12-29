@@ -21,8 +21,8 @@ const greetingNow = () => {
 };
 const never = () => () => {};
 
-// Home: a greeting with the project count, one row to start anything, and the latest work.
-// The full lists live on /projects (caption projects) and /studio (Studio edits).
+// Home: a greeting with the number of videos, one row to start anything, and the latest work.
+// Campaigns with their videos live on /projects.
 export default function HomePage() {
   const { projects, loading, duplicate, remove } = useProjects();
   const { user, usage } = useAuth();
@@ -44,7 +44,7 @@ export default function HomePage() {
   const greeting = useSyncExternalStore(never, greetingNow, () => '');
   const storage = creditsOf(usage)?.storage;
   const facts = [
-    count !== null && `${count} project${count === 1 ? '' : 's'}`,
+    count !== null && `${count} video${count === 1 ? '' : 's'}`,
     storage && `${formatMb(storage.used / MB)} used`,
   ].filter(Boolean);
 
@@ -60,14 +60,14 @@ export default function HomePage() {
 
         <div className="flex items-center gap-2 w-full sm:w-auto">
           <label className="relative flex-1 sm:flex-none">
-            <span className="sr-only">Search projects</span>
+            <span className="sr-only">Search videos</span>
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/35 pointer-events-none" />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
-              placeholder="Search projects"
+              placeholder="Search videos"
               className="w-full sm:w-[220px] lg:w-[260px] h-9 pl-9 pr-8 rounded-lg bg-white/[0.05] border border-white/[0.08] text-[13px] text-white placeholder:text-white/35 outline-none focus:border-white/[0.2] focus:bg-white/[0.07] transition-colors [&::-webkit-search-cancel-button]:hidden"
             />
             {query && (

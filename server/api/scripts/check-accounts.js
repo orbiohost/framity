@@ -26,7 +26,7 @@ const { sameMailbox } = await import('../src/lib/accounts.js');
 const { issueToken, verifyToken } = await import('../src/lib/mcp/tokens.js');
 
 const { tables, table } = memoryDb({});
-for (const name of ['user', 'plan', 'setting', 'emailToken', 'freeGrant', 'mcpToken', 'payment', 'invoice', 'project', 'job', 'studioMedia', 'studioProject', 'storageFile', 'brandAsset', 'usageEvent', 'folder', 'aiRequest', 'aiEdit', 'aiProfile', 'importJob', 'mcpAuthCode', 'mcpClient']) {
+for (const name of ['campaign', 'campaignStyle', 'userSkill', 'user', 'plan', 'setting', 'emailToken', 'freeGrant', 'mcpToken', 'payment', 'invoice', 'project', 'job', 'studioMedia', 'studioProject', 'storageFile', 'brandAsset', 'usageEvent', 'folder', 'aiRequest', 'aiEdit', 'aiProfile', 'importJob', 'mcpAuthCode', 'mcpClient']) {
   Object.defineProperty(prisma, name, { value: table(name) });
 }
 // what the schema fills in by itself

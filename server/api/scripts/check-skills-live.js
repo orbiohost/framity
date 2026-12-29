@@ -21,7 +21,7 @@ Object.assign(process.env, {
 await import('./load-env.js');
 const { prisma } = await import('../src/db.js');
 const { tables, table } = memoryDb();
-for (const name of ['user', 'plan', 'appSetting', 'setting', 'aiEdit', 'aiRequest', 'aiSpend', 'usageEvent', 'studioProject', 'studioCheckpoint', 'studioMedia', 'storageFile', 'project', 'folder', 'file', 'aiSkill', 'brandKit', 'brandAsset', 'reelTemplate', 'studioShare', 'studioMember', 'studioComment', 'job']) Object.defineProperty(prisma, name, { value: table(name), configurable: true });
+for (const name of ['campaign', 'campaignStyle', 'userSkill', 'user', 'plan', 'appSetting', 'setting', 'aiEdit', 'aiRequest', 'aiSpend', 'usageEvent', 'studioProject', 'studioCheckpoint', 'studioMedia', 'storageFile', 'project', 'folder', 'file', 'aiSkill', 'brandKit', 'brandAsset', 'reelTemplate', 'studioShare', 'studioMember', 'studioComment', 'job']) Object.defineProperty(prisma, name, { value: table(name), configurable: true });
 const requests = prisma.aiRequest, projects = prisma.studioProject, flat = (w) => w.userId_clientId || w;
 Object.defineProperty(prisma, 'aiRequest', { value: { ...requests, create: (q) => requests.create({ data: { status: 'working', hidden: false, undone: false, changed: 0, credits: 0, cost: 0, updatedAt: new Date(), ...q.data } }) } });
 Object.defineProperty(prisma, 'studioProject', { value: { ...projects, findUnique: (q) => projects.findUnique({ ...q, where: flat(q.where) }), update: (q) => projects.update({ ...q, where: flat(q.where) }) } });

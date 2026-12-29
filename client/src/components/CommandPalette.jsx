@@ -11,6 +11,7 @@ import {
   Download,
   FileVideo,
   FolderOpen,
+  GraduationCap,
   Palette,
   Plug,
   Home,
@@ -31,7 +32,8 @@ export { useCommandPalette } from './paletteContext';
 
 const PAGES = [
   { href: '/dashboard', label: 'Home', icon: Home, keywords: 'dashboard start studio' },
-  { href: '/projects', label: 'Projects', icon: FolderOpen, keywords: 'videos all list' },
+  { href: '/projects', label: 'Projects', icon: FolderOpen, keywords: 'videos all list campaign client series' },
+  { href: '/skills', label: 'Skills', icon: GraduationCap, keywords: 'my skill style ai instructions library editing' },
   { href: '/brand', label: 'Brand kit', icon: Palette, keywords: 'logo colours colors fonts brand assets saved text' },
   { href: '/templates/dynamic', label: 'Caption templates', icon: Sparkles, templates: true, keywords: 'styles presets gallery' },
   { href: '/tools/converter', label: 'Media converter', icon: ArrowRightLeft, keywords: 'tools convert mov mp4 webm mkv gif mp3 wav heic jpg png compress smaller resize trim whatsapp format' },
@@ -132,7 +134,7 @@ export function CommandPaletteProvider({ children }) {
 
           <Command.Group heading="Actions" className={groupClass}>
             <Item icon={Plus} value="new project upload video" onSelect={() => (studio ? (setOpen(false), studio.openUpload()) : go('/dashboard?new=1'))}>
-              New project
+              Caption a video
             </Item>
             <Item icon={Zap} value="upgrade plan buy credits" onSelect={() => go('/billing')}>
               Upgrade or buy more credits
@@ -140,7 +142,7 @@ export function CommandPaletteProvider({ children }) {
           </Command.Group>
 
           {projects?.length > 0 && (
-            <Command.Group heading="Projects" className={groupClass}>
+            <Command.Group heading="Caption videos" className={groupClass}>
               {projects.slice(0, 30).map((p) => (
                 <Item
                   key={p.id}

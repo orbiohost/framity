@@ -18,7 +18,7 @@ const { tables, table } = memoryDb({
   studioProject: { user: ['user', 'userId'] }, studioMember: { user: ['user', 'userId'], member: ['user', 'memberId'] },
   studioComment: { author: ['user', 'authorId'] },
 });
-for (const name of ['user', 'studioProject', 'studioMedia', 'studioShare', 'studioMember', 'studioComment', 'studioCheckpoint', 'folder', 'storageFile', 'project', 'job', 'brandAsset', 'plan', 'subscription', 'reelTemplate']) {
+for (const name of ['campaign', 'campaignStyle', 'userSkill', 'user', 'studioProject', 'studioMedia', 'studioShare', 'studioMember', 'studioComment', 'studioCheckpoint', 'folder', 'storageFile', 'project', 'job', 'brandAsset', 'plan', 'subscription', 'reelTemplate']) {
   Object.defineProperty(prisma, name, { value: table(name) });
 }
 for (const [id, name] of [['owner', 'Olive'], ['ed', 'Eddie'], ['com', 'Cora'], ['out', 'Otto']]) tables.user.push({ id, name, email: `${id}@example.com`, status: 'active', role: 'user', plan: 'free', sessionVersion: 0 });

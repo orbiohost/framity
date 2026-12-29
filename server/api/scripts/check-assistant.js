@@ -19,6 +19,8 @@ if (!LIVE) {
     let body = '';
     req.on('data', (c) => (body += c)).on('end', async () => {
       const lune = req.url.includes('/chat/completions'), q = { ...JSON.parse(body), lune };
+      // which skill fits by its meaning: a small question of its own, not part of what is scripted
+      if (body.includes('You choose what knowledge helps')) { res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({ choices: [{ message: { content: '{"numbers":[]}' } }], usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } })); }
       asked.push(q);
       const next = script.shift() || { text: 'Done.' }, a = typeof next === 'function' ? await next(q) : next;
       if (a.status) { res.statusCode = a.status; return res.end(a.body || '{}'); }
@@ -44,7 +46,7 @@ await import('./load-env.js');
 
 const { prisma } = await import('../src/db.js');
 const { tables, table } = memoryDb();
-for (const name of ['user', 'plan', 'appSetting', 'setting', 'aiEdit', 'aiRequest', 'aiSpend', 'usageEvent', 'studioProject', 'studioCheckpoint', 'studioMedia', 'storageFile', 'project', 'folder', 'file', 'aiSkill', 'brandKit', 'brandAsset', 'reelTemplate', 'studioShare', 'studioMember', 'studioComment', 'job']) Object.defineProperty(prisma, name, { value: table(name), configurable: true });
+for (const name of ['campaign', 'campaignStyle', 'userSkill', 'user', 'plan', 'appSetting', 'setting', 'aiEdit', 'aiRequest', 'aiSpend', 'usageEvent', 'studioProject', 'studioCheckpoint', 'studioMedia', 'storageFile', 'project', 'folder', 'file', 'aiSkill', 'brandKit', 'brandAsset', 'reelTemplate', 'studioShare', 'studioMember', 'studioComment', 'job']) Object.defineProperty(prisma, name, { value: table(name), configurable: true });
 // what the database fills in by itself
 const requests = prisma.aiRequest;
 Object.defineProperty(prisma, 'aiRequest', { value: { ...requests, create: (q) => requests.create({ data: { status: 'working', hidden: false, undone: false, changed: 0, credits: 0, cost: 0, updatedAt: new Date(), ...q.data } }) } });

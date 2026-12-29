@@ -2,17 +2,17 @@
 //
 //   GET    /api/ai                          is it on, what it costs, my shop details, my styles, my videos
 //   PUT    /api/ai/shop                     { name, phone, whatsapp, address, website, kitId, logoId }
-//   POST   /api/ai/styles                   { editId, name } save how a video was made; DELETE /styles/:id
+//   POST   /api/ai/styles                   { editId, name } save the look of a video; DELETE /styles/:id
 //   POST   /api/ai/listen                   a WAV as the body -> { text }: the wish, spoken
 //   POST   /api/ai/edits                    { projectId } a new one; its files go up as Studio media of projectId
 //   GET    /api/ai/edits/:id                how far it is, the plan, the result
-//   POST   /api/ai/edits/:id/start          { model, wish, style, files, options, link, products, shop, direct }
+//   POST   /api/ai/edits/:id/start          { model, wish, style, files, options, link, products, shop, direct, campaignId, styleId, skills: { use, off } }
 //   PUT    /api/ai/edits/:id/plan           the user's changes to the plan
 //   POST   /api/ai/edits/:id/answer         { question, answer }
 //   POST   /api/ai/edits/:id/scene          { scene, wish } one scene again
 //   POST   /api/ai/edits/:id/replan         { wish } another plan
 //   POST   /api/ai/edits/:id/make           the plan is good: make the video
-//   POST   /api/ai/edits/:id/version        { hook | seconds | shape | language | wish } another one from the same files
+//   POST   /api/ai/edits/:id/version        { hook | seconds | shape | language | wish, model } another one from the same files
 //   POST   /api/ai/edits/:id/finish         music, sounds and the preview that no editor was there for
 //   POST   /api/ai/edits/:id/retry | cancel
 //   DELETE /api/ai/edits/:id                off the list; the Studio project stays
@@ -46,7 +46,10 @@ import { currentUsage, whenNew } from '../lib/plans.js';
 import { rateLimit } from '../lib/rate-limit.js';
 import { aiEditorFor, getAiEditor } from '../lib/settings.js';
 import { charge, hasVoice } from '../lib/speech.js';
-import { cleanId, parseJson } from '../lib/studioProjects.js';
+import { campaignFor, campaignOf } from '../lib/campaigns.js';
+import { styleOfEdit } from '../lib/campaignStyle.js';
+import { cleanId, loadProject, parseJson } from '../lib/studioProjects.js';
+import { suggestionsFor } from '../lib/suggest.js';
 
 const router = Router();
 const HOUR = 3600_000;
@@ -90,10 +93,12 @@ const tooFew = (credits, left, tip = '') => new HttpError(402, `This takes ${cre
 // tries that failed or were stopped give the free one back
 const freeLeft = async (userId, settings) => settings.freeVideos - (await prisma.aiEdit.count({ where: { userId, free: true, status: { in: [...RUNNING, 'ready'] } } }));
 
+/** With the project it is in now: it may have been moved since it was made. */
+const placed = async (edit) => ({ ...edit, at: edit.campaignId ? await prisma.campaign.findFirst({ where: { id: edit.campaignId, userId: edit.userId }, select: { id: true, name: true } }).then((c) => c && { id: c.id, name: c.name }) : null });
 const mine = async (req) => {
   const row = await prisma.aiEdit.findFirst({ where: { id: String(req.params.id), userId: req.user.id } });
   if (!row) throw notFound('That AI video was not found');
-  return readEdit(row);
+  return placed(readEdit(row));
 };
 const needs = (edit, ...status) => { if (!status.includes(edit.status)) throw new HttpError(409, 'This AI video is in another step by now. Reload the page.'); };
 
@@ -104,7 +109,7 @@ const profileOf = async (userId) => {
 
 // ---- what the page gets ---
 
-const card = (row) => { const e = readEdit(row); return { id: e.id, projectId: e.projectId, title: e.title || 'AI video', status: e.status, step: e.step, progress: e.progress, note: e.note, error: e.error, style: e.plan?.style || e.input.options?.style || 'auto', shape: e.input.options?.shape || '9:16', duration: e.result.duration || 0, cover: e.result.coverKey || null, until: e.result.until || '', batchId: e.batchId, parentId: e.parentId, createdAt: e.createdAt }; };
+const card = (row) => { const e = readEdit(row); return { id: e.id, projectId: e.projectId, title: e.title || 'AI video', status: e.status, step: e.step, progress: e.progress, note: e.note, error: e.error, style: e.plan?.style || e.input.options?.style || 'auto', shape: e.input.options?.shape || '9:16', duration: e.result.duration || 0, cover: e.result.coverKey || null, until: e.result.until || '', campaignId: e.campaignId || '', batchId: e.batchId, parentId: e.parentId, createdAt: e.createdAt }; };
 
 /** For the tick box in the plan: { on, credits }, or null where there is nothing to choose. */
 const aiMusicFor = (edit) => (!hasAiMusic() || edit.input.options?.music === 'off' || edit.input.files?.some((f) => f.role === 'music') ? null
@@ -119,7 +124,7 @@ function view(edit) {
     return { ...f, ...(key && f.kind === 'image' ? { pic: `/api/media/${key}` } : {}), duration: p?.duration || f.duration || 0, ...(p?.error ? { error: p.error } : {}), ...(s ? { about: s.about, found: [...(s.prices || []).map((x) => `${x.currency}${x.price}`), ...(s.product ? [s.product] : []), ...(s.words || [])].slice(0, 4) } : {}), ...(p?.segments?.length ? { said: p.segments.map((g) => g.text).join(' ').slice(0, 200) } : {}) };
   });
   return {
-    ...card({ ...edit, input, plan, result }), wish: input.wish || '', options: input.options || AI_DEFAULTS, again: { plans: 0, scenes: 0, ...input.again }, link: input.link || '', direct: !!input.direct, model: input.model || 'high', credits: creditsOf(edit), free: edit.free, files, prepared: edit.prepDone,
+    ...card({ ...edit, input, plan, result }), wish: input.wish || '', options: input.options || AI_DEFAULTS, again: { plans: 0, scenes: 0, ...input.again }, link: input.link || '', direct: !!input.direct, model: input.model || 'high', campaign: edit.at ? { ...edit.at, style: input.campaign?.id === edit.at.id ? input.campaign.style?.name || '' : '' } : null, credits: creditsOf(edit), free: edit.free, files, prepared: edit.prepDone,
     plan: plan && { ...plan, seconds: planSeconds(plan), cutouts: hasCutout() ? photosToCut(plan, contextOf(edit)).length : 0, aiMusic: aiMusicFor(edit), scenes: plan.scenes.map((s) => ({ ...s, shown: { title: fill(s.title, plan.facts), text: fill(s.text, plan.facts), say: fill(s.say, plan.facts) } })), hooksShown: plan.hooks.map((h) => fill(h, plan.facts)) },
     result: {
       plain: result.plain || [], duration: result.duration || 0, scenes: result.scenes || [], fixed: result.fixed || 0, tune: result.tune || '', checked: result.checked ?? null, needsEditor: !!result.needsEditor, todo: result.todo || [], caption: result.caption || '', hashtags: result.hashtags || [],
@@ -140,7 +145,7 @@ router.get('/', async (req, res) => {
   const high = isAdmin(req) ? null : await highLeft(req.user.id, usage.plan), highVideos = high && { ...high, when: whenNew(usage) };
   res.json({
     on: true, high: isAdmin(req) || hasLuneHigh(usage.plan), highVideos, testing: !settings.enabled, hasVoice: hasVoice(), hasCutout: hasCutout(), hasMusic: hasAiMusic(), credits: { high: videoPrices(settings, 'high'), lite: videoPrices(settings, 'lite'), ...videoPrices(settings, 'high'), freeReplans: settings.freeReplans, freeScenes: settings.freeScenes, left: Math.floor(usage.remaining + 1e-6) },
-    free: isAdmin(req) ? 0 : Math.max(0, free), shop: profile.shop, styles: profile.styles.map(({ recipe: _r, ...s }) => s), edits: rows.map(card),
+    free: isAdmin(req) ? 0 : Math.max(0, free), shop: profile.shop, styles: profile.styles.map(({ recipe: _r, data: _d, ...s }) => s), edits: rows.map(card),
   });
 });
 
@@ -168,15 +173,15 @@ router.post('/styles', perUser('styles', 60), async (req, res) => {
   if (!edit?.plan) throw notFound('That AI video was not found');
   const { styles } = await profileOf(req.user.id);
   if (styles.length >= 20) throw badRequest('You have 20 styles already. Delete one first.');
-  const { plan } = edit, base = AI_STYLES.find((s) => s.id === plan.style) || AI_STYLES.at(-1);
-  const order = plan.scenes.map((s) => `${s.type} (${s.seconds} s)`).join(', ');
+  // the look and the sound of it, never its scenes: a new video in this style is a new idea
+  const { plan } = edit, base = AI_STYLES.find((s) => s.id === plan.style) || AI_STYLES.at(-1), data = styleOfEdit(edit);
   const style = {
-    id: uid('my_'), name: str(req.body.name, 40) || plan.title.slice(0, 40), base: base.id, colors: base.colors, icon: base.icon,
-    recipe: `${base.recipe} Keep the rhythm and the order of scenes of the example, with the new content: ${order}. About ${Math.round(planSeconds(plan))} seconds. ${plan.scenes.filter((s) => s.title).length} of ${plan.scenes.length} scenes have a title.`,
+    id: uid('my_'), name: str(req.body.name, 40) || plan.title.slice(0, 40), base: base.id, colors: data.look.colors.length ? data.look.colors : base.colors, icon: base.icon, data,
+    recipe: base.recipe,
     options: { shape: edit.input.options.shape, voice: edit.input.options.voice, music: edit.input.options.music, captions: edit.input.options.captions, cutout: edit.input.options.cutout },
   };
   await saveStyles(req.user.id, [...styles, style]);
-  const { recipe: _r, ...shown } = style;
+  const { data: _d, ...shown } = style;
   res.json({ style: shown });
 });
 
@@ -224,6 +229,8 @@ export function cleanOptions(o = {}, styles = []) {
   };
 }
 
+/** Skills the user put on this request, or took off it. */
+export const cleanSkills = (s) => { const ids = (v) => (Array.isArray(v) ? v : []).slice(0, 10).map((x) => str(x, 80)).filter(Boolean); return { use: ids(s?.use), off: ids(s?.off) }; };
 const price = (v) => { const n = Math.round(Number(String(v ?? '').replace(/[^\d.]/g, '')) * 100) / 100; return n > 0 && n < 1e9 ? n : 0; };
 const cleanProducts = (list) => (Array.isArray(list) ? list : []).slice(0, 12).map((p) => ({ name: str(p?.name, 60), price: price(p?.price), was: price(p?.was), text: str(p?.text, 200) })).filter((p) => p.name || p.price);
 
@@ -263,20 +270,22 @@ router.post('/edits/:id/start', perUser('start', 120), async (req, res) => {
   const wish = str(b.wish, AI_LIMITS.wish), link = b.link ? cleanLink(b.link) : '';
   const { styles, shop: saved } = await profileOf(userId);
   const options = { ...cleanOptions({ ...b.options, style: b.style }, styles), products: cleanProducts(b.products) };
-  if (!files.some((f) => f.role !== 'like') && !link && !wish && !options.products.length) throw badRequest('Add a file, or write what the video should be');
+  const campaign = await campaignFor(userId, b.campaignId, b.styleId !== undefined ? str(b.styleId, 64) : options.style === 'auto' ? undefined : '');
+  if (campaign?.language && options.language === 'auto' && AI_LANGUAGES.some(([id]) => id === campaign.language)) options.language = campaign.language;
+  if (!files.some((f) => f.role !== 'like') && !link && !wish && !options.products.length && !campaign?.brief) throw badRequest('Add a file, or write what the video should be');
   if (options.style === 'own' && !wish) throw badRequest('For "My own", write what the video should be');
   if ((await prisma.aiEdit.count({ where: { userId, status: 'working' } })) >= MAX_WAITING) throw badRequest(`${MAX_WAITING} videos are already waiting. Let some of them finish first.`);
   const shop = b.shop === false ? {} : saved;
   // (a page from before the switch sends no model: what the plan has)
   const which = !hasGemini() ? 'lite' : oneOf(b.model, ['lite', 'high'], null) || (isAdmin(req) || hasLuneHigh((await currentUsage(userId)).plan) ? 'high' : 'lite');
-  const { brand, logo } = b.shop === false ? { brand: {} } : await brandFor(userId, edit.projectId, saved, files);
+  const { brand, logo } = b.shop === false ? { brand: {} } : await brandFor(userId, edit.projectId, campaign?.kitId ? { ...saved, kitId: campaign.kitId, logoId: '' } : saved, files);
   const musicCredits = aiMusicCredits(options, files, options.seconds);
   const input = {
-    musicCredits, model: which, wish, link, options, files: logo ? [...files, logo] : files, direct: b.direct === true, brand, styles: styles.filter((s) => s.id === options.style),
+    musicCredits, model: which, wish, link, options, files: logo ? [...files, logo] : files, direct: b.direct === true, brand, styles: styles.filter((s) => s.id === options.style), ...(campaign ? { campaign: { id: campaign.id, name: campaign.name, brief: campaign.brief, skillIds: campaign.skillIds, style: campaign.style } } : {}), skills: cleanSkills(b.skills),
     shop: { name: shop.name, phone: shop.phone, whatsapp: shop.whatsapp, address: shop.address, website: shop.website },
   };
   // (one after the other: two videos can't both take the free try, or the same last credits)
-  await inLine(userId, async () => writeEdit(edit.id, { input, status: 'working', step: 'prepare', progress: 0, claimedAt: null, tries: 0, ...(await priceFor(req, settings, { model: which, seconds: options.seconds, music: musicCredits })), language: ['auto', 'hinglish'].includes(options.language) ? 'auto' : options.language, title: wish.slice(0, 60) || files[0]?.name || 'AI video' }));
+  await inLine(userId, async () => writeEdit(edit.id, { input, ...(campaign ? { campaignId: campaign.id } : {}), status: 'working', step: 'prepare', progress: 0, claimedAt: null, tries: 0, ...(await priceFor(req, settings, { model: which, seconds: options.seconds, music: musicCredits })), language: ['auto', 'hinglish'].includes(options.language) ? 'auto' : options.language, title: wish.slice(0, 60) || files[0]?.name || 'AI video' }));
   wake();
   res.json({ edit: view(await mine(req)) });
 });
@@ -341,7 +350,7 @@ router.post('/edits/:id/scene', perUser('scene', 40), (req, res) => think(req, r
 
 router.post('/edits/:id/replan', perUser('replan', 20), (req, res) => think(req, res, 'plans', async (edit, ctx, m) => {
   const { ideas = [] } = edit.plan, picked = Number.isInteger(req.body?.idea) ? ideas[req.body.idea] : null;
-  const wish = picked ? `Make this idea instead of the one it is now, with a look that suits it: ${picked.title}. ${picked.pitch}` : str(req.body?.wish, 500), kept = edit.plan.scenes.filter((s) => s.locked);
+  const wish = picked ? `Make this idea instead of the one it is now${edit.input.campaign?.style ? '' : ', with a look that suits it'}: ${picked.title}. ${picked.pitch}` : str(req.body?.wish, 500), kept = edit.plan.scenes.filter((s) => s.locked);
   const { facts, ...previous } = edit.plan;
   const next = await makePlan(ctx, { ...m, change: `${wish || 'Make a clearly different plan: another opening, another order or other parts of the files.'}${kept.length ? ` Keep the scenes ${kept.map((s) => s.id).join(', ')} exactly as they are.` : ''}`, previous: { ...previous, ...facts } });
   // (makePlan keeps the prices and contacts the user corrected); locked scenes come back as they were
@@ -376,7 +385,9 @@ router.post('/edits/:id/version', perUser('version', 60), async (req, res) => {
   // the same plan keeps its AI music, which is paid; a new plan gets new music
   const tune = !rewrite && edit.facts.tune, tuneRow = tune && await prisma.studioMedia.findFirst({ where: { userId, mediaId: tune.media.id } });
   const music = tuneRow || !hasAiMusic() ? 0 : aiMusicCredits(edit.input.options, edit.input.files, (b.seconds && long) || edit.result.duration);
-  await priceFor(req, settings, { version: true, model: edit.input.model, seconds: long, music }); // (said before anything is copied)
+  // a small change to a video by Lune High can be made by Lune Lite, for less
+  const which = !hasGemini() ? 'lite' : oneOf(b.model, ['lite', 'high'], edit.input.model);
+  await priceFor(req, settings, { version: true, model: which, seconds: long, music }); // (said before anything is copied)
   const plan = structuredClone(edit.plan), options = { ...edit.input.options }, changes = [];
   if (Number.isInteger(b.hook) && plan.hooks[b.hook]) {
     plan.hook = b.hook;
@@ -408,13 +419,13 @@ router.post('/edits/:id/version', perUser('version', 60), async (req, res) => {
   const again = changes.length > 0, { questions: _q, ...previous } = plan;
   const row = await inLine(userId, async () => prisma.aiEdit.create({
     data: {
-      userId, projectId, parentId: edit.id, status: 'working', step: again ? 'plan' : 'voice', title: edit.title, language: edit.language, credits: (await priceFor(req, settings, { version: true, model: edit.input.model, seconds: long, music })).credits, free: false, prepStatus: 'done', prepDone: 1,
-      input: JSON.stringify({ ...renamed(edit.input), options, musicCredits: music, again: undefined, direct: true, change: again ? changes.join(' ') : undefined, previous: again ? { ...renamed(previous), facts: undefined, ...renamed(plan.facts) } : undefined }),
+      userId, projectId, parentId: edit.id, campaignId: edit.campaignId || null, status: 'working', step: again ? 'plan' : 'voice', title: edit.title, language: edit.language, credits: (await priceFor(req, settings, { version: true, model: which, seconds: long, music })).credits, free: false, prepStatus: 'done', prepDone: 1,
+      input: JSON.stringify({ ...renamed(edit.input), model: which, options, musicCredits: music, again: undefined, direct: true, change: again ? changes.join(' ') : undefined, previous: again ? { ...renamed(previous), facts: undefined, ...renamed(plan.facts) } : undefined }),
       prep: JSON.stringify(renamed(edit.prep)), facts: JSON.stringify({ link: edit.facts.link, seen, cut: cuts, ...(tuneRow ? { tune: renamed(tune) } : {}), codes: renamed(edit.facts.codes) || undefined, cast: edit.facts.cast }), plan: again ? null : JSON.stringify(renamed(plan)),
     },
   }));
   wake();
-  res.json({ edit: view(readEdit(row)) });
+  res.json({ edit: view(await placed(readEdit(row))) });
 });
 
 router.post('/edits/:id/finish', perUser('finish', 60), async (req, res) => {
@@ -459,10 +470,18 @@ router.delete('/edits/:id', async (req, res) => {
 
 // ---- the Assistant in the Studio ---
 
+/** What would make a project better, and the project (campaign) it is in. An open editor asks again after a change. */
+async function ideasFor(userId, projectId) {
+  const campaign = await campaignOf(userId, projectId), doc = (await loadProject(userId, projectId).catch(() => null))?.doc;
+  return { ideas: doc ? await suggestionsFor(userId, doc, campaign) : [], campaign: campaign && { id: campaign.id, name: campaign.name, style: campaign.style?.name || '' } };
+}
+router.get('/ideas', perUser('ideas', 1200), async (req, res) => { await open(req); res.json(await ideasFor(req.user.id, cleanId(req.query.project, 'project'))); });
+
 router.get('/assist', async (req, res) => {
   const settings = await open(req), projectId = cleanId(req.query.project, 'project');
   const [talk, { usage, left }] = await Promise.all([talkOf(req.user.id, projectId), creditsLeft(req.user.id)]);
-  res.json({ talk, left: Math.floor(left + 1e-6), unlimited: isAdmin(req), high: isAdmin(req) || hasLuneHigh(usage.plan), most: settings.requestCredits, liteMost: settings.liteCredits, askAt: settings.askCredits });
+  const ideas = await ideasFor(req.user.id, projectId);
+  res.json({ talk, ...ideas, left: Math.floor(left + 1e-6), unlimited: isAdmin(req), high: isAdmin(req) || hasLuneHigh(usage.plan), most: settings.requestCredits, liteMost: settings.liteCredits, askAt: settings.askCredits });
 });
 router.delete('/assist', async (req, res) => { await forget(req.user.id, cleanId(req.query.project, 'project')); res.json({ ok: true }); });
 
@@ -476,7 +495,7 @@ router.post('/assist', perUser('assist', 80), async (req, res) => {
       projectId: cleanId(b.projectId, 'project'), text, mode: oneOf({ quick: 'lite', smart: 'high' }[b.mode] || b.mode, ['auto', 'lite', 'high'], 'auto'), time: seconds(b.time),
       selected: (Array.isArray(b.selected) ? b.selected : []).slice(0, 20).map((s) => cleanId(s, 'clip')), comp: b.comp ? cleanId(b.comp, 'composition') : null,
       range: Array.isArray(b.range) && b.range.length === 2 && Number(b.range[1]) > Number(b.range[0]) ? b.range.map(seconds) : null,
-      files: (Array.isArray(b.files) ? b.files : []).slice(0, 10).map((s) => cleanId(s, 'file')),
+      files: (Array.isArray(b.files) ? b.files : []).slice(0, 10).map((s) => cleanId(s, 'file')), skills: cleanSkills(b.skills),
     }, { admin: isAdmin(req) }),
   });
 });

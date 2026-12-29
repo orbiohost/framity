@@ -11,8 +11,10 @@ import { AI_LIMITS, AI_SCENE_IDS, AI_STYLES, CUTOUT_STYLES, languageName, percen
 import { FONT_FAMILIES, MUSIC, MUSIC_ABOUT, SOUND_EFFECTS, TRANSITIONS } from '@framity/shared/studio/catalog';
 import { hasAiMusic } from '../aiMusic.js';
 import { AiBusy, generate } from './gemini.js';
-import { askLune, hasLune, LUNE } from './lune.js';
-import { skillsFor, skillsForRequest } from './skills/store.js';
+import { askLune, LUNE } from './lune.js';
+import { chooseSkills, countUse, skillsByMeaning, usedOf } from './skills/mine.js';
+import { skillsFor } from './skills/store.js';
+import { cleanStyle, keepStyle, styleForPlan } from '../campaignStyle.js';
 
 const MAX_TUNE = 400; // characters of the description of the music
 const S = { type: 'string' }, N = { type: 'number' }, B = { type: 'boolean' };
@@ -93,8 +95,8 @@ export const LOOK_FORM = planForm(false).properties.look;
 
 const SHOPPING = /₹|\brs\.?\s?\d|\$\s?\d|\b(price|offer|discount|sale|off|shop|store|order|buy|sell(ing)?|product|brand|menu|booking|book now|whatsapp|call us|contact|address|dukaan|dukan|dukhan|daam|keemat|kimat|mrp|festival offer|catalogue|clinic|salon|restaurant)\b|\bwww\.|\bhttps?:|\b[\w-]+\.(com|in|app|io|ai|co|org|net)\b|\+?\d[\d\s-]{8,}\d|दुकान|कीमत|दाम|ऑफर|छूट|सेल|ऑर्डर|खरीद/i;
 /** Does the user's own material speak of something for sale, a shop or a contact? Without it the AI is not even asked for one. */
-export function hasShop({ wish = '', files = [], seen = {}, link, options = {}, shop, change = '' }) {
-  if (link?.name || options.products?.length || SHOPPING.test(`${wish} ${change}`)) return true;
+export function hasShop({ wish = '', files = [], seen = {}, link, options = {}, shop, change = '', campaign }) {
+  if (link?.name || options.products?.length || SHOPPING.test(`${wish} ${change} ${campaign?.brief || ''}`)) return true;
   const things = files.filter((f) => f.role === 'photo').map((f) => seen[f.id]).filter(Boolean);
   if (Object.values(seen).some((x) => x?.prices?.length) || things.some((x) => x.product)) return true;
   return ['promo', 'showcase', 'catalogue', 'festival', 'review'].includes(options.style) && Object.values(shop || {}).some(Boolean);
@@ -151,7 +153,7 @@ export function paceOf(files, prep, seen) {
   return { seconds: n2(Math.min(8, Math.max(0.8, p.duration / (cuts.length + 1)))), length: n2(p.duration), titles: (seen[like.id]?.words || []).length, order: (seen[like.id]?.shots || []).slice(0, 12).map((s) => s.what) };
 }
 
-function request({ files, prep, seen, wish, options, shop, link, styles = [], change, previous, skills = [], recent = [], sells, most, few }) {
+function request({ files, prep, seen, wish, options, shop, link, styles = [], change, previous, skills = [], recent = [], campaign, series, sells, most, few }) {
   const own = files.some((f) => f.role === 'voice');
   const speaks = prep.some((p) => p.kind === 'video' && p.segments?.length);
   const asked = styleOf(options.style), mine = styles.find((s) => s.id === options.style);
@@ -161,8 +163,9 @@ function request({ files, prep, seen, wish, options, shop, link, styles = [], ch
       : 'AI voice: yes. Every scene but the shortest has a "say", natural spoken sentences, about 2.3 words a second.';
   const lines = [
     `<wish>${wish || '(nothing written: use the files)'}</wish>`,
-    mine ? `The user's own style "${mine.name}", keep to it: ${mine.recipe}` : ['auto', 'own'].includes(options.style) ? '' : `The user picked the direction "${asked.name}" (${asked.about}). It says what kind of video it is, not how it looks: that you invent.`,
-    recent.length ? `Videos you made for this user before. Make something clearly different, in idea and look:\n${recent.map((r) => `- ${r}`).join('\n')}` : '',
+    campaign ? `It is one video of the project "${campaign.name}"${campaign.brief ? `. What the project is about:\n<project>\n${campaign.brief}\n</project>` : '.'}` : '',
+    series ? styleForPlan(series.name, series) : mine?.recipe ? `The user's own style "${mine.name}", keep to it: ${mine.recipe}` : ['auto', 'own'].includes(options.style) ? '' : `The user picked the direction "${asked.name}" (${asked.about}). It says what kind of video it is, not how it looks: that you invent.`,
+    recent.length ? `${series ? 'Videos there are in this series already. The look stays; the idea, the story, the opening and what the scenes show must be clearly different:' : 'Videos you made for this user before. Make something clearly different, in idea and look:'}\n${recent.map((r) => `- ${r}`).join('\n')}` : '',
     sells ? SHOP_RULES : '',
     skills.length ? `What our editors know about this kind of video (take what helps the idea; the wish and the facts come first):\n${skills.map((s) => `- ${s.name}: ${s.plan}`).join('\n')}` : '',
     `Today is ${new Date().toISOString().slice(0, 10)}.`,
@@ -177,7 +180,7 @@ function request({ files, prep, seen, wish, options, shop, link, styles = [], ch
     link?.name ? `From the product link the user gave: ${JSON.stringify({ name: link.name, text: link.text, price: link.price, was: link.was, currency: link.currency, brand: link.brand })}. Its photos are among the files.` : '',
     options.products?.length ? `Typed by the user, exact: ${JSON.stringify(options.products)}` : '',
     `<files>\n${describeFiles({ files, prep, seen }) || '(no files)'}\n</files>`,
-    previous ? `<current_plan>\n${JSON.stringify(previous)}\n</current_plan>` : '',
+    previous ? `<current_plan>\n${JSON.stringify({ ...previous, used: undefined })}\n</current_plan>` : '',
     change ? `Change the plan like this and keep everything else: ${change}` : '',
   ];
   return lines.filter(Boolean).join('\n\n');
@@ -257,27 +260,26 @@ async function inLanguage(json, { model, job, options, wish = '' }) {
  * The skills for a video, by what the wish means and not only by its words: Lune reads the list and
  * chooses (a fraction of a paisa). Those found by their words fill up; without Lune they are all there is.
  */
-async function editorSkills(text, job) {
-  const words = (await skillsForRequest(text, 'editor', 2)).filter((s) => s.plan), all = (await skillsFor('editor')).filter((s) => s.plan);
-  if (!hasLune() || all.length < 3 || text.trim().length < 12) return words;
-  try {
-    const { json } = await askLune({
-      job, spare: true, maxTokens: 120, timeout: 25_000, patience: 5000, schema: obj({ numbers: { type: 'array', items: { type: 'integer' }, maxItems: 3 } }),
-      system: 'You choose what knowledge helps to make a video. Give the numbers of the two or three entries that help most with what this video is about and how it should feel. An entry for one kind of video (a sale, a festival, a year in review) only when the wish is exactly that. None fits: an empty list.',
-      input: [{ type: 'text', text: `The wish: ${text.slice(0, 1500)}\n\n${all.map((s, i) => `${i + 1}. ${s.name}: ${s.about}`).join('\n')}` }],
-    });
-    const chosen = (Array.isArray(json.numbers) ? json.numbers : []).map((n) => all[n - 1]).filter(Boolean);
-    return [...new Set([...words.slice(0, 1), ...chosen, ...words])].slice(0, 3);
-  } catch (err) {
-    if (!(err instanceof AiBusy)) console.warn('ai: skills not chosen', err.message);
-    return words;
-  }
+async function editorSkills({ userId, campaign, skillUse = [], skillOff = [] }, text, job) {
+  const words = (await chooseSkills({ userId, text, place: 'editor', most: 2, use: skillUse, off: skillOff, campaign })).filter((s) => s.plan), all = (await skillsFor('editor')).filter((s) => s.plan && !skillOff.includes(s.id));
+  // (what the user chose, or made themselves, always stays; the library fills up to three)
+  const theirs = words.filter((s) => s.why !== 'library'), library = words.filter((s) => s.why === 'library');
+  const chosen = all.length < 3 || text.trim().length < 12 ? [] : await skillsByMeaning(all, text, { job, most: 3, patience: 5000, timeout: 25_000 });
+  const out = [];
+  for (const s of [...theirs, ...library.slice(0, 1), ...chosen, ...library]) if (out.length < Math.max(3, theirs.length) && !out.some((o) => o.id === s.id)) out.push({ why: 'library', ...s });
+  await countUse(out);
+  return out;
 }
 
+const LOOKS = /\b(colou?rs?|palette|fonts?|look|style|theme|rang|dark|light|bright)\b|रंग/i;
 /** Ask for a plan. ctx: { files, prep, seen, wish, options, shop, link, styles }. */
 export async function makePlan(ctx, { model, job, change, previous, lite }) {
-  if (lite) ctx = { ...ctx, strict: true };
-  const skills = await editorSkills(`${ctx.wish || ''} ${change || ''}`, job);
+  const own = (ctx.styles || []).find((s) => s.id === ctx.options.style);
+  // the look of the project's style, or of a style the user saved: it is kept, the idea is new
+  // (whoever asks for other colours in this one video gets them)
+  const series = LOOKS.test(change || '') ? null : ctx.campaign?.style || (own?.data ? { name: own.name, ...cleanStyle(own.data) } : null);
+  ctx = { ...ctx, series, ...(lite ? { strict: true } : {}) };
+  const skills = await editorSkills(ctx, `${ctx.wish || ''} ${change || ''} ${ctx.campaign?.brief || ''}`, job);
   const sells = hasShop({ ...ctx, change }) || !!previous?.products?.length, tuned = hasAiMusic() && ctx.options.music !== 'off' && !ctx.files.some((f) => f.role === 'music');
   // Lune High is paid by the scene: as many as the price of this length covers. Footage and the user's own voice set their own number.
   const most = lite || previous || ctx.files.some((f) => ['video', 'audio'].includes(f.kind) && !['like', 'music'].includes(f.role)) ? 0 : ctx.options.seconds ? Math.min(14, Math.max(4, Math.round(ctx.options.seconds / 4.3))) : 7;
@@ -298,12 +300,13 @@ export async function makePlan(ctx, { model, job, change, previous, lite }) {
     json = await inLanguage(json, { model, job, options: ctx.options, wish: ctx.wish });
   }
   // (what the skills say goes on to whoever draws the scenes)
-  const craft = [...new Set(skills.map((s) => s.plan))].join(' ').slice(0, 1200), known_ = (p) => (craft ? { ...p, craft } : p);
+  const craft = [...new Set(skills.map((s) => s.plan))].join(' ').slice(0, 1200), known_ = (p) => ({ ...p, ...(craft ? { craft } : {}), ...(skills.length ? { used: usedOf(skills) } : {}) });
   if (!previous?.products) return known_(cleanPlan(json, ctx));
   const known = numbersIn(ctx), said = numbersOf(change);
   for (const n of [...said, ...previous.products.flatMap((p) => [p.price, p.was]), previous.offer?.percent]) if (n) known.add(n);
   const plan = cleanPlan(settled(json, previous, change), { ...ctx, known, cutoutBefore: previous.cutout });
   if (craft) plan.craft = craft;
+  if (skills.length) plan.used = usedOf(skills);
   for (const k of ['shop', 'phone', 'whatsapp', 'address', 'website']) if (previous[k] !== undefined && !asked(plan.facts[k], change)) plan.facts[k] = previous[k];
   return plan;
 }
@@ -342,7 +345,7 @@ export async function remakeScene(ctx, plan, id, wish, { model, job, lite }) {
 }
 
 /** The plan without what only our code uses. */
-export const forModel = ({ facts, hooks: _h, hook: _k, asked: _a, ...plan }) => ({ ...plan, ...(facts.products.length || facts.shop || facts.phone || facts.offer?.text ? facts : {}) });
+export const forModel = ({ facts, hooks: _h, hook: _k, asked: _a, used: _u, ...plan }) => ({ ...plan, ...(facts.products.length || facts.shop || facts.phone || facts.offer?.text ? facts : {}) });
 
 // ---- checking ----------------------------------------------------------------------------------
 
@@ -351,10 +354,11 @@ const number = (v, min, max, or = 0) => (Number.isFinite(Number(v)) ? Math.min(m
 const money = (v) => { const n = Math.round(Number(v) * 100) / 100; return n > 0 && n < 1e9 ? n : 0; };
 
 /** Every number the user's own material contains: typed, written in a picture, said, or on the linked page. */
-export function numbersIn({ wish = '', prep = [], seen = {}, link, options = {}, shop }) {
+export function numbersIn({ wish = '', prep = [], seen = {}, link, options = {}, shop, campaign }) {
   const out = new Set();
   const take = (t) => { for (const [m] of String(t).replace(/[०-९]/g, (d) => '०१२३४५६७८९'.indexOf(d)).matchAll(/\d[\d,]*(?:\.\d+)?/g)) out.add(Number(m.replace(/,/g, ''))); };
   take(wish);
+  take(campaign?.brief || '');
   for (const p of prep) for (const g of p.segments || []) take(g.text);
   for (const s of Object.values(seen)) { (s.words || []).forEach(take); (s.prices || []).forEach((p) => { out.add(p.price); if (p.was) out.add(p.was); }); }
   if (link) { out.add(link.price); out.add(link.was); take(link.text); }
@@ -638,12 +642,15 @@ export function cleanPlan(raw, ctx) {
   // a typed price is settled
   plan.questions = plan.questions.filter((q) => !products.some((p) => q.about === `${p.id}.price` && p.from === 'typed'));
   const mine = (ctx.styles || []).find((s) => s.id === ctx.options.style);
-  if (mine) plan.style = mine.base;
+  const base = ctx.series?.base !== 'own' && ctx.series?.base;
+  if (base) plan.style = base;
+  else if (mine) plan.style = mine.base;
   else if (ctx.options.style !== 'auto' && AI_STYLES.some((s) => s.id === ctx.options.style)) plan.style = ctx.options.style;
   if (!ctx.files.some((f) => f.role === 'music') && (plan.music === 'own' || (ctx.options.music === 'ai' && plan.music === 'none'))) plan.music = styleOf(plan.style).music[0];
   const tune = words(raw.tune, MAX_TUNE);
   if (tune) plan.tune = tune;
   if (raw.look || (ctx.strict && raw.scenes?.some((x) => x.shows))) plan.look = cleanLook(raw.look || {}, plan.style, (ctx.styles || []).find((s) => s.id === ctx.options.style), plan.language, ctx.strict ? ctx.wish || ' ' : '');
+  if (plan.look && ctx.series) plan.look = keepStyle(plan.look, ctx.series, plan.language);
   // ("Kiran, a boy with ...": a child is drawn as one)
   for (const p of plan.look?.people || []) if (!p.old && !p.beard && (raw.scenes || []).some((x) => new RegExp(`\\b${p.name}\\b(?:,| is| -)? (?:a |an |the )?(?:\\w+ ){0,3}(?:boy|girl|child|kid)\\b`, 'i').test(x?.shows || ''))) p.child = true;
   plan.cutout = wantsCutout(raw.cutout, plan.style, ctx);

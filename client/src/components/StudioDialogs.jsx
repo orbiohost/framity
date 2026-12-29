@@ -15,11 +15,11 @@ export function StudioDialogsProvider({ children }) {
   // false, or { file }: the video already picked (home page drop area), if any
   const [upload, setUpload] = useState(false);
 
-  // accepts a File, { file }, or nothing (also a click event, when used as onClick)
+  // accepts a File, { file, campaignId }, or nothing (also a click event, when used as onClick)
   const openUpload = (arg) => {
     if (arg instanceof File) return setUpload({ file: arg });
     const opts = arg && !arg.nativeEvent ? arg : {};
-    setUpload({ file: opts.file instanceof File ? opts.file : null });
+    setUpload({ file: opts.file instanceof File ? opts.file : null, campaignId: opts.campaignId });
   };
 
   // picking a template goes straight to the upload step with it applied
@@ -35,7 +35,7 @@ export function StudioDialogsProvider({ children }) {
       <TemplatesDialog open={templatesOpen} onOpenChange={setTemplatesOpen} onChoose={choose} />
       {upload && (
         <div className="font-apple text-white">
-          <UploadModal initialFile={upload.file} onClose={() => setUpload(false)} />
+          <UploadModal initialFile={upload.file} campaignId={upload.campaignId} onClose={() => setUpload(false)} />
         </div>
       )}
     </StudioContext.Provider>

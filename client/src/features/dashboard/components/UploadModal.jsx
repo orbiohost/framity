@@ -25,11 +25,12 @@ import {
 import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/select';
 import { useUpgrade } from '@/features/billing/UpgradeDialog';
-import { isStorageFull } from '@/lib/api';
+import { api, isStorageFull } from '@/lib/api';
 import { CaptionFontFaces } from '@/features/captions/CaptionText';
 import { clearPendingTemplate, pendingTemplate } from '@/features/captions/pendingTemplate';
 import { TemplatePreview } from '@/features/captions/TemplatePreview';
 import { TRANSCRIBE_ACCEPT, isTranscribable, mediaKindOf } from '@/features/studio/formats';
+import { toast } from '@/components/ui/dialogs';
 import { dashboardApi } from '../api';
 
 const ACCEPTED_TYPES = TRANSCRIBE_ACCEPT;
@@ -68,7 +69,7 @@ const formatDuration = (seconds) => {
 const whole = (n) => Math.max(0, Math.floor(n + 1e-6)).toLocaleString('en-IN');
 
 /** Two steps: choose a video, then say how it should be captioned. initialFile skips step one. */
-export function UploadModal({ onClose, initialFile = null }) {
+export function UploadModal({ onClose, initialFile = null, campaignId = null }) {
   const router = useRouter();
   const prefs = useMemo(loadPrefs, []);
 
@@ -183,6 +184,8 @@ export function UploadModal({ onClose, initialFile = null }) {
           template?.id,
         );
         clearPendingTemplate();
+        // (not moved: it still is among the videos, and can be moved by hand)
+        if (campaignId) await api('/api/campaigns/move', { method: 'POST', body: { to: campaignId, videos: [{ kind: 'captions', id: project.id }] } }).catch((e) => toast.error(e.message));
         setProgress({ phase: 'done', fraction: 1, total: file.size });
         router.push(`/studio/open/${project.id}`);
         return;

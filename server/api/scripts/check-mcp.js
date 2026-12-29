@@ -51,6 +51,8 @@ const { LAYER_CATALOG_KINDS } = await import('../src/lib/mcp/layerTools.js');
 const { FONT_FAMILIES, GPU_TRANSITIONS, TRANSITIONS, TRANSITION_CATEGORIES } = await import('@framity/shared/studio/catalog');
 const { presetAnimators } = await import('@framity/shared/studio/textAnimator');
 const { REQUESTS } = await import('./mcp-requests.js');
+const { SEEN, UNSEEN } = await import('./tool-requests.js');
+const { ALWAYS } = await import('../src/lib/mcp/findTools.js');
 
 const tokenScopes = ['read', 'write']; // what the test's connection may do
 /** Where a value does not fit a schema: wrong names, types and choices. */
@@ -108,10 +110,12 @@ const TABLES = {
   studioProject: {
     findUnique: ({ where }) => later(rows.get(keyOf(where)) || null),
     create: ({ data }) => { rows.set(data.clientId, data); return later(data); },
+    findMany: ({ where = {} } = {}) => later([...rows.values()].filter((r) => (where.campaignId?.not === null ? !!r.campaignId : where.campaignId === undefined || r.campaignId === where.campaignId))),
+    updateMany: ({ where, data }) => { const row = rows.get(where.clientId); if (row) rows.set(where.clientId, { ...row, ...data }); return later({ count: row ? 1 : 0 }); },
     update: ({ where, data }) => { const row = { ...rows.get(keyOf(where)), ...data }; rows.set(keyOf(where), row); return later(row); },
   },
   studioCheckpoint: { findFirst: async () => ({ id: 'c' }) },
-  folder: memory.table('folder'), file: {},
+  folder: memory.table('folder'), file: {}, campaign: memory.table('campaign'), campaignStyle: memory.table('campaignStyle'), userSkill: memory.table('userSkill'), aiEdit: memory.table('aiEdit'), aiRequest: memory.table('aiRequest'),
 };
 for (const [name, value] of Object.entries(TABLES)) Object.defineProperty(prisma, name, { value });
 
@@ -1774,13 +1778,37 @@ await check(`${REQUESTS.length} everyday requests find the right tool in the fir
   const missed = REQUESTS.map(([goal, ...want]) => ({ goal, want, got: searchTools(list, goal, 3).map((f) => f.tool.name) })).filter(({ want, got }) => !want.some((w) => got.includes(w)));
   assert.deepEqual(missed.map((m) => `${m.goal}: ${m.got.join(', ')} (not ${m.want.join(' / ')})`), []);
 });
+await check(`${SEEN.length + UNSEEN.length} requests in English, Hinglish and Hindi: find_tools leads with a tool that does it`, async () => {
+  // through find_tools itself, with its skills. UNSEEN was never used to choose the words: it is what a new request can expect
+  const score = async (list) => { const missed = []; for (const { goal, want } of list) { const got = (await call('find_tools', { goal })).tools.slice(0, 3).map((t) => t.tool); if (!want.some((w) => got.includes(w))) missed.push(`${goal}: ${got.join(', ')}`); } return missed; };
+  const seen = await score(SEEN), unseen = await score(UNSEEN);
+  assert.ok(seen.length <= SEEN.length * 0.05, `${seen.length} of ${SEEN.length} missed: ${seen.join(' | ')}`);
+  assert.ok(unseen.length <= UNSEEN.length * 0.1, `${unseen.length} of ${UNSEEN.length} missed: ${unseen.join(' | ')}`);
+});
+await check('campaigns for connected apps: a new video in one gets its style, and own skills are found', async () => {
+  const one = await call('create_project', { name: 'First', aspect: '9:16', campaign: 'Diwali sale' });
+  assert.ok(one.new_campaign && one.campaign.style === null);
+  await call('add_text', { project_id: one.project_id, text: 'Diwali', start: 0, duration: 3, style: { font: 'Anton', color: '#ffcc00', size: 120 } });
+  assert.match((await call('save_style', { project_id: one.project_id, campaign: 'diwali SALE' })).style, /#ffcc00[\s\S]*Anton/i);
+  const two = await call('create_project', { name: 'Second', campaign: one.campaign.campaign_id });
+  assert.ok(!two.new_campaign && /#ffcc00/i.test(two.campaign.style), JSON.stringify(two.campaign));
+  assert.equal((await call('get_project', { project_id: two.project_id })).campaign.name, 'Diwali sale');
+  assert.equal((await call('get_campaign', { campaign_id: one.campaign.campaign_id })).videos.length, 2);
+  assert.equal((await call('duplicate_project', { project_id: two.project_id })).error, null);
+  assert.equal((await call('list_campaigns', {})).campaigns[0].videos, 3);
+  const { skill } = await call('save_skill', { name: 'My reels', words: ['chai reel'], text: '- Yellow captions\n- Hook in two seconds' });
+  assert.match((await call('find_tools', { goal: 'make a chai reel' })).steps.how, /Yellow captions/);
+  assert.match((await call('use_skill', { skill })).how, /Yellow captions/);
+  assert.equal((await call('get_guide', { topic: 'start' })).skills_of_the_user.list[0].skill, skill);
+  assert.match((await call('save_skill', { name: 'Long', text: 'word '.repeat(2000) })).error, /too long/);
+});
 await check('initialize and tools/list', async () => {
   const { instructions } = await rpc('initialize', {});
   assert.ok(instructions.length < 2000, `the instructions are ${instructions.length} characters: apps cut them after 2,048`);
   for (const [name] of instructions.matchAll(/\b[a-z]+(?:_[a-z]+)+\b/g)) assert.ok(TOOLS_BY_NAME.has(name), `${name} in the instructions is not a tool`);
   const { tools } = await rpc('tools/list');
   assert.equal(tools.length, TOOLS.length - 1); // use_tool is for the short list
-  assert.equal(tools.filter((t) => t._meta?.['anthropic/alwaysLoad']).length, 12);
+  assert.equal(tools.filter((t) => t._meta?.['anthropic/alwaysLoad']).length, ALWAYS.length);
 });
 await check('the reported session from start to end, with 10 edits sent at once', async () => {
   const { project_id } = await call('create_project', { name: 'Check', aspect: '9:16', resolution: '1080p', fps: 30 });

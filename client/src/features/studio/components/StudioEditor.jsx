@@ -777,6 +777,14 @@ function Workspace() {
   const isAdmin = useAuth().user?.role === 'admin';
   const assistantOn = useAssistantOn();
   useLayoutEffect(() => { useStudio.setState({ assistantOn }); }, [assistantOn]);
+  // an idea on the AI Editor's page comes here with ?ask=…: the Assistant opens with the words, they are not sent
+  useEffect(() => {
+    const ask = assistantOn && new URLSearchParams(window.location.search).get('ask');
+    if (!ask) return;
+    window.history.replaceState(null, '', window.location.pathname);
+    useStudio.setState({ assistantAsk: ask.slice(0, 1000) });
+    useStudio.getState().showPanel('assistant');
+  }, [assistantOn]);
   const TOOLS = assistantOn ? ALL_TOOLS : ALL_TOOLS.filter(([x]) => x !== 'assistant');
   const tool = TOOLS.some(([x]) => x === picked) ? picked : 'media'; // (the Assistant can be switched off while it is open)
   // phones: back (the app's, the browser's, the arrow) closes what is open before it leaves the project

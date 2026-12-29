@@ -18,14 +18,14 @@ export const MODELS = [
 ];
 export const modelName = (id) => MODELS.find((m) => m.id === id)?.name || 'Lune High';
 
-export function ModelSwitch({ value, onChange, prices, seconds, high, onLocked }) {
+export function ModelSwitch({ value, onChange, prices, seconds, high, onLocked, kind = 'video' }) {
   return (
     <div className="aie-models" role="group" aria-label="AI model">
       {MODELS.map((m) => {
         const locked = m.id === 'high' && !high;
         return (
           <button key={m.id} type="button" aria-pressed={value === m.id} title={locked ? 'Lune High comes with every paid plan' : m.about} onClick={() => (locked ? onLocked() : onChange(m.id))}>
-            {locked && <Lock className="w-3 h-3" aria-hidden />}{m.name}<small>{priceAt(prices[m.id], 'video', seconds)}<span className="sr-only"> credits a video</span></small>
+            {locked && <Lock className="w-3 h-3" aria-hidden />}{m.name}<small>{priceAt(prices[m.id], kind, seconds)}<span className="sr-only"> credits a video</span></small>
           </button>
         );
       })}

@@ -6,19 +6,27 @@ import { searchTools } from './finder.js';
 import { GUIDE_TOPICS, STYLES, guide } from './guides.js';
 import { obj, oneOf, str } from './helpers.js';
 import { jobSteps, styleParts } from '../ai/skills/own.js';
-import { changedTexts, skillsForRequest, skillsFor } from '../ai/skills/store.js';
+import { chooseSkills, mineFor } from '../ai/skills/mine.js';
+import { changedTexts, skillsFor } from '../ai/skills/store.js';
+import { namesIn } from '../ai/skills/calls.js';
 import { blanksOf } from './skillTools.js';
+
+/** Tools a skill can be about: the search may not see that "a sad song" is one of them. */
+const TOOL_OF_SKILL = new Set(['add_ai_music', 'add_voiceover', 'make_captions', 'cut_out_photo', 'track_video', 'animate_clips', 'apply_brand_kit', 'add_reel_template', 'search_storage', 'detect_beats', 'find_speakers']);
 
 /** The skill for a whole job: steps with their tools, or how it is done well. */
 const jobOf = (s) => {
   const steps = s.type === 'job' ? jobSteps(s.text) : null;
-  return { job: s.name, ...(steps ? { in_order: steps } : { how: s.text }), ...(s.recipe ? { ready_made: `One call of use_skill makes it: skill "${s.id}", fill: ${blanksOf(s.recipe).join('; ')}` } : {}) };
+  return { job: s.name, ...(s.mine ? { from: 'a skill the user wrote: follow it first' } : {}), ...(steps ? { in_order: steps } : { how: s.text }), ...(s.recipe ? { ready_made: `One call of use_skill makes it: skill "${s.id}", fill: ${blanksOf(s.recipe).join('; ')}` } : {}) };
 };
 
+/** The topics everybody is told to read first: the skills have to be seen there too. */
+const LISTS_SKILLS = new Set(['start', 'creative']);
 /** What use_skill has: the ones with ready-made steps, and the ones that say how it is done well. */
-async function skillList() {
+async function skillList(userId) {
   const all = (await skillsFor('apps')).filter((s) => s.type === 'skill'), line = (s) => ({ skill: s.id, about: s.about });
-  return { ready_made: all.filter((s) => s.recipe).map(line), more_skills: { how: 'use_skill with the id and without fill gives the instructions', list: all.filter((s) => !s.recipe).map(line) } };
+  const own = await mineFor(userId);
+  return { ...(own.length ? { skills_of_the_user: { how: 'They come before all others: read them with use_skill and its id', list: own.map(line) } } : {}), ready_made: all.filter((s) => s.recipe).map(line), more_skills: { how: 'use_skill with the id and without fill gives the instructions', list: all.filter((s) => !s.recipe).map(line) } };
 }
 
 export const findTools = (allTools) => {
@@ -31,10 +39,12 @@ export const findTools = (allTools) => {
       scope: 'read',
       inputSchema: obj({ goal: { type: 'string', description: 'What you want to do, in a few words' } }, ['goal']),
       annotations: { readOnlyHint: true },
-      run: async (_u, a) => {
+      run: async (user, a) => {
         const goal = str(a.goal, 'goal', 500);
-        const found = searchTools(listed(), goal);
-        const [job, also] = await skillsForRequest(goal, 'apps', 2);
+        const [job, also] = await chooseSkills({ userId: user?.id, text: goal, place: 'apps', most: 2 });
+        // what the skill for exactly this works with comes first; a whole job has its steps for that
+        const uses = job?.type === 'skill' ? namesIn(job.text).filter((n) => TOOL_OF_SKILL.has(n)).slice(0, 1) : [];
+        const found = searchTools(listed(), goal, 6, uses);
         return {
           ...(job ? { steps: jobOf(job) } : {}),
           ...(also?.type === 'skill' ? { also_fits: { skill: also.id, about: also.about, how: 'use_skill with this id and without fill says how it is done well' } } : {}),
@@ -54,10 +64,10 @@ export const findTools = (allTools) => {
       scope: 'read',
       inputSchema: obj({ topic: { type: 'string', enum: GUIDE_TOPICS }, style: { type: 'string', enum: STYLES.map((s) => s.id), description: 'With topic "style": only this direction' } }),
       annotations: { readOnlyHint: true },
-      run: async (_u, a) => {
+      run: async (user, a) => {
         const topic = a.topic === undefined ? undefined : oneOf(a.topic, GUIDE_TOPICS, 'topic'), style = a.style === undefined ? undefined : oneOf(a.style, STYLES.map((s) => s.id), 'style');
         const changed = new Map([...(await changedTexts())].map(([id, c]) => [id, c && { ...c, parts: styleParts(c.text) }]));
-        return { ...guide(topic, style, changed), ...(topic ? {} : await skillList()) };
+        return { ...guide(topic, style, changed), ...(topic && !LISTS_SKILLS.has(topic) ? {} : await skillList(user?.id)) };
       },
     },
     {
@@ -81,8 +91,8 @@ function firstPart(text) {
 
 /** For apps that take few tools: the everyday ones; use_tool reaches the others. */
 export const SHORT_LIST = [
-  'find_tools', 'get_guide', 'use_tool', 'list_projects', 'get_project', 'get_editor_state', 'list_catalog', 'create_project', 'get_frames', 'batch_edit', 'add_text', 'add_shape', 'add_motion', 'add_scene',
-  'add_media', 'add_media_clip', 'add_voiceover', 'add_music', 'add_sfx', 'update_clip', 'animate_clips', 'set_keyframes', 'set_transition', 'delete_clips', 'make_captions', 'get_transcript', 'review_video',
+  'find_tools', 'get_guide', 'use_skill', 'use_tool', 'list_projects', 'get_project', 'get_editor_state', 'list_catalog', 'create_project', 'get_frames', 'batch_edit', 'add_text', 'add_shape', 'add_motion', 'add_scene',
+  'add_media', 'add_media_clip', 'add_voiceover', 'add_music', 'add_ai_music', 'add_sfx', 'apply_brand_kit', 'update_clip', 'animate_clips', 'set_keyframes', 'set_transition', 'delete_clips', 'make_captions', 'get_transcript', 'review_video',
 ];
 /** Apps that load tools only when needed keep these at hand from the start. */
-export const ALWAYS = ['find_tools', 'get_guide', 'list_projects', 'get_project', 'list_catalog', 'get_frames', 'batch_edit', 'add_text', 'add_scene', 'add_voiceover', 'update_clip', 'review_video'];
+export const ALWAYS = ['find_tools', 'get_guide', 'use_skill', 'list_projects', 'get_project', 'list_catalog', 'get_frames', 'batch_edit', 'add_text', 'add_scene', 'add_voiceover', 'add_ai_music', 'apply_brand_kit', 'update_clip', 'review_video'];

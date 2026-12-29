@@ -2151,6 +2151,11 @@ button:is([aria-checked='true'], [aria-pressed='true']) > .st-solo-box::after { 
 .st-as-ideas { display: flex; flex-wrap: wrap; gap: 5px; padding: 4px 10px 8px; }
 .st-as-idea { min-height: 26px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--s-line); font-size: 11.5px; line-height: 1.35; text-align: left; color: var(--s-dim); transition: color .15s, border-color .15s; }
 .st-as-idea:hover:not(:disabled) { color: var(--s-text); border-color: var(--s-line-strong); }
+.st-as-better { flex: 1 1 100%; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--s-line); text-align: left; font-size: 11.5px; line-height: 1.4; color: var(--s-dim); transition: border-color .15s; }
+.st-as-better:hover:not(:disabled) { border-color: var(--s-line-strong); }
+.st-as-better b { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 500; color: var(--s-text); }
+.st-as-better em { flex-shrink: 0; font-style: normal; font-weight: 400; color: var(--s-faint); }
+.st-as-used { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--s-faint); }
 .st-as-box { margin: 0 10px 10px; padding: 6px; border-radius: 10px; border: 1px solid var(--s-line-strong); background: var(--s-bg); }
 .st-as-box:focus-within { border-color: var(--s-accent); }
 .st-as-about { display: flex; flex-wrap: wrap; gap: 4px; padding: 1px 1px 5px; }

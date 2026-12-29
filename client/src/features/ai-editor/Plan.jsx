@@ -93,6 +93,7 @@ export function Plan({ edit, setEdit, thumbs, home, onCancel }) {
           <div className="min-w-0">
             <h2 id="aie-plan" className="text-[19px] font-semibold truncate">{plan.title}</h2>
             <p className="mt-0.5 text-[13px] text-white/55">{!look && `${styleOf(plan.style).name} · `}{clock(plan.seconds)} · {plan.scenes.length} scenes{!ideas.length && plan.why && `. ${plan.why}`}</p>
+            {(edit.campaign || plan.used?.length > 0) && <p className="mt-0.5 text-[12.5px] text-white/45">{[edit.campaign && `Project: ${edit.campaign.name}${edit.campaign.style ? `, in the style “${edit.campaign.style}”` : ''}`, plan.used?.length > 0 && `Skills: ${plan.used.map((s) => s.name).join(', ')}`].filter(Boolean).join(' · ')}</p>}
           </div>
         </div>
 

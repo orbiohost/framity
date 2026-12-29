@@ -29,6 +29,7 @@
     "check:skills": "node api/scripts/check-skills.js",
     "check:sharing": "node api/scripts/check-sharing.js",
     "check:accounts": "node api/scripts/check-accounts.js",
+    "check:campaigns": "node api/scripts/check-campaigns.js",
     "gpu:deploy": "node worker/start.js modal_cli.py deploy modal_app.py"
   },
   "dependencies": {

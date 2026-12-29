@@ -64,7 +64,7 @@ Object.assign(process.env, { CUEITO_API_KEY: 'check', CUEITO_BASE_URL: `http://1
 const { prisma } = await import('../src/db.js');
 const { tables, table } = memoryDb();
 const defaults = { aiEdit: { status: 'draft', progress: 0, tries: 0, cost: 0, minutes: 0, charged: false, free: false, hidden: false, parentId: null, claimedAt: null, prepStatus: 'done', updatedAt: new Date() } };
-for (const name of ['user', 'plan', 'appSetting', 'setting', 'aiEdit', 'aiSpend', 'aiProfile', 'usageEvent', 'studioProject', 'studioCheckpoint', 'studioMedia', 'storageFile', 'project', 'folder', 'file', 'brandKit', 'brandAsset']) {
+for (const name of ['campaign', 'campaignStyle', 'userSkill', 'user', 'plan', 'appSetting', 'setting', 'aiEdit', 'aiSpend', 'aiProfile', 'usageEvent', 'studioProject', 'studioCheckpoint', 'studioMedia', 'storageFile', 'project', 'folder', 'file', 'brandKit', 'brandAsset']) {
   const t = table(name), make = t.create;
   if (defaults[name]) t.create = (q) => make({ data: { ...defaults[name], ...q.data } });
   Object.defineProperty(prisma, name, { value: t, configurable: true });

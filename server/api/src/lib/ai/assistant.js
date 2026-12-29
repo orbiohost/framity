@@ -39,7 +39,9 @@ import { JOB_NAMES, JOB_TOOLS, runJob } from './liteJobs.js';
 import { isAbout, lookAtFootage, soundOf, speechOf, unseen } from './sight.js';
 import { SUMMARY_MOST, SUMMARY_SHORT, addSeen, seenIn, summaryOf } from '../projectSummary.js';
 import { callOf, namesIn } from './skills/calls.js';
-import { skillsForRequest } from './skills/store.js';
+import { chooseSkills, countUse, skillsByMeaning, usedOf } from './skills/mine.js';
+import { skillsFor } from './skills/store.js';
+import { campaignNote, campaignOf } from '../campaigns.js';
 import { dayOf } from './spend.js';
 import { blanksOf } from '../mcp/skillTools.js';
 
@@ -102,7 +104,7 @@ const SYSTEM = `You are the assistant inside Framity Studio, a video editor. You
  */
 export function skillNote(skills, lite) {
   if (!skills.length) return '';
-  const one = (s) => `## ${s.name}\n${lite ? s.lite : s.text}${s.recipe ? `\nReady-made steps: one call of use_skill with {"skill":"${s.id}","fill":{…}}. Blanks: ${blanksOf(s.recipe).join('; ')}. Use it when this has to be made new, not to change what is there. Leave out what the user didn't say.` : ''}`;
+  const one = (s) => `## ${s.name}${s.mine ? ' (the user\'s own way of working)' : ''}\n${lite ? s.lite : s.text}${s.recipe ? `\nReady-made steps: one call of use_skill with {"skill":"${s.id}","fill":{…}}. Blanks: ${blanksOf(s.recipe).join('; ')}. Use it when this has to be made new, not to change what is there. Leave out what the user didn't say.` : ''}`;
   const calls = lite ? '' : callsFor(skills);
   return `\n\nHow our editors do this well. Follow it where it fits. The user's own words come first, and do nothing they didn't ask for:\n${skills.map(one).join('\n')}${calls ? `\n(Run these with use_tool or inside batch_edit, no need for find_tools:\n${calls})` : ''}`;
 }
@@ -155,7 +157,7 @@ const running = (j) => j.status === 'working' || j.status === 'ask';
 /** The name users see: 'high' or 'lite'. Google's model doing Lite's work ("... lite") counts as Lite. */
 const levelOf = (r) => (r.high ?? /^gemini(?!.*lite)/.test(r.model || '') ? 'high' : 'lite');
 /** The steps of a row, with its plan and the moment that shows the change in front of them. */
-const planned = (r) => { const all = Array.isArray(r.steps) ? r.steps : parseJson(r.steps, []); return { plan: r.plan || all.filter((s) => s.plan).map((s) => s.text), moment: r.moment ?? all.find((s) => s.moment !== undefined)?.moment, phase: r.phase, steps: all.filter((s) => !s.plan && s.moment === undefined) }; };
+const planned = (r) => { const all = Array.isArray(r.steps) ? r.steps : parseJson(r.steps, []); return { plan: r.plan || all.filter((s) => s.plan).map((s) => s.text), moment: r.moment ?? all.find((s) => s.moment !== undefined)?.moment, used: r.skills?.[0]?.name ? usedOf(r.skills) : all.find((s) => s.used)?.used || [], phase: r.phase, steps: all.filter((s) => !s.plan && !s.used && s.moment === undefined) }; };
 const out = (r) => ({
   id: r.id, status: r.status, text: r.text, reply: r.reply || '', error: r.error || '', ...planned(r), changed: r.changed,
   checkpoint: r.checkpoint || null, credits: r.credits || 0, undone: !!r.undone, model: levelOf(r), needsHigh: r.reply === NEEDS_HIGH || r.reply === NOT_DONE, ...(r.status === 'ask' ? { ask: r.ask } : {}),
@@ -216,7 +218,8 @@ export async function startAssist(user, ask, { admin = false, trial = null } = {
     if (mineNow.length >= AT_ONCE) throw badRequest(`${AT_ONCE} changes are being made in your other projects. Wait for one of them.`);
     if (!admin && (await spentBy(user.id)) >= settings.userDailyDollars) throw new HttpError(429, 'You have used the Assistant a lot today. It is back tomorrow; everything else works as usual.');
 
-    const picked = { lite: trial ? trial.skills : await skillsForRequest(ask.text, 'lite', 1), high: trial ? trial.skills : await skillsForRequest(ask.text, 'high', 2) };
+    const campaign = trial ? null : await campaignOf(user.id, ask.projectId), choose = (place, most) => chooseSkills({ userId: user.id, text: ask.text, place, most, use: ask.skills?.use, off: ask.skills?.off, campaign });
+    const picked = { lite: trial ? trial.skills : await choose('lite', 1), high: trial ? trial.skills : await choose('high', 2) };
     // (with ready-made steps Lune Lite does what it could not do by itself, at a fraction of the price)
     let limit = settings.requestCredits, mayHigh = true, wants = ask.mode !== 'auto' ? ask.mode : picked.lite.some((s) => s.recipe) ? 'lite' : fits(ask.text);
     if (!admin) {
@@ -233,13 +236,13 @@ export async function startAssist(user, ask, { admin = false, trial = null } = {
     if (!high) limit = Math.min(limit, settings.liteCredits);
     const row = await prisma.aiRequest.create({ data: { userId: user.id, projectId: ask.projectId, mode: ask.mode, text: ask.text, model: high ? GOOGLE_MODEL : settings.liteModel, ...(trial ? { trial: true, hidden: true } : {}) } });
     const j = {
-      id: row.id, userId: user.id, projectId: ask.projectId, text: ask.text, mode: ask.mode, picked, skills: [], trial: !!trial, high, canRise, mayHigh, limit, most, rate, admin, skip: 0,
+      id: row.id, userId: user.id, projectId: ask.projectId, text: ask.text, mode: ask.mode, picked, campaign, off: ask.skills?.off || [], skills: [], trial: !!trial, high, canRise, mayHigh, limit, most, rate, admin, skip: 0,
       status: 'working', steps: [], plan: [], phase: 'look', changed: 0, rounds: 0, reply: '', error: '', checkpoint: null, credits: 0, cost: 0, read: 0, again: 0, written: 0, at: Date.now(),
     };
     jobs.set(j.id, j);
     if (!admin) hold(j.id, user.id, canRise ? most : limit);
     const beat = setInterval(() => save(j), BEAT_MS);
-    work(user, project, ask, j, settings).catch((err) => {
+    work(user, project, ask, j, settings).then(() => countUse(j.skills)).catch((err) => {
       if (!(err instanceof HttpError)) console.error('ai: assistant failed', err);
       const why = err instanceof HttpError ? err.message : 'Something went wrong on our side. No credits were taken. Please try again.';
       Object.assign(j, { status: 'failed', credits: 0, error: j.changed ? `${why} What was changed so far is still there.` : why });
@@ -251,7 +254,7 @@ export async function startAssist(user, ask, { admin = false, trial = null } = {
 const save = (j) => prisma.aiRequest.update({
   where: { id: j.id },
   data: {
-    status: j.status, model: j.model, reply: j.reply || null, error: j.error || null, steps: JSON.stringify([...(j.moment === undefined ? [] : [{ moment: j.moment }]), ...j.plan.map((text) => ({ text, plan: true })), ...j.steps]), checkpoint: j.checkpoint, changed: j.changed, rounds: j.rounds,
+    status: j.status, model: j.model, reply: j.reply || null, error: j.error || null, steps: JSON.stringify([...(j.moment === undefined ? [] : [{ moment: j.moment }]), ...(j.skills.length ? [{ used: usedOf(j.skills) }] : []), ...j.plan.map((text) => ({ text, plan: true })), ...j.steps]), checkpoint: j.checkpoint, changed: j.changed, rounds: j.rounds,
     read: j.read, again: j.again, written: j.written, cost: j.cost, credits: j.credits, undone: !!j.undone, skills: j.skills.map((s) => s.id),
   },
 }).catch((err) => console.warn('ai: request not saved', err.message));
@@ -283,7 +286,7 @@ async function work(user, project, ask, j, settings) {
   // files that came with the request: they are in the project, not yet on the timeline
   const given = (ask.files || []).map((id) => start.media?.find((m) => m.id === id)).filter(Boolean);
   const files = given.length ? `\n\nThe user added with this request (in the project, not on the timeline yet; add_media_clip puts them there): ${given.map((m) => `"${m.name}" (media_id ${m.id}, ${m.type || m.kind}${m.duration ? `, ${Math.round(m.duration * 10) / 10} s` : ''})`).join('; ')}` : '';
-  const first = (note, list) => [{ type: 'user_input', content: [{ type: 'text', text: `${before ? `Earlier in this conversation:\n${before}\n\n` : ''}The project in short, as it is now (the request comes first):\n${summaryOf(start, seen, { max: j.high ? SUMMARY_MOST : SUMMARY_SHORT, parts: false })}\n\n${list}${known(j.high)}${files}\n\nThe user asks: ${ask.text}\n\n(Your closing answer is in ${languageOf(ask.text)}, not in the language of the video.)${skillNote(j.skills, !j.high)}${note}` }] }];
+  const first = (note, list) => [{ type: 'user_input', content: [{ type: 'text', text: `${before ? `Earlier in this conversation:\n${before}\n\n` : ''}The project in short, as it is now (the request comes first):\n${summaryOf(start, seen, { max: j.high ? SUMMARY_MOST : SUMMARY_SHORT, parts: false })}\n\n${list}${known(j.high)}${files}${j.campaign ? `\n\n${campaignNote(j.campaign)}` : ''}\n\nThe user asks: ${ask.text}\n\n(Your closing answer is in ${languageOf(ask.text)}, not in the language of the video.)${skillNote(j.skills, !j.high)}${note}` }] }];
   let seen = seenIn(project), sound = '';
   /** Speech, beats and pauses, as text. Inside a composition the times are others: left out. */
   const known = (high) => { const said = ask.comp ? '' : speechOf(start, ask, about.speech || large ? (high ? 9000 : 3000) : high ? 2500 : 900); return `${said ? `\n\n${said}` : ''}${sound ? `\n${sound}` : ''}`; };
@@ -464,6 +467,8 @@ async function work(user, project, ask, j, settings) {
   /** Lune High. */
   async function high() {
     j.skills = j.picked.high;
+    // a wish no skill has the words for ("make it go viral"): what it means decides
+    if (!j.skills.length && !j.trial && large) j.skills = (await skillsByMeaning((await skillsFor('high')).filter((s) => s.type === 'skill' && !j.off.includes(s.id)), ask.text, { job: j, most: 1, patience: 2500, timeout: 8000 })).map((s) => ({ ...s, why: 'library' }));
     await learn();
     const stage = withSeen(stageOf((await loadProject(user.id, ask.projectId)).doc, ask.comp)), ids = new Map(stage.clips.map((c) => [c.id, c.id]));
     const list = listOf(stage, ids, { time: ask.time || 0, selected: ask.selected || [], text: ask.text, range: ask.range, whole: large }, await cardFields(user, ask.projectId, stage));

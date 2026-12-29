@@ -9,7 +9,7 @@ process.env.GEMINI_API_KEY = 'check';
 await import('./load-env.js');
 const { prisma } = await import('../src/db.js');
 const { tables, table } = memoryDb();
-for (const name of ['user', 'setting', 'appSetting', 'aiSkill', 'aiRequest', 'aiEdit', 'aiSpend', 'studioProject', 'brandKit', 'usageEvent']) Object.defineProperty(prisma, name, { value: table(name), configurable: true });
+for (const name of ['campaign', 'campaignStyle', 'userSkill', 'user', 'setting', 'appSetting', 'aiSkill', 'aiRequest', 'aiEdit', 'aiSpend', 'studioProject', 'brandKit', 'usageEvent']) Object.defineProperty(prisma, name, { value: table(name), configurable: true });
 const rows = prisma.aiSkill; // what the database fills in by itself
 Object.defineProperty(prisma, 'aiSkill', { value: { ...rows, create: (q) => rows.create({ data: { enabled: true, sortOrder: null, content: null, draft: null, version: 0, versions: null, source: null, original: null, update: null, trials: null, ...q.data } }), upsert(q) { return tables.aiSkill.some((r) => r.id === q.where.id) ? rows.update({ ...q, data: q.update }) : this.create({ data: q.create }); } } });
 
