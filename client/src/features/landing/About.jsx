@@ -30,7 +30,7 @@ const PRINCIPLES = [
     icon: ShieldCheck,
     tint: 'bg-ios-teal',
     title: 'Your videos stay yours',
-    text: 'Uploaded source videos are deleted automatically after a short retention window. Your captions and exports stay until you remove them.',
+    text: 'On paid plans your videos stay until you delete them. On the Free plan, source videos of caption projects are deleted after 7 days. Captions and exports stay until you remove them.',
   },
 ];
 

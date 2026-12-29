@@ -90,7 +90,7 @@ export const MORE_FAQS = [
   },
   {
     q: 'What happens to my uploaded videos?',
-    a: 'Uploaded source videos are deleted automatically after a short retention window. Your captions, styles and finished exports stay in your projects until you delete them.',
+    a: 'On a paid plan they stay until you delete them. On the Free plan, the source videos of caption projects are deleted automatically after 7 days. Your captions, styles and finished exports stay in your projects until you delete them.',
   },
   {
     q: 'Can I renew or extend my plan early?',

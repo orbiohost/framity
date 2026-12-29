@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Gift, Lock, Mail, UserRound } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
@@ -99,6 +100,13 @@ export default function RegisterPage() {
           <AuthSubmit loading={loading}>Create account</AuthSubmit>
         </div>
       </form>
+
+      {/* under both ways to sign up; a new tab, so what was typed is not lost */}
+      <p className="mt-5 text-center text-[13px] text-white/60 leading-relaxed">
+        By creating an account, you agree to our{' '}
+        <Link href="/terms" target="_blank" className="text-white underline underline-offset-2">Terms of Service</Link> and{' '}
+        <Link href="/privacy" target="_blank" className="text-white underline underline-offset-2">Privacy Policy</Link>.
+      </p>
 
       <p className="mt-6 text-center text-[12.5px] text-white/35 leading-relaxed">
         The Free plan includes every caption template. Free exports are 720p with a small watermark.

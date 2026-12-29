@@ -24,5 +24,7 @@ export default async function sitemap() {
     ...GUIDES.map((g) => page(`/guides/${g.slug}`, 0.5, 'monthly')),
     page('/about', 0.4, 'monthly'),
     page('/register', 0.5, 'monthly'),
+    page('/privacy', 0.2, 'monthly'),
+    page('/terms', 0.2, 'monthly'),
   ];
 }

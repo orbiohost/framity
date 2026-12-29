@@ -170,6 +170,10 @@ export function Footer() {
       </div>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 border-t border-white/[0.06] flex flex-col sm:flex-row gap-2 justify-between text-[12.5px] text-white/35">
         <span>© {new Date().getFullYear()} Orbio. Framity is a product of Orbio.</span>
+        <nav aria-label="Legal" className="flex gap-5">
+          <Link href="/privacy" className="text-white/55 hover:text-white transition-colors">Privacy Policy</Link>
+          <Link href="/terms" className="text-white/55 hover:text-white transition-colors">Terms of Service</Link>
+        </nav>
         <span>Prices in INR, exclusive of GST.</span>
       </div>
     </footer>
