@@ -1,5 +1,4 @@
-import { A, LegalPage } from '@/features/legal/LegalPage';
-import { contactEmail } from '@/lib/contact';
+import { A, LegalPage, Mail } from '@/features/legal/LegalPage';
 import { pageMeta } from '@/lib/seo';
 
 export const metadata = pageMeta({
@@ -11,7 +10,7 @@ export const metadata = pageMeta({
 // Change this with every change to the text below.
 const UPDATED = '29 December 2026';
 
-const sections = (mail) => [
+const sections = [
   {
     id: 'agreement',
     title: 'These terms',
@@ -103,7 +102,7 @@ const sections = (mail) => [
     body: (
       <>
         <p>There is nothing to cancel: a plan stops at the end of its period unless you renew it. Payments for plans and credits are generally not refundable once made, including for unused time or credits.</p>
-        <p>We do refund you if you were charged twice, if you paid and did not receive the plan or credits, or if the law gives you a right to a refund. Write to <A href={`mailto:${mail}`}>{mail}</A> with your invoice number or payment ID. When we refund a payment, we take back the plan or credits it paid for.</p>
+        <p>We do refund you if you were charged twice, if you paid and did not receive the plan or credits, or if the law gives you a right to a refund. Write to <Mail /> with your invoice number or payment ID. When we refund a payment, we take back the plan or credits it paid for.</p>
       </>
     ),
   },
@@ -112,7 +111,7 @@ const sections = (mail) => [
     title: 'Copyright complaints',
     body: (
       <>
-        <p>If you believe something on Framity infringes your copyright, write to <A href={`mailto:${mail}`}>{mail}</A> with &ldquo;Copyright&rdquo; in the subject. Tell us what the work is, where the copy is, how to reach you, and that you own the rights or act for the owner.</p>
+        <p>If you believe something on Framity infringes your copyright, write to <Mail /> with &ldquo;Copyright&rdquo; in the subject. Tell us what the work is, where the copy is, how to reach you, and that you own the rights or act for the owner.</p>
         <p>We may remove the material, and close accounts that infringe repeatedly.</p>
       </>
     ),
@@ -155,10 +154,10 @@ const sections = (mail) => [
   {
     id: 'contact',
     title: 'Contact',
-    body: <p>Questions or complaints about these terms: <A href={`mailto:${mail}`}>{mail}</A>.</p>,
+    body: <p>Questions or complaints about these terms: <Mail />.</p>,
   },
 ];
 
-export default async function TermsPage() {
-  return <LegalPage title="Terms of Service" text="The rules for using Framity, in plain words." path="/terms" updated={UPDATED} sections={sections(await contactEmail())} />;
+export default function TermsPage() {
+  return <LegalPage title="Terms of Service" text="The rules for using Framity, in plain words." path="/terms" updated={UPDATED} sections={sections} />;
 }

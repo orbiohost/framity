@@ -3,12 +3,13 @@
 // Marketing sections shared by the home page and the Pricing, FAQ, Guides and About pages
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, ChevronDown } from 'lucide-react';
+import { ArrowRight, ChevronDown, Facebook, Instagram, Youtube } from 'lucide-react';
 import { Brand } from '@/components/Brand';
 import LightRays from '@/components/reactbits/LightRays';
 import SoftAurora from '@/components/reactbits/SoftAurora';
 import { BRAND } from '@/lib/theme';
 import { cn } from '@/lib/cn';
+import { SOCIAL, SUPPORT_EMAILS } from '@/lib/contact';
 import { useSite } from '@/lib/site';
 import { FAQS } from './faqs';
 
@@ -105,6 +106,27 @@ export function FinalCta({ short = false }) {
   );
 }
 
+const SOCIAL_ICONS = [['Facebook', Facebook, SOCIAL.facebook], ['Instagram', Instagram, SOCIAL.instagram], ['YouTube', Youtube, SOCIAL.youtube]];
+
+function SocialLinks() {
+  const box = 'w-10 h-10 rounded-full bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-white/60';
+  return (
+    <ul className="mt-5 flex gap-2.5">
+      {SOCIAL_ICONS.map(([name, Icon, url]) => (
+        <li key={name}>
+          {url ? (
+            <a href={url} target="_blank" rel="noopener noreferrer" aria-label={`Framity on ${name}`} className={cn(box, 'hover:text-white hover:bg-white/[0.1] transition-colors')}>
+              <Icon className="w-[18px] h-[18px]" />
+            </a>
+          ) : (
+            <span role="img" aria-label={name} className={box}><Icon className="w-[18px] h-[18px]" /></span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function Footer() {
   const site = useSite();
   const cols = [
@@ -152,6 +174,15 @@ export function Footer() {
           >
             A product of <span className="font-semibold text-white">Orbio</span>
           </Link>
+          <div className="mt-6 text-[13px] font-semibold text-white">Support</div>
+          <ul className="mt-2 space-y-1.5">
+            {SUPPORT_EMAILS.map((mail) => (
+              <li key={mail}>
+                <a href={`mailto:${mail}`} className="text-[14px] text-white/50 hover:text-white transition-colors">{mail}</a>
+              </li>
+            ))}
+          </ul>
+          <SocialLinks />
         </div>
         {cols.map((col) => (
           <div key={col.title}>

@@ -1,5 +1,4 @@
-import { A, LegalPage } from '@/features/legal/LegalPage';
-import { contactEmail } from '@/lib/contact';
+import { A, LegalPage, Mail } from '@/features/legal/LegalPage';
 import { pageMeta } from '@/lib/seo';
 
 export const metadata = pageMeta({
@@ -11,14 +10,14 @@ export const metadata = pageMeta({
 // Change this with every change to the text below.
 const UPDATED = '29 December 2026';
 
-const sections = (mail) => [
+const sections = [
   {
     id: 'who-we-are',
     title: 'Who we are',
     body: (
       <>
         <p>Framity is a video editor and caption tool, run by Orbio in India. In this policy, &ldquo;we&rdquo; means Orbio, and &ldquo;Framity&rdquo; means the website framity.com and our apps.</p>
-        <p>For anything about your data, write to <A href={`mailto:${mail}`}>{mail}</A>.</p>
+        <p>For anything about your data, write to <Mail />.</p>
       </>
     ),
   },
@@ -115,7 +114,7 @@ const sections = (mail) => [
     body: (
       <>
         <p>You can change your details or delete your account on your <A href="/account">Account page</A>, and delete files and projects at any time. Deleting an account cannot be undone, so export what you need first.</p>
-        <p>You can also ask us for a copy of your personal data, ask us to correct or erase it, withdraw your consent, or name someone to act for you if you die or cannot act yourself. Write to <A href={`mailto:${mail}`}>{mail}</A> from the email address of your account. Withdrawing consent may mean that some features stop working for you.</p>
+        <p>You can also ask us for a copy of your personal data, ask us to correct or erase it, withdraw your consent, or name someone to act for you if you die or cannot act yourself. Write to <Mail /> from the email address of your account. Withdrawing consent may mean that some features stop working for you.</p>
       </>
     ),
   },
@@ -142,10 +141,10 @@ const sections = (mail) => [
   {
     id: 'contact',
     title: 'Questions and complaints',
-    body: <p>Write to <A href={`mailto:${mail}`}>{mail}</A> with &ldquo;Privacy&rdquo; in the subject. If our answer does not settle a complaint, you may take it to the Data Protection Board of India or the authority where you live. The rules for using Framity are in our <A href="/terms">Terms of Service</A>.</p>,
+    body: <p>Write to <Mail /> with &ldquo;Privacy&rdquo; in the subject. If our answer does not settle a complaint, you may take it to the Data Protection Board of India or the authority where you live. The rules for using Framity are in our <A href="/terms">Terms of Service</A>.</p>,
   },
 ];
 
-export default async function PrivacyPage() {
-  return <LegalPage title="Privacy Policy" text="What we collect, who receives it, and how you can delete it." path="/privacy" updated={UPDATED} sections={sections(await contactEmail())} />;
+export default function PrivacyPage() {
+  return <LegalPage title="Privacy Policy" text="What we collect, who receives it, and how you can delete it." path="/privacy" updated={UPDATED} sections={sections} />;
 }

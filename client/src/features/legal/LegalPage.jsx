@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { JsonLd } from '@/components/JsonLd';
 import { Footer, PageHero } from '@/features/landing/sections';
+import { SUPPORT_EMAILS } from '@/lib/contact';
 import { breadcrumbLd } from '@/lib/seo';
 
 const LINK = 'text-brand-soft underline underline-offset-2 decoration-brand-soft/40 hover:decoration-brand-soft';
@@ -8,6 +9,13 @@ const LINK = 'text-brand-soft underline underline-offset-2 decoration-brand-soft
 /** A link inside the text: to a page of ours, or an email address. */
 export function A({ href, children }) {
   return href.startsWith('/') ? <Link href={href} className={LINK}>{children}</Link> : <a href={href} className={LINK}>{children}</a>;
+}
+
+/** Our support addresses, "a or b". */
+export function Mail() {
+  return SUPPORT_EMAILS.map((mail, i) => (
+    <span key={mail}>{i > 0 && ' or '}<A href={`mailto:${mail}`}>{mail}</A></span>
+  ));
 }
 
 /**

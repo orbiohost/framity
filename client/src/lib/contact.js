@@ -1,13 +1,10 @@
-// For server pages: the business email from Admin -> Settings (the one printed on invoices).
-const API = process.env.API_URL || 'http://localhost:4000';
-const FALLBACK = 'hello@orbio.in';
+// Where people reach us: shown in the footer and on the Privacy and Terms pages.
+export const SUPPORT_EMAILS = ['support@orbio.in', 'framesdesk@gmail.com'];
 
-/** The address people write to. When the API can't be asked, or none is set: the usual one. */
-export async function contactEmail() {
-  try {
-    const res = await fetch(`${API}/api/site`, { next: { revalidate: 300 }, signal: AbortSignal.timeout(4000) });
-    return (res.ok && (await res.json()).site?.contact?.email) || FALLBACK;
-  } catch {
-    return FALLBACK;
-  }
-}
+// Put the full address of each page between the quotes ('https://www.instagram.com/...').
+// While it is empty, the footer shows the icon without a link.
+export const SOCIAL = {
+  facebook: '',
+  instagram: '',
+  youtube: '',
+};
