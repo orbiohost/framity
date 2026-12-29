@@ -15,9 +15,10 @@ Object.defineProperty(prisma, 'aiSkill', { value: { ...rows, create: (q) => rows
 
 const { OWN: OURS, jobSteps, styleParts } = await import('../src/lib/ai/skills/own.js');
 const { COMMITS, COVERED, FROM_LIBRARIES, NOT_VIDEO } = await import('../src/lib/ai/skills/fromLibraries.js');
+const { TRENDS } = await import('../src/lib/ai/skills/trends.js');
 const { FEATURES } = await import('../src/lib/ai/skills/features.js');
 const { searchTools } = await import('../src/lib/mcp/finder.js');
-const OWN = [...OURS, ...FROM_LIBRARIES];
+const OWN = [...OURS, ...TRENDS, ...FROM_LIBRARIES];
 await import('../src/app.js'); // (tools and Assistant load each other: in the order the server does it)
 const { pickSkills } = await import('../src/lib/ai/skills/pick.js');
 const { checkSkill, cleanSkill, dryRun } = await import('../src/lib/ai/skills/check.js');
@@ -65,6 +66,14 @@ const LIB_PICKS = [
   ['ek cartoon character banao', 'lib-characters'], ['bring in my figma design', 'lib-figma'], ['remove the green screen', 'lib-compositing'], ['turn it from day to night', 'lib-grading-light'], ['the text is hard to read', 'lib-accessible'], ['give it a creative direction', 'lib-directing-motion'], ['the video is boring', 'lib-structuring'], ['वीडियो बोरिंग है', 'lib-structuring'],
   ['is video jaisa banao', 'lib-remake-style'], ['give me options for the opening', 'lib-experimenting'], ['make a music visualizer', 'lib-syncing-to-sound'], ['release notes video for our app', 'lib-changelog-video'], ['year in review for my bakery', 'lib-wrapped'], ['turn this into a pitch deck', 'lib-presentation'],
 ];
+/** The formats people ask for right now (trends.js): each has to come in, in every place it is for. */
+const TREND_PICKS = [
+  ['make a ugc ad for my face cream', 'trend-ugc-ad'], ['2027 ins and outs for my salon', 'trend-in-out'], ['make photos pop up around me', 'trend-vision'], ['a reel with a plot twist', 'trend-twist'], ['zoom out to reveal the dress', 'trend-crop-reveal'],
+  ['make a photo dump of our Goa trip', 'trend-photo-recap'], ['in photos ki video banao', 'trend-photo-recap'], ['then and now of my shop', 'trend-then-now'], ['make a faceless reel', 'trend-silent-text'], ['ek chat story banao', 'trend-chat-story'],
+  ['this or that with my two dresses', 'trend-pick-one'], ['show how it is made', 'trend-process'], ['recipe reel for paneer tikka', 'trend-process'], ['budget challenge under 500 rupees', 'trend-challenge'], ['day in my life at the bakery', 'trend-mini-vlog'],
+  ['brand film about our founder', 'trend-mini-film'], ['explainer video on how UPI works', 'trend-explainer'], ['turn this long video into shorts', 'trend-many-shorts'], ['bgmi gaming montage', 'trend-stream-clip'], ['make a velocity edit of my bike', 'trend-speed-ramp'],
+  ['dub this in Tamil', 'trend-dub'], ['वीडियो को हिंदी में डब करो', 'trend-dub'],
+];
 /**
  * Ordinary requests, one or more for every feature of the app: [what is said, the skill Lune High gets (null: none
  * is needed), the tool the search has to put among its first three (null: there is none)]. A new feature gets a line here.
@@ -85,15 +94,23 @@ const NONE = ['Slide the title in from the left', 'Split at the cursor', 'Title 
 await check('the right skill comes in, in English, Hinglish and Hindi', async () => {
   const list = [...await skillsFor('high'), ...await skillsFor('lite'), ...await skillsFor('editor'), ...(await skillsFor('apps')).filter((s) => s.type === 'skill')];
   const all = [...new Map(list.map((s) => [s.id, s])).values()];
-  for (const [text, id] of [...PICKS, ...LIB_PICKS]) assert.equal(pickSkills(all, text, 2)[0]?.skill.id, id, text);
+  for (const [text, id] of [...PICKS, ...TREND_PICKS, ...LIB_PICKS]) assert.equal(pickSkills(all, text, 2)[0]?.skill.id, id, text);
 });
 await check('every library skill can be brought in, and reaches every place it is for', async () => {
   assert.deepEqual(FROM_LIBRARIES.map((s) => s.id).filter((id) => !LIB_PICKS.some(([, x]) => x === id)), []);
   for (const [text, id] of LIB_PICKS) for (const place of FROM_LIBRARIES.find((s) => s.id === id).on) assert.ok((await skillsForRequest(text, place, place === 'lite' ? 1 : 2)).some((s) => s.id === id), `${place}: ${text}`);
 });
-await check('library skills and those of our features name only animations, transitions, effects and sounds that there are', async () => {
+await check('every trending skill can be brought in, and reaches every place it is for', async () => {
+  assert.deepEqual(TRENDS.map((s) => s.id).filter((id) => !TREND_PICKS.some(([, x]) => x === id)), []);
+  for (const [text, id] of TREND_PICKS) for (const place of TRENDS.find((s) => s.id === id).on) assert.ok((await skillsForRequest(text, place, place === 'lite' ? 1 : 2)).some((s) => s.id === id), `${place}: ${text}`);
+});
+await check('everyday sentences do not bring in a trend by accident', async () => {
+  for (const text of ['Lower the highlights a bit', 'Fade the title in and out', 'I tried to export but it fails', 'Make a video of my shop in Hindi', 'Pick one font for all titles', 'There is no voice in my video', 'Change all colors of the title', 'Explain how to export', 'Make me a video from these photos', 'captions in another language', 'speed it up a little', 'make the text glow'])
+    for (const place of ['high', 'lite', 'editor']) assert.ok(!(await skillsForRequest(text, place, 2)).some((s) => s.id.startsWith('trend-')), `${place}: ${text}`);
+});
+await check('library skills, trends and those of our features name only animations, transitions, effects and sounds that there are', async () => {
   const list = async (kind) => JSON.stringify(await TOOLS_BY_NAME.get('list_catalog').run({ id: 'u' }, { kind })), real = (await Promise.all(['transitions', 'text_animators', 'clip_animations', 'layer_effects', 'effects', 'filters', 'sound_effects', 'motion', 'scenes'].map((k) => list(k).catch(() => '')))).join('') + JSON.stringify([...TOOLS_BY_NAME.values()].map((t) => [t.description, t.inputSchema])) + JSON.stringify(liteList());
-  for (const s of [...FROM_LIBRARIES, ...FEATURES]) for (const [, id] of `${s.text} ${s.lite}`.matchAll(/"([a-z]+[A-Za-z0-9]*)"/g)) if (id !== 'therefore' && !/^[a-z]\d$/.test(id)) assert.ok(new RegExp(`\\b${id}\\b`).test(real), `${s.id}: "${id}"`);
+  for (const s of [...FROM_LIBRARIES, ...TRENDS, ...FEATURES]) for (const [, id] of `${s.text} ${s.lite}`.matchAll(/"([a-z]+[A-Za-z0-9]*)"/g)) if (id !== 'therefore' && !/^[a-z]\d$/.test(id)) assert.ok(new RegExp(`\\b${id}\\b`).test(real), `${s.id}: "${id}"`);
 });
 await check('each original is in a skill or has a reason why not, with its author and licence', () => {
   for (const l of LIBRARIES) {

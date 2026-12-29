@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ExternalLink, Trash2 } from 'lucide-react';
-import { GUIDE_LIMIT, SKILL_CATEGORIES, SKILL_LIMITS, SKILL_PLACES, skillTokens } from '@framity/shared/studio/aiSkills';
+import { GUIDE_LIMIT, OWN_CATEGORIES, SKILL_LIMITS, SKILL_PLACES, skillTokens } from '@framity/shared/studio/aiSkills';
 import { confirmDialog, toast } from '@/components/ui/dialogs';
 import { adminApi, fmtDateTime } from '@/features/admin/api';
 import { Badge, Button, Popup, ErrorNote, Field, Input, Segmented, Select, Spinner, Textarea, Toggle } from '@/features/admin/components/ui';
@@ -89,7 +89,7 @@ export function SkillPopup({ id: firstId, tools, onClose, onChanged }) {
       {tab === 'text' && <>
         <div className="grid sm:grid-cols-2 gap-4">
           <Field label="Name"><Input value={form.name} onChange={set('name')} maxLength={80} /></Field>
-          {isSkill && <Field label="Group"><Select value={form.category} onChange={set('category')} options={SKILL_CATEGORIES.slice(0, 4).map(([v, l]) => [v, l])} /></Field>}
+          {isSkill && <Field label="Group"><Select value={form.category} onChange={set('category')} options={OWN_CATEGORIES.map(([v, l]) => [v, l])} /></Field>}
           <Field label="What it is for" className="sm:col-span-2"><Input value={form.about} onChange={set('about')} maxLength={200} /></Field>
         </div>
         <fieldset>

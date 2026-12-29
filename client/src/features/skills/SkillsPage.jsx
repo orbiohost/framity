@@ -5,6 +5,7 @@ import { Copy, Loader2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { confirmDialog, toast } from '@/components/ui/dialogs';
 import { Modal } from '@/components/ui/Modal';
+import { SKILL_CATEGORIES } from '@framity/shared/studio/aiSkills';
 import { count } from '@/features/campaigns/api';
 import { Empty, PANEL, Switch, Tabs } from '@/features/campaigns/parts';
 import { skillsApi } from './api';
@@ -62,18 +63,17 @@ export function SkillsPage() {
   );
 }
 
-const title = (s) => s.charAt(0).toUpperCase() + s.slice(1).replace(/[-_]/g, ' ');
 function Library({ list, full, onCopy }) {
   const [query, setQuery] = useState(''), [group, setGroup] = useState(''), [open, setOpen] = useState(null), [busy, setBusy] = useState('');
-  const groups = useMemo(() => [...new Set(list.map((s) => s.category).filter(Boolean))].sort(), [list]);
-  const q = query.trim().toLowerCase(), shown = list.filter((s) => (!group || s.category === group) && (!q || `${s.name} ${s.about}`.toLowerCase().includes(q)));
+  const groups = useMemo(() => { const has = new Set(list.map((s) => s.category)); return SKILL_CATEGORIES.filter(([id]) => has.has(id)); }, [list]);
+  const q = query.trim().toLowerCase(), shown = list.filter((s) => (!group || s.category === group) && (!q || `${s.name} ${s.about} ${s.words || ''}`.toLowerCase().includes(q)));
   const read = async (s, then) => { setBusy(s.id); try { then(await skillsApi.read(s.id)); } catch (e) { toast.error(e.message); } finally { setBusy(''); } };
   return (
     <>
       <p className="mb-4 text-[13.5px] text-white/55">These come with Framity and join by themselves when they fit. Make your own copy of one to change it.</p>
       <div className="flex flex-wrap items-center gap-2 mb-5">
         <label className="relative w-full sm:w-[260px]"><span className="sr-only">Search the library</span><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/35 pointer-events-none" /><input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search the library" className="w-full h-9 pl-9 pr-3 rounded-lg bg-white/[0.05] border border-white/[0.08] text-[13px] placeholder:text-white/35 outline-none focus:border-brand/60" /></label>
-        {['', ...groups].map((g) => <button key={g} type="button" aria-pressed={group === g} onClick={() => setGroup(g)} className={`h-9 px-3 rounded-lg text-[13px] font-medium ${group === g ? 'bg-white/[0.12] text-white' : 'text-white/55 hover:text-white'}`}>{g ? title(g) : 'All'}</button>)}
+        {[['', 'All'], ...groups].map(([g, name]) => <button key={g} type="button" aria-pressed={group === g} onClick={() => setGroup(g)} className={`h-9 px-3 rounded-lg text-[13px] font-medium ${group === g ? 'bg-white/[0.12] text-white' : 'text-white/55 hover:text-white'}`}>{name}</button>)}
       </div>
       {!shown.length ? <p className="py-10 text-center text-[13.5px] text-white/45">{list.length ? 'Nothing matches.' : 'The library is empty.'}</p> : (
         <ul className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">

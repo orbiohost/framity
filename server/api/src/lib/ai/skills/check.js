@@ -1,7 +1,7 @@
 // What a skill has to be before users get it. The page shows the problems while an admin writes, and
 // publishing is refused as long as there is one. A recipe is really done, on an empty project in memory.
 import { newProject } from '@framity/shared/studio/model';
-import { BLANK_TYPES, GUIDE_LIMIT, SKILL_CATEGORIES, SKILL_LIMITS, SKILL_PLACES, skillTokens } from '@framity/shared/studio/aiSkills';
+import { BLANK_TYPES, GUIDE_LIMIT, OWN_CATEGORIES, SKILL_LIMITS, SKILL_PLACES, skillTokens } from '@framity/shared/studio/aiSkills';
 import { HttpError } from '../../errors.js';
 import { didYouMean } from '../../mcp/closest.js';
 import { TOOLS, TOOLS_BY_NAME } from '../../mcp/tools.js';
@@ -14,7 +14,7 @@ import { AFTER, VARIABLES, fillRecipe, mayStep, namesIn, refsIn } from './recipe
 const LITE_TOOLS = [...SIMPLE_TOOLS, ...JOB_TOOLS], LITE_NAMES = new Set([...SIMPLE, ...JOB_TOOLS.map((t) => t.name)]);
 const line = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const long = (v, max) => String(v ?? '').replace(/\r\n/g, '\n').trim().slice(0, max);
-const PLACES = SKILL_PLACES.map(([id]) => id), CATEGORIES = SKILL_CATEGORIES.map(([id]) => id), TYPES = BLANK_TYPES.map(([id]) => id);
+const PLACES = SKILL_PLACES.map(([id]) => id), CATEGORIES = OWN_CATEGORIES.map(([id]) => id), TYPES = BLANK_TYPES.map(([id]) => id);
 
 const cleanRecipe = (r) => {
   if (!r || typeof r !== 'object' || !Array.isArray(r.steps) || !r.steps.length) return null;
@@ -30,7 +30,7 @@ const cleanRecipe = (r) => {
 /** A skill from the page (or from a model), with only the fields there are. type stays what it was. */
 export function cleanSkill(v = {}, type = 'skill') {
   return {
-    type, name: line(v.name, 80), about: line(v.about, 200), category: type === 'skill' ? (CATEGORIES.slice(0, 4).includes(v.category) ? v.category : 'craft') : { style: 'directions', job: 'jobs', guide: 'guides' }[type],
+    type, name: line(v.name, 80), about: line(v.about, 200), category: type === 'skill' ? (CATEGORIES.includes(v.category) ? v.category : 'craft') : { style: 'directions', job: 'jobs', guide: 'guides' }[type],
     words: [...new Set((Array.isArray(v.words) ? v.words : String(v.words || '').split(/[,\n]/)).map((w) => line(w, 60).toLowerCase()).filter(Boolean))].slice(0, 80),
     text: long(v.text, 12_000), lite: long(v.lite, 4000), plan: long(v.plan, 4000),
     liteTools: [...new Set(Array.isArray(v.liteTools) ? v.liteTools.map(String) : [])].filter((n) => LITE_NAMES.has(n)),

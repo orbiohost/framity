@@ -8,9 +8,10 @@ import { parseJson } from '../../studioProjects.js';
 import { FROM_LIBRARIES } from './fromLibraries.js';
 import { OWN } from './own.js';
 import { pickSkills } from './pick.js';
+import { TRENDS } from './trends.js';
 
 const KEEP = 60_000;
-const SHIPPED = [...OWN, ...FROM_LIBRARIES];
+const SHIPPED = [...OWN, ...TRENDS, ...FROM_LIBRARIES];
 const OWN_BY_ID = new Map(SHIPPED.map((s) => [s.id, s]));
 export const ownSkill = (id) => OWN_BY_ID.get(id) || null;
 

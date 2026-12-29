@@ -1,7 +1,9 @@
 /* AI skills (Admin -> AI skills): what the page and the server both need to know. The skills
  * themselves are on the server (api/src/lib/ai/skills). */
 
-export const SKILL_CATEGORIES = [['social', 'Social'], ['shops', 'Shops'], ['business', 'Business'], ['craft', 'Craft'], ['directions', 'Styles'], ['jobs', 'Steps for connected apps'], ['guides', 'Guides for connected apps']];
+export const SKILL_CATEGORIES = [['trends', 'Trending'], ['social', 'Social'], ['shops', 'Shops'], ['business', 'Business'], ['craft', 'Craft'], ['directions', 'Styles'], ['jobs', 'Steps for connected apps'], ['guides', 'Guides for connected apps']];
+/** The ones a skill can be in; the others are for styles, jobs and guides. */
+export const OWN_CATEGORIES = SKILL_CATEGORIES.slice(0, 5);
 /** Where a skill can work, and the text it needs for that. */
 export const SKILL_PLACES = [
   ['high', 'Lune High', 'text', 'The Assistant with the real tools'],

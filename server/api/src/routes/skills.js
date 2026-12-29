@@ -28,7 +28,7 @@ async function library() {
 
 router.get('/', async (req, res) => {
   const [mine, all] = await Promise.all([listOwn(req.user.id), library()]);
-  res.json({ mine, most: MAX_OWN, library: all.map((s) => ({ id: s.id, name: s.name, about: s.about, category: s.category, places: s.places, ready: !!s.recipe })) });
+  res.json({ mine, most: MAX_OWN, library: all.map((s) => ({ id: s.id, name: s.name, about: s.about, category: s.category, words: (s.words || []).filter((w) => !w.startsWith('-')).join(' '), places: s.places, ready: !!s.recipe })) });
 });
 router.get('/library/:id', async (req, res) => {
   const s = (await library()).find((x) => x.id === req.params.id);
