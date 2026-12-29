@@ -55,19 +55,18 @@ export default function AdminJobsPage() {
 
       <Card>
         <div className="p-4 grid grid-cols-2 sm:w-96 gap-3 border-b border-white/[0.07]">
-          <Select value={filters.status} onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value }))}>
-            <option value="">Any status</option>
-            <option value="queued">Queued</option>
-            <option value="processing">Processing</option>
-            <option value="completed">Completed</option>
-            <option value="failed">Failed</option>
-          </Select>
-          <Select value={filters.type} onChange={(e) => setFilters((f) => ({ ...f, type: e.target.value }))}>
-            <option value="">Any type</option>
-            <option value="transcription">Transcription</option>
-            <option value="render">Render</option>
-            <option value="translation">Translation</option>
-          </Select>
+          <Select
+            ariaLabel="Status"
+            value={filters.status}
+            onChange={(status) => setFilters((f) => ({ ...f, status }))}
+            options={[['', 'Any status'], ['queued', 'Queued'], ['processing', 'Processing'], ['completed', 'Completed'], ['failed', 'Failed']]}
+          />
+          <Select
+            ariaLabel="Type"
+            value={filters.type}
+            onChange={(type) => setFilters((f) => ({ ...f, type }))}
+            options={[['', 'Any type'], ['transcription', 'Transcription'], ['render', 'Render'], ['translation', 'Translation']]}
+          />
         </div>
         {!jobs ? (
           <Spinner />

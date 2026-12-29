@@ -1,10 +1,9 @@
 'use client';
 
 import { useBack } from '../mobile/back';
-import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
-import { AlertTriangle, Check, ChevronDown, ChevronLeft, ChevronRight, Diamond, HelpCircle, Info, Pencil, Search, X, Minus, Plus } from 'lucide-react';
+import { AlertTriangle, ChevronLeft, ChevronRight, Diamond, HelpCircle, Info, Pencil, X, Minus, Plus } from 'lucide-react';
 import { TRANSITIONS, TRANSITION_CATEGORIES } from '../engine/catalog';
 import { ColorButton } from '@/components/color/ColorPicker';
 import { usePhoneSheet } from '@/components/phoneSheet';
@@ -13,6 +12,7 @@ import { FootageHost } from './FootageDialog';
 import { PrecomposeHost } from './PrecomposeDialog';
 import { ExplodeTextHost } from '../advanced/ExplodeText';
 import { PopoverHost } from './Popover';
+import { Select as AppSelect } from '@/components/ui/select';
 import { portalHost } from './portalHost';
 import { useConvertImport } from '../convertImport';
 
@@ -22,200 +22,13 @@ const ConvertImport = lazy(() => import('./ConvertImportDialog'));
 export const transitionOptions = () =>
   TRANSITION_CATEGORIES.map(([id, name]) => ({ group: name, options: TRANSITIONS.filter((x) => x.cat === id).map((x) => [x.id, x.name]) }));
 
-const normOption = (o) => (Array.isArray(o) ? { value: o[0], label: o[1] } : { value: o.value ?? o.id, label: o.label ?? o.name, disabled: o.disabled, hint: o.hint, note: o.note });
-const normOptions = (options) => {
-  const out = [];
-  for (const o of options || []) {
-    if (o && !Array.isArray(o) && Array.isArray(o.options)) {
-      out.push({ header: o.group });
-      for (const x of o.options) out.push(normOption(x));
-    } else out.push(normOption(o));
-  }
-  return out;
+const DD_LOOK = {
+  button: 'st-select st-dd', placeholder: 'st-dd-placeholder', chevron: 'st-dd-chev', menu: 'st-dd-menu', search: 'st-dd-search', list: 'st-dd-list',
+  group: 'st-dd-group', option: 'st-dd-opt', hint: 'st-dd-hint', note: 'st-dd-note', check: 'st-dd-check', empty: 'st-dd-empty',
 };
 
-/**
- * The editor's dropdown: a themed list instead of the browser's native one.
- * `options`: [value, label] pairs, { value, label, disabled } objects, or { group, options } for
- * a titled group. An option's `hint` is a line under its name, its `note` a small tag at the end;
- * menuWidth: at least this wide, for hints under a small button. onChange gets the option's value unchanged (numbers stay numbers).
- * Long lists get a search box; arrows / Home / End / Enter / Esc and type-to-jump work.
- */
-export function Dropdown({ value, onChange, options, placeholder = 'Select…', className = '', style, title, ariaLabel, searchable, disabled, menuWidth = 170 }) {
-  const items = useMemo(() => normOptions(options), [options]);
-  const choices = items.filter((i) => !i.header);
-  const current = choices.find((i) => String(i.value) === String(value ?? ''));
-  const [open, setOpen] = useState(false);
-  const [q, setQ] = useState('');
-  const [active, setActive] = useState(-1);
-  const [pos, setPos] = useState(null);
-  const btn = useRef(null);
-  const menu = useRef(null);
-  const typed = useRef({ text: '', at: 0 });
-  const canSearch = searchable ?? choices.length > 12;
-
-  const needle = q.trim().toLowerCase();
-  const visible = useMemo(() => {
-    if (!needle) return items;
-    const out = [];
-    let header = null;
-    for (const i of items) {
-      if (i.header) header = i;
-      else if (String(i.label).toLowerCase().includes(needle)) {
-        if (header) out.push(header), (header = null);
-        out.push(i);
-      }
-    }
-    return out;
-  }, [items, needle]);
-  const visibleChoices = visible.filter((i) => !i.header);
-
-  const place = () => {
-    const r = btn.current?.getBoundingClientRect();
-    if (!r) return;
-    const below = window.innerHeight - r.bottom - 8, above = r.top - 8;
-    const up = below < 220 && above > below;
-    const width = Math.min(Math.max(r.width, menuWidth), window.innerWidth - 16);
-    setPos({
-      left: Math.max(8, Math.min(window.innerWidth - width - 8, r.left)),
-      width,
-      maxHeight: Math.max(120, Math.min(340, up ? above : below)),
-      top: up ? undefined : r.bottom + 4,
-      bottom: up ? window.innerHeight - r.top + 4 : undefined,
-    });
-  };
-  const show = () => {
-    if (disabled) return;
-    place();
-    setQ('');
-    setActive(Math.max(0, choices.indexOf(current)));
-    setOpen(true);
-  };
-  const close = (refocus = true) => {
-    setOpen(false);
-    if (refocus) btn.current?.focus();
-  };
-  const pick = (item) => {
-    if (!item || item.disabled) return;
-    close();
-    if (String(item.value) !== String(value ?? '')) onChange(item.value);
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    const off = (e) => !menu.current?.contains(e.target) && !btn.current?.contains(e.target) && close(false);
-    const scroll = (e) => e.target.contains?.(btn.current) && close(false); // what scrolls elsewhere doesn't move the button
-    const resize = () => close(false);
-    window.addEventListener('pointerdown', off, true);
-    window.addEventListener('scroll', scroll, true);
-    window.addEventListener('resize', resize);
-    (menu.current?.querySelector('input') || menu.current)?.focus();
-    return () => {
-      window.removeEventListener('pointerdown', off, true);
-      window.removeEventListener('scroll', scroll, true);
-      window.removeEventListener('resize', resize);
-    };
-  }, [open]);
-  // keep the highlighted row in view
-  useEffect(() => {
-    if (open) menu.current?.querySelector('[data-active]')?.scrollIntoView({ block: 'nearest' });
-  }, [open, active, needle]);
-  useEffect(() => setActive(needle ? 0 : -1), [needle]);
-
-  const move = (d) => {
-    const n = visibleChoices.length;
-    if (!n) return;
-    let i = active;
-    for (let k = 0; k < n; k++) {
-      i = (i + d + n) % n;
-      if (!visibleChoices[i].disabled) break;
-    }
-    setActive(i);
-  };
-  const onMenuKey = (e) => {
-    if (e.key === 'ArrowDown') move(1);
-    else if (e.key === 'ArrowUp') move(-1);
-    else if (e.key === 'Home') setActive(0);
-    else if (e.key === 'End') setActive(visibleChoices.length - 1);
-    else if (e.key === 'Enter') pick(visibleChoices[active]);
-    else if (e.key === 'Escape') close();
-    else if (e.key === 'Tab') return close(false);
-    else if (!canSearch && e.key.length === 1) {
-      // type to jump, like a native select
-      const now = Date.now();
-      typed.current = { text: (now - typed.current.at < 700 ? typed.current.text : '') + e.key.toLowerCase(), at: now };
-      const i = visibleChoices.findIndex((c) => String(c.label).toLowerCase().startsWith(typed.current.text));
-      if (i >= 0) setActive(i);
-    } else return;
-    e.preventDefault();
-    e.stopPropagation();
-  };
-
-  let ci = -1;
-  return (
-    <>
-      <button
-        ref={btn}
-        type="button"
-        className={`st-select st-dd ${className}`}
-        style={style}
-        title={title}
-        aria-label={ariaLabel || title ? `${ariaLabel || title}${current ? `: ${current.label}` : ''}` : undefined}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        disabled={disabled}
-        data-open={open || undefined}
-        onClick={() => (open ? close() : show())}
-        onKeyDown={(e) => {
-          if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) {
-            e.preventDefault();
-            e.stopPropagation();
-            show();
-          }
-        }}
-      >
-        <span className={current ? '' : 'st-dd-placeholder'}>{current ? current.label : placeholder}</span>
-        <ChevronDown className="st-dd-chev" />
-      </button>
-      {open && pos && createPortal(
-        <div ref={menu} className="st-dd-menu" role="listbox" tabIndex={-1} onKeyDown={onMenuKey} style={{ left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom, maxHeight: pos.maxHeight }}>
-          {canSearch && (
-            <div className="st-dd-search">
-              <Search className="w-3.5 h-3.5 shrink-0" />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search…" aria-label="Search options" />
-            </div>
-          )}
-          <div className="st-dd-list">
-            {visible.map((item, k) => {
-              if (item.header) return <div key={`h${k}`} className="st-dd-group">{item.header}</div>;
-              ci++;
-              const idx = ci;
-              const selected = item === current;
-              return (
-                <div
-                  key={`${k}:${item.value}`}
-                  role="option"
-                  aria-selected={selected}
-                  aria-disabled={item.disabled || undefined}
-                  data-active={idx === active || undefined}
-                  className="st-dd-opt"
-                  onPointerMove={() => idx !== active && setActive(idx)}
-                  onClick={() => pick(item)}
-                >
-                  <span className="flex-1 min-w-0"><span className="block truncate">{item.label}</span>{item.hint && <small className="st-dd-hint">{item.hint}</small>}</span>
-                  {item.note && <span className="st-dd-note">{item.note}</span>}
-                  {selected && <Check className="st-dd-check" />}
-                </div>
-              );
-            })}
-            {!visibleChoices.length && <div className="st-dd-empty">{needle ? 'No match' : 'Nothing to choose'}</div>}
-          </div>
-        </div>,
-        portalHost(btn.current),
-      )}
-    </>
-  );
-}
+/** The editor's dropdown: the app's (components/ui/select.jsx, where the options are explained) in the editor's look. */
+export const Dropdown = (props) => <AppSelect look={DD_LOOK} host={portalHost} {...props} />;
 
 export function Btn({ children, variant, size, icon, className = '', pressed, title, ...props }) {
   const cls = ['st-btn', variant, size, icon && 'icon', className].filter(Boolean).join(' ');

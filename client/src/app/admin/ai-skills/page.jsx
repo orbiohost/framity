@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, Plus, Search } from 'lucide-react';
 import { SKILL_CATEGORIES, SKILL_PLACES } from '@framity/shared/studio/aiSkills';
 import { confirmDialog, toast } from '@/components/ui/dialogs';
 import { adminApi } from '@/features/admin/api';
-import { Badge, Button, Card, Empty, ErrorNote, Field, Input, PageHeader, Segmented, Spinner, Toggle } from '@/features/admin/components/ui';
+import { Badge, Button, Card, Empty, ErrorNote, Field, Input, PageHeader, Segmented, Select, Spinner, Toggle } from '@/features/admin/components/ui';
 import { LibrariesPanel } from '@/features/admin/aiSkills/LibrariesPanel';
 import { SkillPopup } from '@/features/admin/aiSkills/SkillPopup';
 
@@ -79,7 +79,7 @@ export default function AdminAiSkillsPage() {
         {tab === 'skills' && <>
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative flex-1 min-w-[200px]"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/35" /><Input className="pl-9" aria-label="Search skills" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-            <select aria-label="Group" value={group} onChange={(e) => setGroup(e.target.value)} className="max-sm:flex-1 h-9 px-3 rounded-[10px] bg-white/[0.04] border border-white/[0.08] text-[13px]"><option value="all">All groups</option>{SKILL_CATEGORIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+            <Select ariaLabel="Group" value={group} onChange={setGroup} className="w-auto min-w-[150px] max-sm:flex-1" options={[['all', 'All groups'], ...SKILL_CATEGORIES.map(([v, l]) => [v, l])]} />
             <Button onClick={() => setSorting((v) => !v)} disabled={!!q} aria-pressed={sorting}>{sorting ? 'Done' : 'Change order'}</Button>
           </div>
           <p className="text-[12.5px] text-white/45">Numbers are from the last 30 days.{data.usual > 0 && ` A paid request without a skill costs ${data.usual.toFixed(1)} credits on average.`}{sorting && ' When two skills fit equally well, the upper one is used.'}</p>

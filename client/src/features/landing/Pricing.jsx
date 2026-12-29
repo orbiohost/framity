@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { ArrowRight, Building2, Check, Mail, MessageCircle, Minus } from 'lucide-react';
 import { CAPTION_CREDITS_PER_MINUTE, DEFAULT_PLANS, formatMb as formatMbSafe, planWorth, sellsYearly, VOICE_CHARS_PER_CREDIT, worthInWords } from '@framity/shared';
 import { CUTOUT_CREDITS } from '@framity/shared/studio/photoCutout';
+import { Select } from '@/components/ui/select';
 import { cn } from '@/lib/cn';
 import { compareGroups, CONTACT_PLANS, NO, YES, planCaveat, planPoints, rowDiffers } from './planCompare';
 import { useSite } from '@/lib/site';
@@ -296,22 +297,13 @@ function PlanSelect({ plans, value, onChange, cycle, offerState, label }) {
   return (
     <label className="block min-w-0">
       <span className="sr-only">{label}</span>
-      <div className="relative">
-        <select
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="w-full appearance-none h-10 pl-3 pr-8 rounded-lg bg-white/[0.06] border border-white/[0.1] text-[14px] font-semibold text-white focus:outline-none focus:border-white/30"
-        >
-          {plans.map((x) => (
-            <option key={x.code} value={x.code} className="bg-ink">
-              {x.name}
-            </option>
-          ))}
-        </select>
-        <svg className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-white/50" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </div>
+      <Select
+        value={value}
+        onChange={onChange}
+        options={plans.map((x) => [x.code, x.name])}
+        ariaLabel={label}
+        className="w-full h-10 px-3 rounded-lg bg-white/[0.06] border border-white/[0.1] text-[14px] font-semibold text-white focus-visible:border-white/30"
+      />
       {price && (
         <span className="mt-1 block text-[12px] text-white/45 tabular-nums truncate">
           {price.main}

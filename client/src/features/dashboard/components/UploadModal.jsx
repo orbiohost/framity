@@ -4,7 +4,6 @@ import {
   AlertCircle,
   ArrowRight,
   Check,
-  ChevronDown,
   FileVideo,
   Languages,
   Music,
@@ -24,6 +23,7 @@ import {
   writingOptionsFor,
 } from '@framity/shared';
 import { Modal } from '@/components/ui/Modal';
+import { Select } from '@/components/ui/select';
 import { useUpgrade } from '@/features/billing/UpgradeDialog';
 import { isStorageFull } from '@/lib/api';
 import { CaptionFontFaces } from '@/features/captions/CaptionText';
@@ -478,22 +478,14 @@ function MediaPreview({ file, media, onMedia, onChange, disabled }) {
 // ── Step 2: options ────────────────────────────────────────────────────────────────────
 function LanguageSelect({ value, onChange, disabled }) {
   return (
-    <div className="relative">
-      <select
-        value={value}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-full h-11 appearance-none pl-3.5 pr-9 rounded-[12px] bg-white/[0.06] border border-white/[0.08] text-white text-sm focus:outline-none focus:border-brand/60 focus:ring-4 focus:ring-brand/15 disabled:opacity-60 [&>option]:bg-[#221e1c]"
-      >
-        {SPOKEN_LANGUAGES.map((l) => (
-          <option key={l.code} value={l.code}>
-            {l.flag} {l.name}
-            {l.native ? ` · ${l.native}` : ''}
-          </option>
-        ))}
-      </select>
-      <ChevronDown className="w-4 h-4 text-slate-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-    </div>
+    <Select
+      value={value}
+      disabled={disabled}
+      onChange={onChange}
+      ariaLabel="Language spoken"
+      options={SPOKEN_LANGUAGES.map((l) => [l.code, `${l.flag} ${l.name}${l.native ? ` · ${l.native}` : ''}`])}
+      className="w-full h-11 px-3.5 rounded-[12px] bg-white/[0.06] border border-white/[0.08] text-white text-sm focus-visible:border-brand/60 focus-visible:ring-4 focus-visible:ring-brand/15"
+    />
   );
 }
 
@@ -533,21 +525,14 @@ function WritingOption({ option, selected, disabled, onSelect }) {
 function EngineSelect({ engine, engineOk, onEngine, disabled }) {
   return (
     <>
-      <div className="relative">
-        <select
-          value={engine}
-          disabled={disabled}
-          onChange={(e) => onEngine(e.target.value)}
-          className="w-full h-11 appearance-none pl-3.5 pr-9 rounded-[12px] bg-white/[0.06] border border-white/[0.08] text-white text-sm focus:outline-none focus:border-brand/60 focus:ring-4 focus:ring-brand/15 disabled:opacity-60 [&>option]:bg-[#221e1c]"
-        >
-          {ENGINES.map((e) => (
-            <option key={e.id} value={e.id}>
-              {e.name} · {e.tagline}
-            </option>
-          ))}
-        </select>
-        <ChevronDown className="w-4 h-4 text-white/40 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-      </div>
+      <Select
+        value={engine}
+        disabled={disabled}
+        onChange={onEngine}
+        ariaLabel="Speech engine"
+        options={ENGINES.map((e) => ({ value: e.id, label: e.name, hint: e.tagline }))}
+        className="w-full h-11 px-3.5 rounded-[12px] bg-white/[0.06] border border-white/[0.08] text-white text-sm focus-visible:border-brand/60 focus-visible:ring-4 focus-visible:ring-brand/15"
+      />
       {!engineOk && (
         <p className="mt-1.5 text-[12px] text-amber-300/90 leading-snug">
           Framity Nova doesn&apos;t support this language yet, so Framity Studio will be used.

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Download, Plus, Search } from 'lucide-react';
 import { GST_STATES, PAYMENT_METHODS, computeGst, isValidGstin, stateName } from '@framity/shared';
-import { adminApi, downloadCsv, fmtDate, inr } from '@/features/admin/api';
+import { adminApi, downloadCsv, fmtDate, inr, METHOD_LABEL } from '@/features/admin/api';
 import {
   Button,
   Card,
@@ -23,11 +23,10 @@ import {
   Textarea,
   Toggle,
 } from '@/features/admin/components/ui';
+import { planLabel, planOptions } from '@/features/admin/plans';
 import { toast } from '@/components/ui/dialogs';
 
-const METHOD_LABEL = { upi: 'UPI', bank_transfer: 'Bank transfer', card: 'Card', razorpay: 'Razorpay', cash: 'Cash', other: 'Other' };
-
-function UserPicker({ value, onPick }) {
+function UserPicker({ value, plans, onPick }) {
   const [q, setQ] = useState('');
   const [results, setResults] = useState([]);
 
@@ -42,7 +41,7 @@ function UserPicker({ value, onPick }) {
       <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-white/[0.04] border border-white/[0.07]">
         <div>
           <div className="text-sm text-white">{value.name || value.email}</div>
-          <div className="text-xs text-white/40">{value.email} · on {value.plan}</div>
+          <div className="text-xs text-white/40">{value.email} · on {planLabel(plans, value.plan)}</div>
         </div>
         <Button size="sm" variant="ghost" onClick={() => onPick(null)}>
           Change
@@ -68,7 +67,8 @@ function UserPicker({ value, onPick }) {
 }
 
 function NewInvoice({ initialUserId, onClose, onCreated }) {
-  const [plans, setPlans] = useState([]);
+  const [allPlans, setAllPlans] = useState([]);
+  const [plans, setPlans] = useState([]); // the ones an invoice can be for
   const [billing, setBilling] = useState(null);
   const [user, setUser] = useState(null);
   const [error, setError] = useState('');
@@ -96,6 +96,7 @@ function NewInvoice({ initialUserId, onClose, onCreated }) {
     Promise.all([adminApi.plans(), adminApi.settings()])
       .then(([p, s]) => {
         const paid = p.plans.filter((pl) => pl.code !== 'free' && pl.isActive);
+        setAllPlans(p.plans);
         setPlans(paid);
         setBilling(s.billing);
         setForm((f) => ({ ...f, planCode: paid[0]?.code || '' }));
@@ -185,26 +186,20 @@ function NewInvoice({ initialUserId, onClose, onCreated }) {
       )}
 
       <Field label="Customer account">
-        <UserPicker value={user} onPick={pickUser} />
+        <UserPicker value={user} plans={allPlans} onPick={pickUser} />
       </Field>
 
       <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3">
         <Field label="Plan">
-          <Select value={form.planCode} onChange={set('planCode')}>
-            {plans.map((p) => (
-              <option key={p.code} value={p.code}>
-                {p.name}
-              </option>
-            ))}
-            <option value="">Custom line item (no plan)</option>
-          </Select>
+          <Select value={form.planCode} onChange={set('planCode')} options={[...planOptions(allPlans, plans), ['', 'Custom line item (no plan)']]} menuWidth={270} />
         </Field>
         {!custom && (
           <Field label="Billing cycle">
-            <Select value={form.cycle} onChange={set('cycle')}>
-              <option value="monthly">Monthly · {plan && inr(plan.priceMonthly)}</option>
-              {(!plan || plan.priceYearly > 0) && <option value="yearly">Yearly · {plan && inr(plan.priceYearly)}</option>}
-            </Select>
+            <Select
+              value={form.cycle}
+              onChange={set('cycle')}
+              options={[['monthly', `Monthly · ${inr(plan?.priceMonthly)}`], ...(!plan || plan.priceYearly > 0 ? [['yearly', `Yearly · ${inr(plan?.priceYearly)}`]] : [])]}
+            />
           </Field>
         )}
         {(custom || form.customAmount) && (
@@ -231,14 +226,11 @@ function NewInvoice({ initialUserId, onClose, onCreated }) {
             <Input value={form.customerGstin} onChange={(e) => set('customerGstin')(e.target.value.toUpperCase())} maxLength={15} />
           </Field>
           <Field label="State (place of supply)" className="col-span-full">
-            <Select value={form.customerState} onChange={set('customerState')}>
-              <option value="">{customerState ? `From GSTIN: ${stateName(customerState)}` : 'Not known (same as your state)'}</option>
-              {GST_STATES.map((s) => (
-                <option key={s.code} value={s.code}>
-                  {s.code} · {s.name}
-                </option>
-              ))}
-            </Select>
+            <Select
+              value={form.customerState}
+              onChange={set('customerState')}
+              options={[['', customerState ? `From GSTIN: ${stateName(customerState)}` : 'Not known (same as your state)'], ...GST_STATES.map((s) => [s.code, `${s.code} · ${s.name}`])]}
+            />
           </Field>
           <Field label="Address" className="col-span-full">
             <Textarea value={form.customerAddress} onChange={set('customerAddress')} />
@@ -250,20 +242,11 @@ function NewInvoice({ initialUserId, onClose, onCreated }) {
         <h3 className="text-xs font-bold uppercase tracking-wider text-white/40 mb-3">Payment</h3>
         <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3">
           <Field label="Status">
-            <Select value={form.status} onChange={set('status')}>
-              <option value="paid">Paid</option>
-              <option value="unpaid">Unpaid (send for payment)</option>
-            </Select>
+            <Select value={form.status} onChange={set('status')} options={[['paid', 'Paid'], ['unpaid', 'Unpaid (send for payment)']]} />
           </Field>
           {form.status === 'paid' && (
             <Field label="Method">
-              <Select value={form.paymentMethod} onChange={set('paymentMethod')}>
-                {PAYMENT_METHODS.map((m) => (
-                  <option key={m} value={m}>
-                    {METHOD_LABEL[m]}
-                  </option>
-                ))}
-              </Select>
+              <Select value={form.paymentMethod} onChange={set('paymentMethod')} options={PAYMENT_METHODS.map((m) => [m, METHOD_LABEL[m]])} />
             </Field>
           )}
           <Field label="Transaction / UTR reference">
@@ -388,7 +371,7 @@ export default function AdminInvoicesPage() {
     return () => clearTimeout(t);
   }, [search]);
 
-  const setFilter = (key) => (e) => setFilters((f) => ({ ...f, [key]: e.target.value, page: 1 }));
+  const setFilter = (key) => (v) => setFilters((f) => ({ ...f, [key]: v?.target ? v.target.value : v, page: 1 }));
 
   const exportCsv = () => {
     const rows = [
@@ -455,13 +438,13 @@ export default function AdminInvoicesPage() {
             />
           </div>
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 lg:w-[480px]">
-            <Select value={filters.status} onChange={setFilter('status')} className="col-span-2 lg:col-span-1">
-              <option value="">Paid + unpaid</option>
-              <option value="paid">Paid</option>
-              <option value="unpaid">Unpaid</option>
-              <option value="void">Void</option>
-              <option value="refunded">Refunded</option>
-            </Select>
+            <Select
+              ariaLabel="Status"
+              value={filters.status}
+              onChange={setFilter('status')}
+              options={[['', 'Paid + unpaid'], ['paid', 'Paid'], ['unpaid', 'Unpaid'], ['void', 'Void'], ['refunded', 'Refunded']]}
+              className="col-span-2 lg:col-span-1"
+            />
             {[['from', 'From'], ['to', 'To']].map(([k, label]) => (
               <label key={k} className="min-w-0">
                 <span className="lg:sr-only block mb-1 text-[12px] text-white/50">{label}</span>

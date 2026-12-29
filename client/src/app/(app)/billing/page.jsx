@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Check, CheckCircle2, ChevronRight, Download, Loader2, Minus, Pencil, ShieldCheck, Zap } from 'lucide-react';
 import { creditsWorth, formatMb, hasLuneHigh, GST_STATES, isValidGstin, planWorth, sellsYearly, stateName, worthInWords } from '@framity/shared';
+import { Select } from '@/components/ui/select';
 import { billingApi, invoicePdfUrl } from '@/features/billing/api';
 import { PaymentsOffNote } from '@/features/billing/PaymentsOffNote';
 import { useCheckout } from '@/features/billing/useCheckout';
@@ -315,6 +316,7 @@ function Details({ details, editing, setEditing, onSaved }) {
 
   const save = async (e) => {
     e.preventDefault();
+    if (!form.billingState) return setError('Choose your state.');
     setError('');
     setSaving(true);
     try {
@@ -367,14 +369,7 @@ function Details({ details, editing, setEditing, onSaved }) {
           {error && <div className="p-2.5 rounded-[10px] bg-ios-red/10 border border-ios-red/25 text-ios-red text-[12.5px]">{error}</div>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <input className={inputClass} placeholder="Name or company" value={form.billingName} onChange={set('billingName')} aria-label="Name or company" />
-            <select className={inputClass} value={form.billingState} onChange={set('billingState')} required aria-label="State">
-              <option value="">State *</option>
-              {GST_STATES.map((s) => (
-                <option key={s.code} value={s.code}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
+            <Select className={inputClass} value={form.billingState} onChange={(billingState) => setForm((f) => ({ ...f, billingState }))} options={GST_STATES.map((s) => [s.code, s.name])} placeholder="State *" ariaLabel="State" />
             <div>
               <input
                 className={cn(inputClass, form.billingGstin && 'font-mono')}

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { RotateCcw, Save } from 'lucide-react';
 import { CAPTION_CREDITS_PER_MINUTE, DEFAULT_COSTS, breakEven, fixedMonthlyCost, formatMb, highEconomics, minuteCost, planEconomics } from '@framity/shared';
 import { adminApi, inr } from '@/features/admin/api';
+import { planLabel } from '@/features/admin/plans';
 import { Badge, Button, Card, ErrorNote, Field, NumberInput, PageHeader, Spinner, Table } from '@/features/admin/components/ui';
 
 // Inputs grouped the way the bills arrive
@@ -179,7 +180,7 @@ export default function AdminCostsPage() {
               rowKey="code"
               rows={plans}
               columns={[
-                { key: 'name', label: 'Plan', render: (p) => <span className="text-white font-medium">{p.name}</span> },
+                { key: 'name', label: 'Plan', render: (p) => <span className="text-white font-medium">{planLabel(plans, p)}</span> },
                 { key: 'price', label: 'Price', align: 'right', render: (p) => inr(p.priceMonthly) },
                 { key: 'min', label: 'Credits', align: 'right', render: (p) => (p.trialDays ? `${p.creditsPerMonth} / trial` : p.creditsPerMonth) },
                 {
@@ -228,7 +229,7 @@ export default function AdminCostsPage() {
             <div className="p-5">
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                 {plans.map((p) => (
-                  <Field key={p.code} label={`${p.name} users`}>
+                  <Field key={p.code} label={`${planLabel(plans, p)} users`}>
                     <NumberInput value={simUsers[p.code] ?? 0} onChange={(v) => setSimUsers((s) => ({ ...s, [p.code]: v }))} min={0} />
                   </Field>
                 ))}
@@ -281,7 +282,7 @@ function HighProfit({ plans, costs, credits }) {
         rowKey="code"
         rows={rows}
         columns={[
-          { key: 'name', label: 'Plan', render: (p) => <span className="text-white font-medium">{p.name}</span> },
+          { key: 'name', label: 'Plan', render: (p) => <span className="text-white font-medium">{planLabel(plans, p)}</span> },
           { key: 'price', label: 'Price', align: 'right', render: (p) => inr(p.priceMonthly) },
           { key: 'videos', label: 'Videos, 15 s', align: 'right', render: (p) => `up to ${p.high.videos}` },
           { key: 'none', label: 'Typical, none', align: 'right', render: (p) => <Profit value={p.high.none} /> },

@@ -74,14 +74,7 @@ export default function AdminSettingsPage() {
               <Textarea value={billing.address} onChange={set('address')} />
             </Field>
             <Field label="State" hint="Decides CGST + SGST (same state) vs IGST (other states)">
-              <Select value={billing.state} onChange={set('state')}>
-                <option value="">Select state</option>
-                {GST_STATES.map((s) => (
-                  <option key={s.code} value={s.code}>
-                    {s.code} · {s.name}
-                  </option>
-                ))}
-              </Select>
+              <Select value={billing.state} onChange={set('state')} options={GST_STATES.map((s) => [s.code, `${s.code} · ${s.name}`])} placeholder="Select state" />
             </Field>
             <Field label="PAN">
               <Input value={billing.pan} onChange={(e) => set('pan')(e.target.value.toUpperCase())} maxLength={10} />

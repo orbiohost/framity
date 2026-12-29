@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Download, Loader2 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { toast } from '@/components/ui/dialogs';
+import { Select } from '@/components/ui/select';
 import { askForStorage, useUpgrade } from '@/features/billing/UpgradeDialog';
 import { isStorageFull } from '@/lib/api';
 import { createStudioProject, importsApi, MOVING, studioProjects } from './api';
@@ -321,13 +322,17 @@ function Choose({ job, onStarted }) {
     <>
       <div className="mt-5 space-y-4">
         <Setting label="Quality">
-          <select aria-label="Quality" value={quality} onChange={(e) => choose(e.target.value)} className={FIELD}>
-            {job.options.map((o) => (
-              <option key={o.id} value={o.id}>
-                {[o.label, o.sizeBytes ? `about ${bytes(o.sizeBytes * clipShare(clip, job.duration))}` : null, o.locked ? 'needs a bigger plan' : null].filter(Boolean).join(', ')}
-              </option>
-            ))}
-          </select>
+          <Select
+            ariaLabel="Quality"
+            value={quality}
+            onChange={choose}
+            className={FIELD}
+            options={job.options.map((o) => ({
+              value: o.id,
+              label: [o.label, o.sizeBytes ? `about ${bytes(o.sizeBytes * clipShare(clip, job.duration))}` : null].filter(Boolean).join(', '),
+              note: o.locked ? 'Bigger plan' : undefined,
+            }))}
+          />
         </Setting>
         <Setting label="Length">
           <ClipPicker duration={job.duration} value={clip} onChange={setClip} className="text-white" />
@@ -336,14 +341,7 @@ function Choose({ job, onStarted }) {
           <Choices label="Save to" value={destination} onChange={setDestination} options={[['project', 'Project'], ['storage', 'Storage'], ['device', 'This device']]} />
           {destination === 'project' && (
             <div className="mt-2.5 space-y-2.5">
-              <select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)} className={FIELD}>
-                <option value="new">New project</option>
-                {(projects || []).map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+              <Select ariaLabel="Project" value={project} onChange={setProject} className={FIELD} options={[['new', 'New project'], ...(projects || []).map((p) => [p.id, p.name])]} />
               <label className="flex items-center gap-2.5 text-[13px] text-white/70 cursor-pointer">
                 <input type="checkbox" checked={onTimeline} onChange={(e) => setPlace(e.target.checked)} className="w-4 h-4 accent-[#ff6b35]" />
                 Put it on the timeline

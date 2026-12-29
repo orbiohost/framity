@@ -1,6 +1,7 @@
 'use client';
 // Small pieces the steps of the AI Editor share.
 import { AudioLines, Film, Gem, Grid2x2, Image as ImageIcon, List, MapPin, Lock, Mic, PenLine, Quote, SplitSquareHorizontal, Sparkles, Tag, Wand2, Zap } from 'lucide-react';
+import { Select as AppSelect } from '@/components/ui/select';
 import { priceAt } from '@framity/shared/studio/aiEditor';
 
 const STYLE_ICONS = { wand: Wand2, tag: Tag, gem: Gem, grid: Grid2x2, mic: Mic, wave: AudioLines, zap: Zap, spark: Sparkles, quote: Quote, split: SplitSquareHorizontal, list: List, pin: MapPin, film: Film, pen: PenLine };
@@ -36,9 +37,7 @@ export function Select({ label, value, onChange, options, className = '' }) {
   return (
     <label className={`block min-w-0 ${className}`}>
       <span className="aie-label">{label}</span>
-      <select className="aie-field" value={value} onChange={(e) => onChange(e.target.value)}>
-        {options.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-      </select>
+      <AppSelect className="aie-field" value={value} onChange={onChange} options={options} />
     </label>
   );
 }

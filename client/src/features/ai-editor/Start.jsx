@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, Link2, Loader2, Mic, Paperclip, Square, X } from 'lucide-react';
 import { AI_LIMITS, aiMusicCredits, highVideoCount, priceAt, rolesFor } from '@framity/shared/studio/aiEditor';
 import { toast } from '@/components/ui/dialogs';
+import { Select } from '@/components/ui/select';
 import { useUpgrade } from '@/features/billing/UpgradeDialog';
 import { AI_ACCEPT, aiApi } from './api';
 import { Changed, Customize } from './Customize';
@@ -112,9 +113,7 @@ export function Start({ home, draft, setDraft, files, addFiles, setRole, removeF
                   {f.duration > 0 && <span className="absolute right-1 bottom-1.5 px-1 rounded bg-black/65 text-[10px] tabular-nums text-white">{clock(f.duration)}</span>}
                   {f.error ? <span className="absolute inset-0 grid place-items-center bg-rose-950/80 text-[10.5px] text-rose-100 p-1 text-center">{f.error}</span> : f.progress < 1 && <span className="aie-up" role="progressbar" aria-label={`Sending ${f.name}`} aria-valuenow={Math.round(f.progress * 100)}><i style={{ width: `${f.progress * 100}%` }} /></span>}
                 </div>
-                <select value={f.role} onChange={(e) => setRole(f.id, e.target.value)} aria-label={`What is ${f.name}?`}>
-                  {rolesFor(f.kind).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-                </select>
+                <Select className="aie-role" value={f.role} onChange={(role) => setRole(f.id, role)} options={rolesFor(f.kind).map(([id, name]) => [id, name])} ariaLabel={`What is ${f.name}?`} />
                 <button type="button" className="aie-x" onClick={() => removeFile(f.id)} aria-label={`Remove ${f.name}`}><X className="w-3 h-3" /></button>
               </li>
             ))}

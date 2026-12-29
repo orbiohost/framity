@@ -37,7 +37,7 @@ export function RecipeEditor({ recipe, onChange, tools }) {
         {r.blanks.map((b, i) => (
           <div key={i} className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_1fr_auto] gap-2.5 items-end rounded-xl border border-white/[0.07] p-3">
             <Field label="Name"><Input value={b.key} onChange={(e) => blank(i, { key: e.target.value })} /></Field>
-            <Field label="Kind"><Select value={b.type} onChange={(e) => blank(i, { type: e.target.value })}>{BLANK_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
+            <Field label="Kind"><Select value={b.type} onChange={(type) => blank(i, { type })} options={BLANK_TYPES.map(([v, l]) => [v, l])} /></Field>
             <Field label="When left out"><Input value={b.value ?? ''} onChange={(e) => blank(i, { value: e.target.value })} /></Field>
             <Button variant="ghost" aria-label={`Remove blank ${b.key}`} onClick={() => onChange({ ...r, blanks: r.blanks.filter((_, k) => k !== i) })}><Trash2 className="w-4 h-4" /></Button>
             <Field label="What goes in there" className="col-span-2"><Input value={b.about} onChange={(e) => blank(i, { about: e.target.value })} /></Field>
@@ -50,7 +50,7 @@ export function RecipeEditor({ recipe, onChange, tools }) {
         {r.steps.map((s, i) => (
           <div key={keys[i] ?? `n${i}`} className="space-y-2.5 rounded-xl border border-white/[0.07] p-3">
             <div className="flex flex-wrap items-end justify-end gap-x-2 gap-y-1">
-              <Field label={`Step ${i + 1}`} className="basis-full sm:basis-0 grow min-w-0"><Select value={s.tool} onChange={(e) => step(i, { tool: e.target.value })}>{!usable.some((t) => t.name === s.tool) && <option value={s.tool}>{s.tool}</option>}{usable.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}</Select></Field>
+              <Field label={`Step ${i + 1}`} className="basis-full sm:basis-0 grow min-w-0"><Select value={s.tool} onChange={(tool) => step(i, { tool })} options={[...(usable.some((t) => t.name === s.tool) ? [] : [[s.tool, s.tool]]), ...usable.map((t) => [t.name, t.name])]} /></Field>
               <Button variant="ghost" aria-label="Move up" disabled={!i} onClick={() => move(i, i - 1)}><ArrowUp className="w-4 h-4" /></Button>
               <Button variant="ghost" aria-label="Move down" disabled={i === r.steps.length - 1} onClick={() => move(i, i + 1)}><ArrowDown className="w-4 h-4" /></Button>
               <Button variant="ghost" aria-label={`Remove step ${i + 1}`} onClick={() => drop(i)}><Trash2 className="w-4 h-4" /></Button>

@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, ArrowRight, CheckCircle2, Clock, CreditCard, HardDrive, IndianRupee, RefreshCw, TrendingUp, Users, Wallet } from 'lucide-react';
 import { adminApi, fmtDate, fmtMonth, inr } from '@/features/admin/api';
+import { planLabel } from '@/features/admin/plans';
 import { Badge, Button, Card, ErrorNote, PageHeader, Spinner, Stat, Table } from '@/features/admin/components/ui';
 
 // Six months of revenue as bars. One series, so no legend; hover shows the exact numbers.
@@ -135,12 +136,12 @@ export default function AdminOverviewPage() {
 
             <Card title="Users by plan" actions={<Link href="/admin/plans" className="text-xs text-brand-soft hover:text-white">Manage</Link>}>
               <div className="p-5 space-y-3">
-                {data.planBreakdown.map((p) => {
+                {data.planBreakdown.filter((p) => p.isActive || p.users > 0).map((p) => {
                   const pct = data.users.total ? (p.users / data.users.total) * 100 : 0;
                   return (
                     <div key={p.code}>
                       <div className="flex justify-between text-sm">
-                        <span className="text-white/75">{p.name}</span>
+                        <span className="text-white/75">{planLabel(data.planBreakdown, p)}</span>
                         <span className="text-white font-semibold tabular-nums">{p.users}</span>
                       </div>
                       <div className="h-1.5 mt-1 rounded-full bg-white/[0.07] overflow-hidden">
@@ -178,7 +179,7 @@ export default function AdminOverviewPage() {
                 rows={data.recentUsers}
                 columns={[
                   { key: 'email', label: 'User', render: (u) => <div><div className="text-white">{u.name || '—'}</div><div className="text-xs text-white/40">{u.email}</div></div> },
-                  { key: 'plan', label: 'Plan', side: true, render: (u) => <Badge tone={u.plan === 'free' ? 'slate' : 'indigo'}>{u.plan}</Badge> },
+                  { key: 'plan', label: 'Plan', side: true, render: (u) => <Badge tone={u.plan === 'free' ? 'slate' : 'indigo'}>{planLabel(data.planBreakdown, u.plan)}</Badge> },
                   { key: 'createdAt', label: 'Joined', render: (u) => fmtDate(u.createdAt) },
                 ]}
               />

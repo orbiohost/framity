@@ -62,11 +62,15 @@ export const adminApi = {
   retryJob: (id) => api(`/api/admin/jobs/${id}/retry`, { method: 'POST' }),
 };
 
+export const METHOD_LABEL = { upi: 'UPI', bank_transfer: 'Bank transfer', card: 'Card', razorpay: 'Razorpay', cash: 'Cash', other: 'Other' };
+
 // Turns rows into a CSV download, for the accountant
 export function downloadCsv(filename, rows) {
   const escape = (v) => {
-    const s = v === null || v === undefined ? '' : String(v);
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    let s = v === null || v === undefined ? '' : String(v);
+    // customers write their own names: one that starts with = would run as a formula in Excel
+    if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const csv = rows.map((r) => r.map(escape).join(',')).join('\n');
   const url = URL.createObjectURL(new Blob([`﻿${csv}`], { type: 'text/csv;charset=utf-8' }));

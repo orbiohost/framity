@@ -7,7 +7,7 @@ import { ArrowLeft, Ban, CheckCircle2, Download, Printer, Undo2 } from 'lucide-r
 import { PAYMENT_METHODS } from '@framity/shared';
 import { adminInvoicePdfUrl } from '@/features/billing/api';
 import { InvoiceSheet } from '@/features/billing/InvoiceSheet';
-import { adminApi, fmtDate, inr } from '@/features/admin/api';
+import { adminApi, fmtDate, inr, METHOD_LABEL } from '@/features/admin/api';
 import { Button, Popup, ErrorNote, Field, Input, Select, Spinner, StatusBadge, Toggle } from '@/features/admin/components/ui';
 import { confirmDialog, toast } from '@/components/ui/dialogs';
 
@@ -40,13 +40,7 @@ function MarkPaid({ invoice, onClose, onDone }) {
     >
       <ErrorNote>{error}</ErrorNote>
       <Field label="Payment method">
-        <Select value={method} onChange={(e) => setMethod(e.target.value)}>
-          {PAYMENT_METHODS.map((m) => (
-            <option key={m} value={m}>
-              {m.replace('_', ' ')}
-            </option>
-          ))}
-        </Select>
+        <Select value={method} onChange={setMethod} options={PAYMENT_METHODS.map((m) => [m, METHOD_LABEL[m]])} />
       </Field>
       <Field label="Transaction / UTR reference">
         <Input value={ref} onChange={(e) => setRef(e.target.value)} />

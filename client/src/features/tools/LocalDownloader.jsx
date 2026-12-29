@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Download, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/dialogs';
+import { Select } from '@/components/ui/select';
 import { chooseSaveTarget, desktop, isDesktopApp } from '@/features/platform';
 import { planOptions, plainReason } from './localPlan';
 import { bytes, DownloadRow, FIELD, FoundVideo, length, LinkField, linksIn, List, Mine, PANEL, Setting } from './parts';
@@ -291,13 +292,7 @@ function LocalChoose({ job, onStart }) {
     <>
       <div className="mt-5">
         <Setting label="Quality">
-          <select aria-label="Quality" value={quality} onChange={(e) => setQuality(e.target.value)} className={FIELD}>
-            {job.options.map((o) => (
-              <option key={o.id} value={o.id}>
-                {[o.label, o.codec, bytes(o.sizeBytes)].filter(Boolean).join(', ')}
-              </option>
-            ))}
-          </select>
+          <Select ariaLabel="Quality" value={quality} onChange={setQuality} className={FIELD} options={job.options.map((o) => [o.id, [o.label, o.codec, bytes(o.sizeBytes)].filter(Boolean).join(', ')])} />
         </Setting>
       </div>
       <div className="mt-auto pt-5">

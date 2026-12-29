@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { ArrowUpRight, Check, CheckCircle2, HardDrive, Loader2, Lock, Sparkles, X } from 'lucide-react';
 import ShinyText from '@/components/reactbits/ShinyText';
 import { worthInWords, formatMb, GST_STATES, planWorth, sellsYearly } from '@framity/shared';
+import { Select } from '@/components/ui/select';
 import { cn } from '@/lib/cn';
 import { useSite } from '@/lib/site';
 import { billingApi } from './api';
@@ -325,18 +326,14 @@ export function UpgradeWindow({ onClose, onPaid, reason = null }) {
                 {needsState && paymentsOn && (
                   <label className="inline-flex items-center gap-2">
                     <span>State for GST invoice</span>
-                    <select
+                    <Select
                       value={state}
-                      onChange={(e) => setState(e.target.value)}
-                      className="h-8 px-2.5 rounded-[8px] bg-white/[0.05] border border-white/[0.1] text-[12.5px] text-white focus:outline-none focus:border-white/30"
-                    >
-                      <option value="">Select</option>
-                      {GST_STATES.map((s) => (
-                        <option key={s.code} value={s.code}>
-                          {s.name}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setState}
+                      options={GST_STATES.map((s) => [s.code, s.name])}
+                      placeholder="Select"
+                      menuWidth={230}
+                      className="h-8 min-w-[110px] max-w-[190px] px-2.5 rounded-[8px] bg-white/[0.05] border border-white/[0.1] text-[12.5px] text-white focus-visible:border-white/30"
+                    />
                   </label>
                 )}
                 {paymentsOn ? (

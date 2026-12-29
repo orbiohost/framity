@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Check, ExternalLink, Info, RotateCcw, Save } from 'lucide-react';
 import { TEMPLATES } from '@framity/shared';
 import { adminApi, inr } from '@/features/admin/api';
+import { planOptions } from '@/features/admin/plans';
 import { AnnouncementBar } from '@/components/AnnouncementBar';
 import { Badge, Button, Card, ErrorNote, Field, Input, NumberInput, PageHeader, Segmented, Select, Spinner, Textarea, Toggle } from '@/features/admin/components/ui';
 import { CaptionFontFaces } from '@/features/captions/CaptionText';
@@ -176,7 +177,8 @@ const toLocalInput = (iso) => {
 };
 
 function OfferCard({ offer, plans, set }) {
-  const paid = plans.filter((p) => p.priceMonthly > 0 || p.priceYearly > 0);
+  // what the pricing page can show, and the plan that is set now
+  const paid = plans.filter((p) => (p.isActive && (p.priceMonthly > 0 || p.priceYearly > 0)) || p.code === offer.planCode);
   const plan = plans.find((p) => p.code === offer.planCode);
   const regular = plan ? (offer.cycle === 'yearly' ? plan.priceYearly : plan.priceMonthly) : 0;
   const pct = regular > 0 && offer.price > 0 ? Math.round((1 - offer.price / regular) * 100) : null;
@@ -206,12 +208,7 @@ function OfferCard({ offer, plans, set }) {
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto_160px] gap-4 items-end">
           <Field label="Plan">
-            <Select value={offer.planCode} onChange={set('planCode')}>
-              {!plan && <option value={offer.planCode}>{offer.planCode}</option>}
-              {paid.map((p) => (
-                <option key={p.code} value={p.code}>{p.name}</option>
-              ))}
-            </Select>
+            <Select value={offer.planCode} onChange={set('planCode')} options={planOptions(plans, paid)} placeholder={offer.planCode} menuWidth={270} />
           </Field>
           <div>
             <div className="text-[12.5px] font-medium text-white/70 mb-1.5">Billing</div>

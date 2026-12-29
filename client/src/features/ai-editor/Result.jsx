@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Check, Clapperboard, Copy, Download, Loader2, Plus, Send, Sparkles, Star } from 'lucide-react';
 import { AI_LANGUAGES, AI_LENGTHS, AI_SHAPES, aiMusicCredits, priceAt } from '@framity/shared/studio/aiEditor';
 import { toast } from '@/components/ui/dialogs';
+import { Select } from '@/components/ui/select';
 import { aiApi } from './api';
 import { clock } from './parts';
 
@@ -53,10 +54,7 @@ export function Result({ edit, home, onVersion, onStyle, onNew, onFinish }) {
             {plan?.hooksShown.map((t, i) => i !== plan.hook && <button key={i} type="button" className="aie-chip max-w-full" disabled={busy} onClick={() => again({ hook: i })}><Sparkles className="w-3.5 h-3.5 shrink-0" /><span className="truncate">Opens with “{t}”</span></button>)}
             {AI_SHAPES.map(([id, name]) => id !== options.shape && <button key={id} type="button" className="aie-chip" disabled={busy} onClick={() => again({ shape: id })}>{name}</button>)}
             {AI_LENGTHS.map(([n, name]) => n > 0 && Math.abs(n - result.duration) > 6 && <button key={n} type="button" className="aie-chip" disabled={busy} onClick={() => again({ seconds: n })}>{name}</button>)}
-            <select className="aie-chip bg-transparent" disabled={busy} value="" onChange={(e) => again({ language: e.target.value })} aria-label="In another language">
-              <option value="" className="bg-[#1a1717]">Another language</option>
-              {AI_LANGUAGES.slice(1).map(([id, name]) => <option key={id} value={id} className="bg-[#1a1717]">{name}</option>)}
-            </select>
+            <Select className="aie-chip" disabled={busy} value="" onChange={(language) => again({ language })} options={AI_LANGUAGES.slice(1).map(([id, name]) => [id, name])} placeholder="Another language" ariaLabel="In another language" />
           </div>
         </div>
 

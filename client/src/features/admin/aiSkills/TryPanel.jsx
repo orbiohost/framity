@@ -43,7 +43,7 @@ export function TryPanel({ skill, dirty }) {
   return (
     <div className="space-y-4">
       <p className="text-[13px] text-white/55">Runs your request twice on copies of the project, with this skill and without any. The project itself is not touched, the copies are deleted afterwards. It uses the real models, so it costs us a little; nobody&apos;s credits are taken.</p>
-      <Field label="Project">{projects?.length === 0 ? <p className="text-[13px] text-white/45">You have no Studio project yet. Make one first.</p> : <Select value={projectId} onChange={(e) => setProjectId(e.target.value)}>{(projects || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>}</Field>
+      <Field label="Project">{projects?.length === 0 ? <p className="text-[13px] text-white/45">You have no Studio project yet. Make one first.</p> : <Select value={projectId} onChange={setProjectId} options={(projects || []).map((p) => [p.id, p.name])} />}</Field>
       <Field label="Request, as a user would write it"><Textarea rows={3} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} placeholder={c?.words?.[0] ? `For example with "${c.words[0]}"` : ''} /></Field>
       <div className="flex flex-wrap items-center gap-3">
         <Segmented value={mode} onChange={setMode} options={[...(c?.lite ? [['lite', 'Lune Lite']] : []), ['high', 'Lune High']]} />

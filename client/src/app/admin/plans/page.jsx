@@ -201,19 +201,10 @@ function PlanEditor({ plan, costs, onClose, onSaved }) {
           <NumberInput value={form.retentionDays} onChange={set('retentionDays')} min={0} />
         </Field>
         <Field label="Max export resolution">
-          <Select value={form.maxResolution} onChange={set('maxResolution')}>
-            {RESOLUTIONS.map((r) => (
-              <option key={r} value={r}>
-                {RES_LABEL[r]}
-              </option>
-            ))}
-          </Select>
+          <Select value={form.maxResolution} onChange={set('maxResolution')} options={RESOLUTIONS.map((r) => [r, RES_LABEL[r]])} />
         </Field>
         <Field label="AI models">
-          <Select value={hasLuneHigh(form) ? 'all' : 'lite'} onChange={set('aiModels')}>
-            <option value="lite">Lune Lite only</option>
-            <option value="all">Lune Lite and Lune High</option>
-          </Select>
+          <Select value={hasLuneHigh(form) ? 'all' : 'lite'} onChange={set('aiModels')} options={[['lite', 'Lune Lite only'], ['all', 'Lune Lite and Lune High']]} />
         </Field>
         {hasLuneHigh(form) && (
           <Field label="Lune High videos a month" hint="Counted as videos of 15 seconds: up to 30 s is 2, longer is 4. 0 = no limit">
@@ -304,7 +295,7 @@ export default function AdminPlansPage() {
                     {plan.isFeatured && <Star className="w-4 h-4 text-amber-400 fill-amber-400" />}
                   </h3>
                 </div>
-                {!plan.isActive && <Badge>inactive</Badge>}
+                {!plan.isActive && <Badge>off sale</Badge>}
               </div>
               <div className="mt-2 flex items-baseline gap-1">
                 <span className="text-2xl font-extrabold text-white">{inr(plan.priceMonthly)}</span>

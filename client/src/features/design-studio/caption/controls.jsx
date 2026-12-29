@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Link2 } from 'lucide-react';
 import { COLOR_TOKENS } from '@framity/shared';
 import { ColorButton } from '@/components/color/ColorPicker';
+import { Select } from '@/components/ui/select';
 import { cn } from '@/lib/cn';
 
 export function Section({ title, children, defaultOpen = true, actions, toggle, className }) {
@@ -127,19 +128,8 @@ export function SliderField({ value, onChange, min, max, step = 1, unit }) {
 
 export function SelectField({ value, onChange, options, className }) {
   return (
-    <div className={cn('relative flex-1 min-w-0', className)}>
-      <select value={value ?? ''} onChange={(e) => onChange(e.target.value)} className={cn(fieldBase, 'w-full appearance-none pl-2 pr-6 cursor-pointer')}>
-        {options.map((o) =>
-          o.group ? (
-            <optgroup key={o.group} label={o.group}>
-              {o.options.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
-            </optgroup>
-          ) : (
-            <option key={o.value} value={o.value}>{o.label}</option>
-          ),
-        )}
-      </select>
-      <ChevronDown className="w-3 h-3 text-white/35 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+    <div className={cn('flex-1 min-w-0', className)}>
+      <Select value={value} onChange={(v) => onChange(String(v))} options={options} className={cn(fieldBase, 'w-full px-2')} />
     </div>
   );
 }
@@ -214,19 +204,15 @@ export function ColorField({ value, onChange, style, tokens = true }) {
         <TextField value={value} onChange={(v) => /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v) && onChange(v.toUpperCase())} mono />
       )}
       {tokens && (
-        <div className="relative shrink-0" title="Link to the user's caption colour">
-          <select
-            value={isToken ? value : ''}
-            onChange={(e) => onChange(e.target.value || (shown?.startsWith('#') ? shown.toUpperCase() : '#FFFFFF'))}
-            className="w-7 h-7 opacity-0 absolute inset-0 cursor-pointer"
-          >
-            <option value="">Fixed colour</option>
-            {COLOR_TOKENS.map((t) => <option key={t.id} value={t.id}>Follow: {t.label}</option>)}
-          </select>
-          <span className={cn('w-7 h-7 rounded-[6px] flex items-center justify-center pointer-events-none', isToken ? 'bg-brand/20 text-brand-soft' : 'bg-white/[0.045] text-white/40')}>
-            <Link2 className="w-3.5 h-3.5" />
-          </span>
-        </div>
+        <Select
+          title="Link to the user's caption colour"
+          value={isToken ? value : ''}
+          onChange={(v) => onChange(v || (shown?.startsWith('#') ? shown.toUpperCase() : '#FFFFFF'))}
+          options={[['', 'Fixed colour'], ...COLOR_TOKENS.map((t) => [t.id, `Follow: ${t.label}`])]}
+          className={cn('w-7 h-7 shrink-0 justify-center rounded-[6px]', isToken ? 'bg-brand/20 text-brand-soft' : 'bg-white/[0.045] text-white/40')}
+        >
+          <Link2 className="w-3.5 h-3.5" />
+        </Select>
       )}
     </div>
   );

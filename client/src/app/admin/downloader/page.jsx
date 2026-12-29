@@ -5,6 +5,7 @@ import { AlertTriangle, CheckCircle2, Download, HardDrive, RefreshCw, Search, Tr
 import { formatMb } from '@framity/shared';
 import { confirmDialog, toast } from '@/components/ui/dialogs';
 import { adminApi, fmtDate } from '@/features/admin/api';
+import { planLabel } from '@/features/admin/plans';
 import { Badge, Button, Card, ErrorNote, Field, Input, PageHeader, Select, Spinner, Stat, Textarea, Toggle } from '@/features/admin/components/ui';
 
 /**
@@ -156,25 +157,19 @@ export default function AdminDownloaderPage() {
         <Section title="Best quality per plan" description="The highest quality each plan may download. “Plan default” follows the plan's export resolution.">
           <div className="grid sm:grid-cols-2 gap-3">
             {data.plans.map((p) => (
-              <Field key={p.code} label={p.name}>
+              <Field key={p.code} label={planLabel(data.plans, p)}>
                 <Select
                   value={form.qualities[p.code] ?? ''}
-                  onChange={(e) =>
+                  onChange={(q) =>
                     setForm((f) => {
                       const qualities = { ...f.qualities };
-                      if (e.target.value) qualities[p.code] = Number(e.target.value);
+                      if (q) qualities[p.code] = q;
                       else delete qualities[p.code];
                       return { ...f, qualities };
                     })
                   }
-                >
-                  <option value="">Plan default ({qualityLabel(p.defaultQuality)})</option>
-                  {data.qualitySteps.map((q) => (
-                    <option key={q} value={q}>
-                      {qualityLabel(q)}
-                    </option>
-                  ))}
-                </Select>
+                  options={[['', `Plan default (${qualityLabel(p.defaultQuality)})`], ...data.qualitySteps.map((q) => [q, qualityLabel(q)])]}
+                />
               </Field>
             ))}
           </div>

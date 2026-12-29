@@ -46,7 +46,7 @@ export function useProjects() {
       await dashboardApi.duplicateProject(id);
       refresh();
     } catch (e) {
-      console.error(e);
+      toast.error(e.message);
     }
   };
 

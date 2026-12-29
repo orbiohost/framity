@@ -130,11 +130,11 @@ export default function AdminTranscriptionPage() {
               <Input value={form.wapiModel} onChange={set('wapiModel')} placeholder={wapi?.defaultModel || 'wapi-core'} maxLength={64} spellCheck={false} />
             </Field>
             <Field label="Modal engine" hint="Which GPU engine runs when Modal is used">
-              <Select value={form.modalEngine} onChange={set('modalEngine')}>
-                <option value="user">The one the user picked at upload</option>
-                <option value="studio">Always Framity Studio (Whisper large-v3)</option>
-                <option value="nova">Always Framity Nova (Qwen3-ASR)</option>
-              </Select>
+              <Select
+                value={form.modalEngine}
+                onChange={set('modalEngine')}
+                options={[['user', 'The one the user picked at upload'], ['studio', 'Always Framity Studio (Whisper large-v3)'], ['nova', 'Always Framity Nova (Qwen3-ASR)']]}
+              />
             </Field>
           </div>
         </Card>

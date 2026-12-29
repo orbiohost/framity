@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { Select as AppSelect } from '@/components/ui/select';
 import { cn } from '@/lib/cn';
 
 // Small building blocks shared by the admin pages. Same look as the creator app (AppShell):
@@ -140,11 +141,8 @@ export function Field({ label, hint, children, className = '' }) {
 
 export const Input = ({ className, ...props }) => <input className={cn(inputClass, className)} {...props} />;
 export const Textarea = ({ className, ...props }) => <textarea className={cn(inputClass, 'h-auto min-h-[76px] py-2 leading-snug', className)} {...props} />;
-export const Select = ({ children, className, ...props }) => (
-  <select className={cn(inputClass, 'pr-8', className)} {...props}>
-    {children}
-  </select>
-);
+/** options: [value, label] pairs, { value, label, hint } or { group, options }. onChange gets the value. */
+export const Select = ({ className, ...props }) => <AppSelect className={cn(inputClass, className)} {...props} />;
 
 // Number input that hands back a number (or '' while the box is empty)
 export function NumberInput({ value, onChange, className, ...props }) {

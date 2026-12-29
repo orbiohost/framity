@@ -89,7 +89,7 @@ export function SkillPopup({ id: firstId, tools, onClose, onChanged }) {
       {tab === 'text' && <>
         <div className="grid sm:grid-cols-2 gap-4">
           <Field label="Name"><Input value={form.name} onChange={set('name')} maxLength={80} /></Field>
-          {isSkill && <Field label="Group"><Select value={form.category} onChange={set('category')}>{SKILL_CATEGORIES.slice(0, 4).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>}
+          {isSkill && <Field label="Group"><Select value={form.category} onChange={set('category')} options={SKILL_CATEGORIES.slice(0, 4).map(([v, l]) => [v, l])} /></Field>}
           <Field label="What it is for" className="sm:col-span-2"><Input value={form.about} onChange={set('about')} maxLength={200} /></Field>
         </div>
         <fieldset>

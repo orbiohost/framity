@@ -22,14 +22,20 @@ import {
   Table,
   Textarea,
 } from '@/features/admin/components/ui';
+import { planLabel, planOptions } from '@/features/admin/plans';
 import { confirmDialog, toast } from '@/components/ui/dialogs';
 
-// <input type="date"> wants yyyy-mm-dd
-const toDateInput = (d) => (d ? new Date(d).toISOString().slice(0, 10) : '');
+// <input type="date"> wants yyyy-mm-dd, the same day the rest of the page shows
+const toDateInput = (d) => {
+  if (!d) return '';
+  const at = new Date(d), two = (n) => String(n).padStart(2, '0');
+  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+};
 
 function UserPopup({ userId, plans, onClose, onChanged }) {
   const [data, setData] = useState(null);
   const [form, setForm] = useState(null);
+  const [opened, setOpened] = useState(null); // the form as it was filled in
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -37,7 +43,7 @@ function UserPopup({ userId, plans, onClose, onChanged }) {
     const res = await adminApi.user(userId);
     setData(res);
     const u = res.user;
-    setForm({
+    const filled = {
       name: u.name || '',
       plan: u.plan,
       planExpiresAt: toDateInput(u.planExpiresAt),
@@ -49,7 +55,9 @@ function UserPopup({ userId, plans, onClose, onChanged }) {
       billingState: u.billingState || '',
       billingAddress: u.billingAddress || '',
       phone: u.phone || '',
-    });
+    };
+    setForm(filled);
+    setOpened(filled);
   }, [userId]);
 
   useEffect(() => {
@@ -73,13 +81,16 @@ function UserPopup({ userId, plans, onClose, onChanged }) {
     }
   };
 
-  const save = () =>
-    patch({
-      ...form,
-      planExpiresAt: form.planExpiresAt ? new Date(`${form.planExpiresAt}T23:59:59`).toISOString() : null,
-      bonusCredits: Number(form.bonusCredits) || 0,
-      topupCredits: Number(form.topupCredits) || 0,
-    });
+  // Only what was changed. The rest may be out of date by now (credits get used while this is open), and a
+  // plan's end that is sent again moves to the end of that day, and the start of its credit month with it.
+  const changed = form && opened ? Object.fromEntries(Object.entries(form).filter(([k, v]) => v !== opened[k])) : {};
+  const save = () => {
+    const body = { ...changed };
+    if ('planExpiresAt' in body) body.planExpiresAt = body.planExpiresAt ? new Date(`${body.planExpiresAt}T23:59:59`).toISOString() : null;
+    for (const k of ['bonusCredits', 'topupCredits']) if (k in body) body[k] = Number(body[k]) || 0;
+    if (body.plan && body.plan !== 'free') body.billingCycle = form.billingCycle; // someone from Free has none yet
+    patch(body, 'Saved.');
+  };
 
   const extendTrial = (days) => {
     const from = Math.max(new Date(data.usage.trial.endsAt).getTime(), Date.now());
@@ -121,7 +132,7 @@ function UserPopup({ userId, plans, onClose, onChanged }) {
       footer={
         <>
           <Button onClick={onClose}>Close</Button>
-          <Button variant="primary" onClick={save} disabled={saving}>
+          <Button variant="primary" onClick={save} disabled={saving || !Object.keys(changed).length}>
             {saving ? 'Saving…' : 'Save changes'}
           </Button>
         </>
@@ -185,19 +196,10 @@ function UserPopup({ userId, plans, onClose, onChanged }) {
         <h3 className="text-xs font-bold uppercase tracking-wider text-white/40 mb-3">Subscription</h3>
         <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3">
           <Field label="Plan">
-            <Select value={form.plan} onChange={set('plan')}>
-              {plans.map((p) => (
-                <option key={p.code} value={p.code}>
-                  {p.name}
-                </option>
-              ))}
-            </Select>
+            <Select value={form.plan} onChange={set('plan')} options={planOptions(plans)} placeholder={form.plan} menuWidth={270} />
           </Field>
           <Field label="Billing cycle">
-            <Select value={form.billingCycle} onChange={set('billingCycle')} disabled={form.plan === 'free'}>
-              <option value="monthly">Monthly</option>
-              <option value="yearly">Yearly</option>
-            </Select>
+            <Select value={form.billingCycle} onChange={set('billingCycle')} disabled={form.plan === 'free'} options={[['monthly', 'Monthly'], ['yearly', 'Yearly']]} />
           </Field>
           <Field label="Plan expires" hint="Empty = never. Drops to Free after this date.">
             <Input type="date" value={form.plan === 'free' ? '' : form.planExpiresAt} onChange={set('planExpiresAt')} disabled={form.plan === 'free'} />
@@ -230,14 +232,7 @@ function UserPopup({ userId, plans, onClose, onChanged }) {
             <Input value={form.billingGstin} onChange={(e) => set('billingGstin')(e.target.value.toUpperCase())} maxLength={15} />
           </Field>
           <Field label="State (place of supply)" className="col-span-full">
-            <Select value={form.billingState} onChange={set('billingState')}>
-              <option value="">Not set (treated as your own state)</option>
-              {GST_STATES.map((s) => (
-                <option key={s.code} value={s.code}>
-                  {s.code} · {s.name}
-                </option>
-              ))}
-            </Select>
+            <Select value={form.billingState} onChange={set('billingState')} options={[['', 'Not set (treated as your own state)'], ...GST_STATES.map((s) => [s.code, `${s.code} · ${s.name}`])]} />
           </Field>
           <Field label="Billing address" className="col-span-full">
             <Textarea value={form.billingAddress} onChange={set('billingAddress')} />
@@ -352,8 +347,7 @@ export default function AdminUsersPage() {
     return () => clearTimeout(t);
   }, [search]);
 
-  const setFilter = (key) => (e) => setFilters((f) => ({ ...f, [key]: e.target.value, page: 1 }));
-  const planName = (code) => plans.find((p) => p.code === code)?.name || code;
+  const setFilter = (key) => (v) => setFilters((f) => ({ ...f, [key]: v, page: 1 }));
   const pages = result ? Math.max(Math.ceil(result.total / result.pageSize), 1) : 1;
 
   return (
@@ -373,24 +367,9 @@ export default function AdminUsersPage() {
             />
           </div>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3 md:w-[420px]">
-            <Select value={filters.plan} onChange={setFilter('plan')}>
-              <option value="">All plans</option>
-              {plans.map((p) => (
-                <option key={p.code} value={p.code}>
-                  {p.name}
-                </option>
-              ))}
-            </Select>
-            <Select value={filters.role} onChange={setFilter('role')}>
-              <option value="">All roles</option>
-              <option value="user">Users</option>
-              <option value="admin">Admins</option>
-            </Select>
-            <Select value={filters.status} onChange={setFilter('status')} className="col-span-2 md:col-span-1">
-              <option value="">Any status</option>
-              <option value="active">Active</option>
-              <option value="suspended">Suspended</option>
-            </Select>
+            <Select ariaLabel="Plan" value={filters.plan} onChange={setFilter('plan')} options={[['', 'All plans'], ...planOptions(plans)]} menuWidth={270} />
+            <Select ariaLabel="Role" value={filters.role} onChange={setFilter('role')} options={[['', 'All roles'], ['user', 'Users'], ['admin', 'Admins']]} />
+            <Select ariaLabel="Status" value={filters.status} onChange={setFilter('status')} options={[['', 'Any status'], ['active', 'Active'], ['suspended', 'Suspended']]} className="col-span-2 md:col-span-1" />
           </div>
         </div>
 
@@ -418,7 +397,7 @@ export default function AdminUsersPage() {
                   label: 'Plan',
                   render: (u) => (
                     <div>
-                      <Badge tone={u.plan === 'free' ? 'slate' : 'indigo'}>{planName(u.plan)}</Badge>
+                      <Badge tone={u.plan === 'free' ? 'slate' : 'indigo'}>{planLabel(plans, u.plan)}</Badge>
                       {u.planExpiresAt && <div className="text-[11px] text-white/40 mt-1">till {fmtDate(u.planExpiresAt)}</div>}
                       {u.plan === 'free' && u.trialEndsAt && (
                         <div className={`text-[11px] mt-1 ${new Date(u.trialEndsAt) < new Date() ? 'text-rose-400' : 'text-white/40'}`}>

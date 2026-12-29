@@ -203,7 +203,7 @@ function PasswordForm({ has, onSaved }) {
     try {
       await accountApi.changePassword({ currentPassword: form.currentPassword, newPassword: form.newPassword });
       setForm({ currentPassword: '', newPassword: '', confirm: '' });
-      toast.success(has ? 'Password changed. Your other devices are signed out.' : 'Password set');
+      toast.success(has ? 'Password changed. Your other devices and connected AI assistants are signed out.' : 'Password set');
       onSaved();
     } catch (err) {
       setError(err.message);

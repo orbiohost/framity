@@ -111,13 +111,7 @@ export default function AdminGstPage() {
       <Card className="mb-6">
         <div className="p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Field label="Financial year">
-            <Select value={fy} onChange={(e) => pickFy(e.target.value)}>
-              {fyOptions().map((f) => (
-                <option key={f} value={f}>
-                  FY 20{f.replace('-', '–')}
-                </option>
-              ))}
-            </Select>
+            <Select value={fy} onChange={pickFy} options={fyOptions().map((f) => [f, `FY 20${f.replace('-', '–')}`])} />
           </Field>
           <Field label="From">
             <Input type="date" value={range.from} onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))} />
