@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Plus, Search, X } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { formatMb } from '@framity/shared';
 import { creditsOf, useAuth } from '@/components/AuthProvider';
 import { useStudio } from '@/components/StudioDialogs';
@@ -28,7 +28,6 @@ export default function HomePage() {
   const { user, usage } = useAuth();
   const firstName = (user?.name || '').split(' ')[0];
   const { openUpload } = useStudio();
-  const [query, setQuery] = useState('');
   const [count, setCount] = useState(null);
 
   // Came from "Use this template" in the gallery, or "New project" in the ⌘K palette:
@@ -58,29 +57,7 @@ export default function HomePage() {
           <p className="mt-1 h-[18px] text-[13px] text-white/45 tabular-nums">{facts.join(' · ')}</p>
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <label className="relative flex-1 sm:flex-none">
-            <span className="sr-only">Search videos</span>
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/35 pointer-events-none" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
-              placeholder="Search videos"
-              className="w-full sm:w-[220px] lg:w-[260px] h-9 pl-9 pr-8 rounded-lg bg-white/[0.05] border border-white/[0.08] text-[13px] text-white placeholder:text-white/35 outline-none focus:border-white/[0.2] focus:bg-white/[0.07] transition-colors [&::-webkit-search-cancel-button]:hidden"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery('')}
-                aria-label="Clear search"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.08]"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </label>
+        <div className="flex items-center gap-2">
           {/* only until Framity is installed on this device (hidden inside the installed app) */}
           <InstallAppButton className="hidden md:inline-flex" />
           <button
@@ -106,7 +83,6 @@ export default function HomePage() {
         duplicate={duplicate}
         remove={remove}
         onUpload={openUpload}
-        query={query}
         onCount={setCount}
       />
     </div>

@@ -6,12 +6,14 @@ import { Command } from 'cmdk';
 import {
   ArrowRightLeft,
   BarChart3,
+  Clapperboard,
   CornerDownLeft,
   CreditCard,
   Download,
   FileVideo,
   FolderOpen,
   GraduationCap,
+  HardDrive,
   Palette,
   Plug,
   Home,
@@ -21,6 +23,7 @@ import {
   Search,
   Settings,
   Sparkles,
+  WandSparkles,
   Zap,
 } from 'lucide-react';
 import { useAuth } from './AuthProvider';
@@ -32,7 +35,10 @@ export { useCommandPalette } from './paletteContext';
 
 const PAGES = [
   { href: '/dashboard', label: 'Home', icon: Home, keywords: 'dashboard start studio' },
+  { href: '/ai-editor', label: 'AI Editor', icon: WandSparkles, feature: 'aiEditor', keywords: 'make video with ai reel ad idea lune' },
   { href: '/projects', label: 'Projects', icon: FolderOpen, keywords: 'videos all list campaign client series' },
+  { href: '/storage', label: 'Storage', icon: HardDrive, keywords: 'files uploads folders space media' },
+  { href: '/reel-templates', label: 'Reel templates', icon: Clapperboard, keywords: 'designs ready made' },
   { href: '/skills', label: 'Skills', icon: GraduationCap, keywords: 'my skill style ai instructions library editing' },
   { href: '/brand', label: 'Brand kit', icon: Palette, keywords: 'logo colours colors fonts brand assets saved text' },
   { href: '/templates/dynamic', label: 'Caption templates', icon: Sparkles, templates: true, keywords: 'styles presets gallery' },
@@ -66,11 +72,29 @@ function Item({ icon: Icon, children, hint, onSelect, value, keywords }) {
 const groupClass =
   'px-1.5 pb-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2.5 [&_[cmdk-group-heading]]:pb-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-white/40';
 
+// Everything with a name: caption videos (server), Studio videos (this browser) and projects. What can't be read is left out.
+async function findable() {
+  const [captions, edits, projects] = await Promise.all([
+    dashboardApi.listProjects().catch(() => []),
+    import('@/features/studio/db').then((m) => m.db.listProjects()).catch(() => []),
+    import('@/features/campaigns/api').then((m) => m.campaignsApi.list()).then((d) => d.campaigns || []).catch(() => []),
+  ]);
+  const inStudio = new Set(edits.flatMap((e) => e.capflowIds || []));
+  const time = (v) => new Date(v || 0).getTime();
+  return {
+    projects,
+    videos: [
+      ...edits.map((e) => ({ id: e.id, href: `/studio/${e.id}`, title: e.name, at: time(e.updatedAt) })),
+      ...captions.filter((p) => !inStudio.has(p.id)).map((p) => ({ id: p.id, href: `/studio/open/${p.id}`, title: p.title, at: time(p.updatedAt || p.createdAt), hint: ['done', 'ready'].includes(p.status) ? undefined : p.status })),
+    ].sort((a, b) => b.at - a.at),
+  };
+}
+
 export function CommandPaletteProvider({ children }) {
   const router = useRouter();
   const { status, logout, user } = useAuth();
   const [open, setOpen] = useState(false);
-  const [projects, setProjects] = useState(null);
+  const [found, setFound] = useState({ videos: [], projects: [] });
   const studio = useStudio();
 
   // ⌘K on Mac, Ctrl+K elsewhere
@@ -86,13 +110,10 @@ export function CommandPaletteProvider({ children }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [status]);
 
-  // load the project list each time it opens, so new uploads show up
+  // read again each time it opens, so new videos show up
   useEffect(() => {
     if (!open) return;
-    dashboardApi
-      .listProjects()
-      .then(setProjects)
-      .catch(() => setProjects([]));
+    findable().then(setFound);
   }, [open]);
 
   const go = useCallback(
@@ -123,7 +144,7 @@ export function CommandPaletteProvider({ children }) {
         <div className="flex items-center gap-3 px-4 border-b border-white/[0.08]">
           <Search className="w-[18px] h-[18px] text-white/45" />
           <Command.Input
-            placeholder="Search projects, pages and actions…"
+            placeholder="Search videos, pages and actions…"
             className="flex-1 h-14 bg-transparent text-[17px] text-white placeholder:text-white/35 outline-none"
           />
           <kbd className="hidden sm:block text-[11px] text-white/40 px-1.5 py-0.5 rounded border border-white/10">esc</kbd>
@@ -141,21 +162,13 @@ export function CommandPaletteProvider({ children }) {
             </Item>
           </Command.Group>
 
-          {projects?.length > 0 && (
-            <Command.Group heading="Caption videos" className={groupClass}>
-              {projects.slice(0, 30).map((p) => (
-                <Item
-                  key={p.id}
-                  icon={FileVideo}
-                  value={`project ${p.title} ${p.id}`}
-                  hint={p.status === 'done' || p.status === 'ready' ? undefined : p.status}
-                  onSelect={() => go(`/studio/open/${p.id}`)}
-                >
-                  {p.title}
-                </Item>
+          {[['Videos', FileVideo, found.videos], ['Projects', FolderOpen, found.projects.map((c) => ({ id: c.id, href: `/projects/${c.id}`, title: c.name }))]].map(([heading, icon, list]) => list.length > 0 && (
+            <Command.Group key={heading} heading={heading} className={groupClass}>
+              {list.slice(0, 200).map((v) => (
+                <Item key={v.id} icon={icon} value={`${v.title} ${v.id}`} hint={v.hint} onSelect={() => go(v.href)}>{v.title}</Item>
               ))}
             </Command.Group>
-          )}
+          ))}
 
           <Command.Group heading="Go to" className={groupClass}>
             {PAGES.filter((p) => !p.feature || user?.features?.[p.feature]).map((p) => (

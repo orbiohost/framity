@@ -18,7 +18,7 @@ export const DropdownMenuContent = forwardRef(function DropdownMenuContent({ cla
         ref={ref}
         sideOffset={sideOffset}
         className={cn(
-          'glass-menu z-[70] min-w-[12rem] overflow-hidden rounded-2xl p-1.5 text-white font-apple',
+          'glass-menu z-[70] min-w-[12rem] max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto overflow-x-hidden scrollbar-none rounded-2xl p-1.5 text-white font-apple',
           'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
           'data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2',
           className,
@@ -53,8 +53,4 @@ export function DropdownMenuLabel({ className, ...props }) {
 
 export function DropdownMenuSeparator({ className, ...props }) {
   return <Menu.Separator className={cn('-mx-1.5 my-1.5 h-px bg-white/[0.08]', className)} {...props} />;
-}
-
-export function DropdownMenuShortcut({ className, ...props }) {
-  return <span className={cn('ml-auto text-[11px] tracking-widest text-white/35', className)} {...props} />;
 }

@@ -14,7 +14,7 @@ const tone = (c) => (c.blocked ? 'red' : c.low ? 'orange' : 'blue');
 const BAR = { red: 'bg-ios-red', orange: 'bg-ios-orange', blue: 'bg-brand' };
 const DOT = { red: 'bg-ios-red', orange: 'bg-ios-orange', blue: 'bg-ios-green' };
 
-// Small ring that fills as credits are used, like Apple's activity rings
+// Small ring, filled to pct
 export function UsageRing({ pct, color = '#FF6B35', size = 18, stroke = 2.5 }) {
   const r = (size - stroke) / 2;
   const circ = 2 * Math.PI * r;
@@ -55,9 +55,9 @@ export function CreditsPill() {
     <Link
       href="/usage"
       title={`${fmtCredits(c.used)} of ${Math.round(c.limit)} credits used`}
-      className="hidden sm:flex items-center gap-2 h-8 pl-2 pr-3 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.07] text-[12.5px] font-medium text-white/85 transition-colors"
+      className="hidden sm:flex items-center gap-2 h-9 pl-2.5 pr-3.5 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.07] text-[12.5px] font-medium text-white/85 transition-colors"
     >
-      <UsageRing pct={c.pct} color={RING[t]} />
+      <UsageRing pct={100 - c.pct} color={RING[t]} />
       <span className="tabular-nums">
         {c.trial?.expired ? 'Trial ended' : c.left <= 0 ? 'No credits left' : <Rolling value={c.left} suffix=" credits" intro={false} />}
       </span>
@@ -66,40 +66,18 @@ export function CreditsPill() {
   );
 }
 
-// Just the ring, for the collapsed sidebar
-export function CreditsRing() {
-  const { usage } = useAuth();
-  const c = creditsOf(usage);
-  if (!c) return <div className="w-10 h-10 mx-auto rounded-[10px] bg-white/[0.04] animate-pulse" />;
-
-  return (
-    <Link
-      href="/usage"
-      aria-label={`${fmtCredits(c.left)} credits left`}
-      className="w-10 h-10 mx-auto flex items-center justify-center rounded-[10px] hover:bg-white/[0.06] transition-colors"
-    >
-      <UsageRing pct={c.pct} color={RING[tone(c)]} size={22} stroke={3} />
-    </Link>
-  );
-}
-
-export function creditsLabel(usage) {
-  const c = creditsOf(usage);
-  return c ? `${fmtCredits(c.left)} of ${Math.round(c.limit)} credits left` : 'Credits';
-}
-
-// Fuller card for the sidebar and the account menu: Credits and storage, plus upgrade
+// Fuller card for the account menu: Credits and storage, plus upgrade
 function Meter({ icon: Icon, label, value, pct, tone: t, hint }) {
   return (
     <div title={hint}>
-      <div className="flex items-center justify-between gap-2 text-[11.5px]">
-        <span className="flex items-center gap-1.5 text-white/60">
+      <div className="flex items-center justify-between gap-2 text-[12.5px]">
+        <span className="flex items-center gap-1.5 text-white/70">
           <Icon className="w-3.5 h-3.5 text-white/45" strokeWidth={2.2} />
           {label}
         </span>
         <span className={cn('tabular-nums font-medium', t === 'red' ? 'text-ios-red' : t === 'orange' ? 'text-ios-orange' : 'text-white/85')}>{value}</span>
       </div>
-      <div className="h-1 mt-1.5 rounded-full bg-white/[0.08] overflow-hidden">
+      <div className="h-1.5 mt-1.5 rounded-full bg-white/[0.08] overflow-hidden">
         <div
           className={cn('h-full rounded-full transition-all duration-700 ease-apple', BAR[t])}
           style={{ width: `${Math.max(pct, pct > 0 ? 3 : 0)}%` }}
@@ -118,7 +96,7 @@ export function CreditsMeter({ showCta = true, className = '' }) {
 
   if (!c) return <div className={cn('h-[132px] rounded-xl bg-white/[0.04] animate-pulse', className)} />;
 
-  // credits: the bar shows what's used, so it fills up like storage does
+  // credits: number and bar both show what is left; storage: both show what is used
   const creditTone = tone(c);
   const creditHint = c.trial
     ? c.trial.expired
@@ -137,18 +115,18 @@ export function CreditsMeter({ showCta = true, className = '' }) {
   return (
     <div className={cn('rounded-xl bg-white/[0.035] border border-white/[0.07] p-3.5', className)}>
       <div className="flex items-center justify-between">
-        <span className="flex items-center gap-1.5 text-[12.5px] font-semibold text-white/90">
+        <span className="flex items-center gap-1.5 text-[13px] font-semibold text-white/90">
           <span className={cn('w-1.5 h-1.5 rounded-full', needsMore ? 'bg-ios-red' : DOT[creditTone])} />
           {c.planName || 'Plan'}
           {c.free && <span className="text-white/35 font-medium">plan</span>}
         </span>
         <span className="flex items-center gap-1">
           {c.free ? (
-            <button type="button" onClick={openUpgrade} className="text-[11px] font-medium text-white/45 hover:text-white transition-colors">
+            <button type="button" onClick={openUpgrade} className="text-[12.5px] font-medium text-white/70 hover:text-white transition-colors">
               See plans
             </button>
           ) : (
-            <Link href="/billing" className="text-[11px] font-medium text-white/45 hover:text-white transition-colors">
+            <Link href="/billing" className="text-[12.5px] font-medium text-white/70 hover:text-white transition-colors">
               Manage
             </Link>
           )}
@@ -167,8 +145,8 @@ export function CreditsMeter({ showCta = true, className = '' }) {
         <Meter
           icon={Sparkles}
           label="Credits"
-          value={c.trial?.expired ? 'Ended' : `${fmtCredits(c.left)} / ${Math.round(c.limit)}`}
-          pct={c.pct}
+          value={c.trial?.expired ? 'Ended' : `${fmtCredits(c.left).toLocaleString('en-IN')} of ${Math.round(c.limit).toLocaleString('en-IN')} left`}
+          pct={100 - c.pct}
           tone={creditTone}
           hint={`${fmtCredits(c.used)} of ${Math.round(c.limit)} credits used. ${creditHint}`}
         />
@@ -176,7 +154,7 @@ export function CreditsMeter({ showCta = true, className = '' }) {
           <Meter
             icon={HardDrive}
             label="Storage"
-            value={`${formatMb(st.used / MB)} / ${formatMb(st.limit / MB)}`}
+            value={`${formatMb(st.used / MB)} of ${formatMb(st.limit / MB)} used`}
             pct={st.pct}
             tone={storageTone}
             hint="Uploaded videos and synced Studio media"

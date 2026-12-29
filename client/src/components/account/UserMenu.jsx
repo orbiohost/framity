@@ -1,15 +1,16 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import { BarChart3, CreditCard, FolderOpen, Home, LogOut, Receipt, Search, Settings } from 'lucide-react';
+import { useState } from 'react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { BarChart3, ChevronDown, CreditCard, Home, LogOut, Receipt, Settings } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
-import { useCommandPalette } from '@/components/paletteContext';
+import { isAppRoute } from '@/components/appRoutes';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/cn';
@@ -54,83 +55,62 @@ export function Avatar({ user, size = 'md', className }) {
 }
 
 const LINKS = [
-  { href: '/dashboard', label: 'Home', icon: Home },
-  { href: '/projects', label: 'Projects', icon: FolderOpen },
+  { href: '/account', label: 'Account settings', icon: Settings },
+  { href: '/billing', label: 'Plan and billing', icon: CreditCard },
   { href: '/usage', label: 'Usage', icon: BarChart3 },
-  { href: '/billing', label: 'Plan & Billing', icon: CreditCard },
   { href: '/billing/invoices', label: 'Invoices', icon: Receipt },
-  { href: '/account', label: 'Settings', icon: Settings },
 ];
 
-// variant "avatar" is the round button for top bars; "row" is the sidebar footer
-// (avatar + name, or just the avatar when the sidebar is collapsed)
-export function UserMenu({ variant = 'avatar', collapsed = false }) {
+/** The profile button of the top bar and its menu. named: the first name stands next to the picture on wide screens. */
+export function UserMenu({ named = false }) {
   const { user, logout } = useAuth();
-  const palette = useCommandPalette();
-  const router = useRouter();
+  const router = useRouter(), pathname = usePathname() || '';
+  const [open, setOpen] = useState(false);
   if (!user) return null;
 
   const signOut = async () => {
     await logout();
     router.replace('/');
   };
-
-  const row = variant === 'row';
+  // on the public pages the menu is also the way into the app
+  const links = isAppRoute(pathname) ? LINKS : [{ href: '/dashboard', label: 'Open the app', icon: Home }, ...LINKS];
 
   return (
-    <DropdownMenu modal={false}>
+    <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
-        {row ? (
-          <button
-            aria-label="Account menu"
-            className={cn(
-              'flex items-center gap-2.5 rounded-[12px] outline-none text-left transition-colors hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-brand/70 data-[state=open]:bg-white/[0.08]',
-              collapsed ? 'w-10 h-10 mx-auto justify-center' : 'w-full p-1.5',
-            )}
-          >
-            <Avatar user={user} />
-            {!collapsed && (
-              <span className="min-w-0 flex-1">
-                <span className="block text-[13px] font-medium text-white truncate">{user.name || 'Your account'}</span>
-                <span className="block text-[11.5px] text-white/45 truncate">{user.email}</span>
-              </span>
-            )}
-          </button>
-        ) : (
-          <button
-            aria-label="Account menu"
-            className="rounded-full p-0.5 outline-none ring-offset-0 focus-visible:ring-2 focus-visible:ring-brand/70 hover:opacity-90 transition-opacity"
-          >
-            <Avatar user={user} />
-          </button>
-        )}
+        <button
+          type="button"
+          aria-label="Your account"
+          className={cn('flex items-center gap-2 rounded-full p-1 outline-none transition-colors hover:bg-white/[0.08] data-[state=open]:bg-white/[0.1] focus-visible:ring-2 focus-visible:ring-brand/70', named && 'xl:pr-2.5')}
+        >
+          <Avatar user={user} />
+          {named && (
+            <>
+              <span className="hidden xl:block max-w-[140px] truncate text-[14px] font-medium text-white/90">{(user.name || 'Account').split(' ')[0]}</span>
+              <ChevronDown aria-hidden className={cn('hidden xl:block w-4 h-4 text-white/55 transition-transform', open && 'rotate-180')} />
+            </>
+          )}
+        </button>
       </DropdownMenuTrigger>
 
-      <DropdownMenuContent side={row ? 'right' : 'bottom'} align="end" className="w-72">
+      <DropdownMenuContent align="end" collisionPadding={12} className="w-[min(320px,calc(100vw-24px))] !bg-[#1f1b1a]">
         <div className="flex items-center gap-3 px-2.5 pt-2 pb-3">
           <Avatar user={user} size="lg" />
           <div className="min-w-0">
-            <div className="text-[14px] font-semibold text-white truncate">{user.name || 'Your account'}</div>
-            <div className="text-[12px] text-white/50 truncate">{user.email}</div>
+            <div className="text-[15px] font-semibold text-white truncate">{user.name || 'Your account'}</div>
+            <div className="text-[13px] text-white/60 truncate" title={user.email}>{user.email}</div>
           </div>
         </div>
-        <CreditsMeter className="mx-1 mb-1.5" />
+        {/* its own links are no menu items: the menu closes when one is used */}
+        <div onClick={(e) => e.target.closest('a, button') && setOpen(false)}><CreditsMeter className="mx-1 mb-1" /></div>
         <DropdownMenuSeparator />
-        {LINKS.map(({ href, label, icon: Icon }) => (
-          <DropdownMenuItem key={href} onSelect={() => router.push(href)}>
-            <Icon />
-            {label}
+        {links.map(({ href, label, icon: Icon }) => (
+          <DropdownMenuItem key={href} asChild className="py-2.5 text-[14px]">
+            <Link href={href}><Icon />{label}</Link>
           </DropdownMenuItem>
         ))}
-        {palette?.available && (
-          <DropdownMenuItem onSelect={palette.open}>
-            <Search />
-            Search
-            <DropdownMenuShortcut>⌘K</DropdownMenuShortcut>
-          </DropdownMenuItem>
-        )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem destructive onSelect={signOut}>
+        <DropdownMenuItem destructive onSelect={signOut} className="py-2.5 text-[14px]">
           <LogOut />
           Sign out
         </DropdownMenuItem>

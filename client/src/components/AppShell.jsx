@@ -3,20 +3,23 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ArrowRightLeft, Clapperboard, Download, FolderOpen, GraduationCap, HardDrive, Home, Menu, Palette, PanelLeft, Plug, Search, Sparkles, WandSparkles, X } from 'lucide-react';
+import { ArrowRightLeft, Clapperboard, Download, FolderOpen, GraduationCap, HardDrive, Home, Menu, Palette, PanelLeft, Plug, Search, Settings, Sparkles, WandSparkles, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useAuth } from './AuthProvider';
-import { Brand } from './Brand';
+import { Brand, BrandMark } from './Brand';
 import { CommandPaletteProvider, useCommandPalette } from './CommandPalette';
+import { CreateMenu } from './CreateMenu';
 import { StudioDialogsProvider, useStudio } from './StudioDialogs';
-import { CreditsMeter, CreditsPill, CreditsRing, creditsLabel } from './account/Credits';
+import { CreditsPill } from './account/Credits';
+import { UpgradeCard } from './account/PlanCard';
 import { UserMenu } from './account/UserMenu';
 import { Tip, TooltipProvider } from './ui/tooltip';
 import { AnnouncementBar } from './AnnouncementBar';
 
+// `feature`: only shown when the account has it switched on (user.features from /api/auth/me).
+// Usage, billing and invoices are in the profile menu, not here.
 const SECTIONS = [
   {
-    title: 'Workspace',
     items: [
       { href: '/dashboard', label: 'Home', icon: Home, exact: true },
       { href: '/ai-editor', label: 'AI Editor', icon: WandSparkles, feature: 'aiEditor' },
@@ -25,158 +28,112 @@ const SECTIONS = [
     ],
   },
   {
-    title: 'Library',
+    title: 'Styles',
     items: [
       { href: '/reel-templates', label: 'Reel templates', icon: Clapperboard },
-      { href: '/brand', label: 'Brand kit', icon: Palette },
-      { href: '/skills', label: 'Skills', icon: GraduationCap },
-      // Video Studio is reached from "Start new" on the Home page, not the sidebar
       // opens the template picker instead of leaving the app
       { id: 'templates', label: 'Caption templates', icon: Sparkles },
+      { href: '/brand', label: 'Brand kit', icon: Palette },
+      { href: '/skills', label: 'Skills', icon: GraduationCap },
     ],
   },
   {
-    // `feature`: only shown when the account has it switched on (user.features from /api/auth/me)
     title: 'Tools',
     items: [
       { href: '/tools/converter', label: 'Media converter', icon: ArrowRightLeft },
       { href: '/tools/downloader', label: 'Video downloader', icon: Download, feature: 'downloader' },
+      { href: '/connectors', label: 'AI connectors', icon: Plug },
     ],
-  },
-  {
-    title: 'Integrations',
-    items: [{ href: '/connectors', label: 'AI connectors', icon: Plug }],
   },
 ];
 
 const COLLAPSE_KEY = 'capflow:sidebar-collapsed';
 
-function Sidebar({ pathname, collapsed, onToggle, onClose }) {
-  const { status, usage, user } = useAuth();
+function NavItem({ item, active, collapsed, onClick }) {
+  const Icon = item.icon, Tag = item.href ? Link : 'button';
+  const props = item.href ? { href: item.href, 'aria-current': active ? 'page' : undefined } : { type: 'button' };
+  return (
+    <Tip label={item.label} side="right" disabled={!collapsed}>
+      <Tag
+        {...props}
+        onClick={onClick}
+        aria-label={collapsed ? item.label : undefined}
+        className={cn(
+          'group flex items-center gap-3 h-10 rounded-xl text-[14px] font-medium transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-brand/70',
+          collapsed ? 'justify-center w-10 mx-auto' : 'w-full px-3',
+          active ? 'bg-brand/[0.16] text-white' : 'text-white/75 hover:text-white hover:bg-white/[0.06]',
+        )}
+      >
+        <Icon className={cn('w-[18px] h-[18px] shrink-0 transition-colors', active ? 'text-brand' : 'text-white/60 group-hover:text-white/90')} strokeWidth={2} />
+        {!collapsed && <span className="truncate">{item.label}</span>}
+      </Tag>
+    </Tip>
+  );
+}
+
+/** The menu at the left. onClose: it is the phone's drawer. */
+function Sidebar({ pathname, collapsed, onClose }) {
+  const { user } = useAuth();
   const studio = useStudio();
   const sections = SECTIONS.map((s) => ({ ...s, items: s.items.filter((i) => !i.feature || user?.features?.[i.feature]) })).filter((s) => s.items.length);
-  const isActive = ({ href, exact }) =>
-    !!href && (exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`));
+  const isActive = ({ href, exact }) => !!href && (pathname === href || (!exact && pathname.startsWith(`${href}/`)));
+  const side = collapsed ? 'px-2' : 'px-3';
 
   return (
     <div className="h-full flex flex-col">
       <div className={cn('h-16 flex items-center shrink-0', collapsed ? 'justify-center' : 'justify-between pl-5 pr-3')}>
-        {!collapsed && <Brand href="/dashboard" />}
-        {onClose ? (
-          <button onClick={onClose} aria-label="Close menu" className="p-1.5 rounded-lg text-white/50 hover:text-white hover:bg-white/[0.07]">
-            <X className="w-4 h-4" />
+        {collapsed ? <Link href="/dashboard" aria-label="Home" className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand/70"><BrandMark className="h-6 w-auto" /></Link> : <Brand href="/dashboard" />}
+        {onClose && (
+          <button type="button" onClick={onClose} aria-label="Close menu" className="w-10 h-10 flex items-center justify-center rounded-lg text-white/65 hover:text-white hover:bg-white/[0.07]">
+            <X className="w-5 h-5" />
           </button>
-        ) : (
-          <Tip label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} side="right">
-            <button
-              onClick={onToggle}
-              aria-label="Toggle sidebar"
-              className="p-1.5 rounded-lg text-white/45 hover:text-white hover:bg-white/[0.07] transition-colors"
-            >
-              <PanelLeft className="w-4 h-4" />
-            </button>
-          </Tip>
         )}
       </div>
 
-      <div className={cn('shrink-0 pb-4', collapsed ? 'px-2' : 'px-3')}>
-        <SearchButton collapsed={collapsed} />
-      </div>
+      <div className={cn('shrink-0 pb-3', side)}><CreateMenu collapsed={collapsed} onPick={onClose} /></div>
 
-      <nav className={cn('flex-1 overflow-y-auto scrollbar-none pb-3 space-y-6', collapsed ? 'px-2' : 'px-3')}>
-        {sections.map((section) => (
-          <div key={section.title}>
-            {!collapsed && <div className="px-2.5 mb-1.5 text-[11.5px] font-medium text-white/35">{section.title}</div>}
-            {collapsed && <div className="mx-auto mb-2 w-5 h-px bg-white/10" />}
+      <nav aria-label="Main" className={cn('flex-1 min-h-0 overflow-y-auto scrollbar-none pb-3', side)}>
+        {sections.map((section, i) => (
+          <div key={section.title || 'main'} className={i ? 'mt-4' : undefined}>
+            {i > 0 && (collapsed ? <div className="mx-auto mb-3 w-6 h-px bg-white/10" /> : <h2 className="px-3 mb-1.5 text-[12.5px] font-medium text-white/50">{section.title}</h2>)}
             <div className="space-y-0.5">
-              {section.items.map((item) => {
-                const Icon = item.icon;
-                const active = isActive(item);
-                const className = cn(
-                  'group flex items-center gap-3 rounded-lg text-[13.5px] transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-brand/60',
-                  collapsed ? 'justify-center h-10 w-10 mx-auto' : 'w-full h-9 px-2.5',
-                  active ? 'bg-brand/[0.13] text-white' : 'text-white/60 hover:text-white hover:bg-white/[0.05]',
-                );
-                const Tag = item.href ? Link : 'button';
-                const props = item.href
-                  ? { href: item.href, 'aria-current': active ? 'page' : undefined }
-                  : {
-                      type: 'button',
-                      onClick: () => {
-                        onClose?.();
-                        studio?.openTemplates();
-                      },
-                    };
-                return (
-                  <Tip key={item.href || item.id} label={item.label} side="right" disabled={!collapsed}>
-                    <Tag {...props} className={className}>
-                      <Icon
-                        className={cn('w-[17px] h-[17px] shrink-0 transition-colors', active ? 'text-brand' : 'text-white/50 group-hover:text-white/80')}
-                        strokeWidth={2}
-                      />
-                      {!collapsed && <span className="font-medium">{item.label}</span>}
-                    </Tag>
-                  </Tip>
-                );
-              })}
+              {section.items.map((item) => (
+                <NavItem key={item.href || item.id} item={item} active={isActive(item)} collapsed={collapsed} onClick={() => { onClose?.(); if (item.id === 'templates') studio?.openTemplates(); }} />
+              ))}
             </div>
           </div>
         ))}
       </nav>
 
-      {/* credits left + the account menu live at the foot of the sidebar */}
-      <div className={cn('shrink-0 pt-3 pb-3 space-y-2', collapsed ? 'px-2' : 'px-3')}>
-        {collapsed ? (
-          <Tip label={creditsLabel(usage)} side="right">
-            <div>
-              <CreditsRing />
-            </div>
-          </Tip>
-        ) : (
-          <CreditsMeter />
-        )}
-        {status === 'signed-in' ? (
-          <UserMenu variant="row" collapsed={collapsed} />
-        ) : (
-          <div className={cn('h-11 rounded-[12px] bg-white/[0.04] animate-pulse', collapsed && 'w-10 mx-auto')} />
-        )}
+      <div className={cn('shrink-0 py-2.5 space-y-2 border-t border-white/[0.06]', side)}>
+        {!collapsed && <UpgradeCard onOpen={onClose} />}
+        <NavItem item={{ href: '/account', label: 'Settings', icon: Settings }} active={isActive({ href: '/account' })} collapsed={collapsed} onClick={onClose} />
       </div>
     </div>
   );
 }
 
-function SearchButton({ collapsed }) {
+/** Search as a wide field on large screens, as an icon on small ones. */
+function SearchButton() {
   const { open } = useCommandPalette();
-  const [mac, setMac] = useState(true);
+  const [mac, setMac] = useState(false);
   useEffect(() => setMac(/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)), []);
-
-  if (collapsed) {
-    return (
-      <Tip label={`Search (${mac ? '⌘' : 'Ctrl'} K)`} side="right">
-        <button
-          onClick={open}
-          aria-label="Search"
-          className="w-10 h-10 mx-auto flex items-center justify-center rounded-[10px] text-white/60 hover:text-white hover:bg-white/[0.07] transition-colors"
-        >
-          <Search className="w-[17px] h-[17px]" />
-        </button>
-      </Tip>
-    );
-  }
-
   return (
-    <button
-      onClick={open}
-      className="flex items-center gap-2.5 h-9 w-full pl-2.5 pr-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.07] border border-white/[0.07] text-white/40 hover:text-white/60 text-[13px] transition-colors"
-    >
-      <Search className="w-4 h-4" />
-      <span className="flex-1 text-left">Search</span>
-      <kbd className="text-[10.5px] font-medium text-white/40 px-1.5 py-0.5 rounded-[5px] bg-white/[0.06]">
-        {mac ? '⌘' : 'Ctrl'} K
-      </kbd>
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={open}
+        className="hidden sm:flex items-center gap-2.5 h-10 w-full max-w-[440px] pl-3.5 pr-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.08] border border-white/[0.08] text-white/60 hover:text-white/80 text-[14px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/70"
+      >
+        <Search className="w-4 h-4 shrink-0" />
+        <span className="flex-1 text-left truncate">Search videos, pages and actions</span>
+        <kbd className="hidden md:block font-sans text-[11.5px] font-medium text-white/55 px-1.5 py-0.5 rounded-md bg-white/[0.08]">{mac ? '⌘ K' : 'Ctrl K'}</kbd>
+      </button>
+      <button type="button" onClick={open} aria-label="Search" className={cn(HEAD_BUTTON, 'sm:hidden ml-auto')}><Search className="w-5 h-5" /></button>
+    </>
   );
 }
+const HEAD_BUTTON = 'w-10 h-10 shrink-0 flex items-center justify-center rounded-xl text-white/65 hover:text-white hover:bg-white/[0.07] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/70';
 
 export function AppShell({ children }) {
   const pathname = usePathname() || '';
@@ -208,10 +165,10 @@ export function AppShell({ children }) {
             className={cn(
               'hidden lg:block shrink-0 sticky top-0 h-screen overflow-hidden print:hidden transition-[width] duration-300 ease-apple',
               'bg-[#111010] border-r border-white/[0.06]',
-              collapsed ? 'w-[72px]' : 'w-[256px]',
+              collapsed ? 'w-[72px]' : 'w-[248px]',
             )}
           >
-            <Sidebar pathname={pathname} collapsed={collapsed} onToggle={toggle} />
+            <Sidebar pathname={pathname} collapsed={collapsed} />
           </aside>
 
           {mobileOpen && (
@@ -226,22 +183,17 @@ export function AppShell({ children }) {
           <div className="flex-1 min-w-0 flex flex-col">
             {/* the site-wide message from Admin -> Website */}
             <AnnouncementBar />
-            {/* desktop has no top bar; small screens keep a slim one to open the sidebar */}
-            <header className="lg:hidden sticky top-0 z-40 print:hidden bg-[#111010]/95 backdrop-blur-xl border-b border-white/[0.06]">
-              <div className="h-14 px-3 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 min-w-0">
-                  <button
-                    onClick={() => setMobileOpen(true)}
-                    aria-label="Open menu"
-                    className="p-2 -ml-1 rounded-lg text-white/70 hover:text-white hover:bg-white/[0.07]"
-                  >
-                    <Menu className="w-5 h-5" />
-                  </button>
-                  <Brand href="/dashboard" />
-                </div>
-                <div className="flex items-center gap-1.5">
+            <header className="sticky top-0 z-40 print:hidden bg-[#0d0c0c]/90 backdrop-blur-xl border-b border-white/[0.06]">
+              <div className="h-16 px-3 sm:px-4 flex items-center gap-2 sm:gap-3">
+                <button type="button" onClick={() => setMobileOpen(true)} aria-label="Open menu" className={cn(HEAD_BUTTON, 'lg:hidden')}><Menu className="w-5 h-5" /></button>
+                <Tip label={collapsed ? 'Show the menu' : 'Make the menu small'} side="bottom">
+                  <button type="button" onClick={toggle} aria-label={collapsed ? 'Show the menu' : 'Make the menu small'} aria-expanded={!collapsed} className={cn(HEAD_BUTTON, 'hidden lg:flex')}><PanelLeft className="w-[18px] h-[18px]" /></button>
+                </Tip>
+                <span className="lg:hidden shrink-0 sm:mr-1"><Brand href="/dashboard" /></span>
+                <SearchButton />
+                <div className="sm:ml-auto flex items-center gap-2 sm:gap-3 shrink-0">
                   <CreditsPill />
-                  {status === 'signed-in' && <UserMenu />}
+                  {status === 'signed-in' ? <UserMenu named /> : <span className="w-9 h-9 rounded-full bg-white/[0.06] animate-pulse" />}
                 </div>
               </div>
             </header>
