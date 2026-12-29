@@ -22,6 +22,8 @@ services:
       SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env}
       R2_BUCKET: ${R2_BUCKET:?set R2_BUCKET in .env}
       R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:?set R2_ACCOUNT_ID in .env}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?set R2_ACCESS_KEY_ID in .env}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?set R2_SECRET_ACCESS_KEY in .env}
       APP_URL: ${APP_URL:-http://localhost:3000}
       PORT: 4000
       # /api/health answers with it, so the deploy can tell that the new version is live
@@ -62,6 +64,8 @@ services:
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
       R2_BUCKET: ${R2_BUCKET:?set R2_BUCKET in .env}
       R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:?set R2_ACCOUNT_ID in .env}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?set R2_ACCESS_KEY_ID in .env}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?set R2_SECRET_ACCESS_KEY in .env}
     volumes:
       - huggingface_cache:/models
     # lets a worker hand its current job back to the queue before it stops
@@ -81,6 +85,8 @@ services:
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
       R2_BUCKET: ${R2_BUCKET:?set R2_BUCKET in .env}
       R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:?set R2_ACCOUNT_ID in .env}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?set R2_ACCESS_KEY_ID in .env}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?set R2_SECRET_ACCESS_KEY in .env}
       IMPORTER_DOWNLOADS: ${IMPORTER_DOWNLOADS:-2}
     # running downloads go back to the queue before it stops
     stop_grace_period: 30s
