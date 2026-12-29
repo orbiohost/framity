@@ -1,39 +1,39 @@
-// Files sent from the browser straight to S3 (Studio media, Storage uploads). The server signs
-// a POST form (one request) or, for big files, a multipart upload whose parts the browser PUTs
+// Files sent from the browser straight to R2 (Studio media, Storage uploads). The server signs
+// a PUT link (one request) or, for big files, a multipart upload whose parts the browser PUTs
 // several at a time. A signed token carries the upload's details between the steps.
 import jwt from 'jsonwebtoken';
 import { config } from '../config.js';
-import { S3_MAX_OBJECT_MB } from '@framity/shared';
+import { MAX_OBJECT_MB } from '@framity/shared';
 import { badRequest } from './errors.js';
 import {
   abortMultipartUpload,
   completeMultipartUpload,
   signedPartUrl,
-  signedUploadForm,
+  signedUpload,
   startMultipartUpload,
-} from './s3.js';
+} from './r2.js';
 
 const MB = 1024 * 1024;
-// one signed POST holds at most 5 GB
+// one signed PUT holds at most 5 GB
 export const MAX_SINGLE_BYTES = 4.5 * 1024 * MB;
 // a multipart upload holds up to 10,000 parts (5 TB): parts grow with the file to stay under that
 const MAX_PARTS = 10_000;
-// S3's own limit for one object (5 TB): plans no longer cap the size of a file
-export const MAX_MULTIPART_BYTES = S3_MAX_OBJECT_MB * MB;
-// one POST is a single TCP stream, which rarely fills a fast connection: from this size up the
-// file goes in parts (S3's smallest part is 5 MB)
+// R2's own limit for one object (5 TB): plans no longer cap the size of a file
+export const MAX_MULTIPART_BYTES = MAX_OBJECT_MB * MB;
+// one PUT is a single TCP stream, which rarely fills a fast connection: from this size up the
+// file goes in parts (R2's smallest part is 5 MB)
 const MULTIPART_FROM = 16 * MB;
 const PART_BYTES = 8 * MB;
 // above 10 GB, 64 MB parts: fewer parts keep the browser's resume record small
 const BIG_FILE_FROM = 10 * 1024 * MB;
 const BIG_PART_BYTES = 64 * MB;
-// a 100 GB file at 10 Mbps takes ~22 hours: the token (and the S3 rule that clears unfinished
+// a 100 GB file at 10 Mbps takes ~22 hours: the token (and the R2 rule that clears unfinished
 // multipart uploads) give a week, so a slow or resumed upload is not cut off
 export const UPLOAD_WINDOW = '7d';
 const PART_URLS_PER_REQUEST = 50;
 
 /** Part size for a file of `size` bytes: 8 MB, 64 MB above 10 GB, and more past ~640 GB so the
- *  count stays within S3's 10,000 parts. */
+ *  count stays within R2's 10,000 parts. */
 export function partSizeFor(size, smallest = PART_BYTES) {
   const base = size > BIG_FILE_FROM ? Math.max(smallest, BIG_PART_BYTES) : smallest;
   return Math.max(base, Math.ceil(size / MAX_PARTS / MB) * MB);
@@ -41,8 +41,8 @@ export function partSizeFor(size, smallest = PART_BYTES) {
 
 /**
  * Sign how the browser should send `size` bytes to `key`. Returns { upload, token }.
- * `parts`: the browser can do multipart (older clients only know the single POST).
- * The upload is locked to the declared size: the signed form refuses more, and /finish deletes a
+ * `parts`: the browser can do multipart (older clients only know the single PUT).
+ * The upload is locked to the declared size: the signed link refuses any other size, and /finish deletes a
  * multipart file that came out bigger (see tooBigForToken), so nobody declares 1 MB and sends 4 GB.
  */
 export async function startDirectUpload({ key, size, parts, audience, claims }) {
@@ -56,12 +56,11 @@ export async function startDirectUpload({ key, size, parts, audience, claims }) 
     const uploadId = await startMultipartUpload(key);
     return { upload: { method: 'multipart', partSize, partCount }, token: sign({ uploadId, partCount }) };
   }
-  // one signed POST can't carry more than this, whatever the plan allows
+  // one signed PUT can't carry more than this, whatever the plan allows
   if (size > MAX_SINGLE_BYTES) {
-    throw badRequest('Files over 4.5 GB need multipart uploads, which this storage bucket does not allow yet (its CORS rule must allow PUT and expose ETag).');
+    throw badRequest('Files over 4.5 GB need multipart uploads, which this storage bucket does not allow yet (its CORS rule must expose ETag).');
   }
-  const form = await signedUploadForm(key, maxBytes, { expiresIn: 6 * 3600 });
-  return { upload: { method: 'post', ...form }, token: sign() };
+  return { upload: await signedUpload(key, maxBytes, { expiresIn: 6 * 3600 }), token: sign() };
 }
 
 /** True when the file that arrived is bigger than the size declared at the start. */

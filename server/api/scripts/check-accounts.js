@@ -11,7 +11,7 @@ import { memoryDb } from './memory-db.js';
 const mine = {
   DATABASE_URL: 'mongodb://127.0.0.1:1/accounts-check?serverSelectionTimeoutMS=300&connectTimeoutMS=300', APP_URL: 'http://localhost:3000', NODE_ENV: 'test', TRUST_PROXY: '1',
   RESEND_API_KEY: 're_check', MAIL_FROM: 'Framity <hello@framity.test>', GOOGLE_CLIENT_ID: 'check.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'check-secret',
-  S3_BUCKET: 'check', AWS_REGION: 'ap-south-1', S3_ENDPOINT: 'http://127.0.0.1:1', AWS_ACCESS_KEY_ID: 'check', AWS_SECRET_ACCESS_KEY: 'check',
+  R2_BUCKET: 'check', R2_ENDPOINT: 'http://127.0.0.1:1', R2_ACCESS_KEY_ID: 'check', R2_SECRET_ACCESS_KEY: 'check',
   RAZORPAY_KEY_ID: 'rzp_live_check', RAZORPAY_KEY_SECRET: 'check-key-secret', RAZORPAY_WEBHOOK_SECRET: 'check-webhook-secret', ADMIN_EMAILS: 'boss@framity.test,boss@gmail.com',
 };
 Object.assign(process.env, mine);

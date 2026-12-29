@@ -15,7 +15,7 @@ import {
   takeDownImport,
 } from '../../lib/imports.js';
 import { listPlans } from '../../lib/plans.js';
-import { bucketSize } from '../../lib/s3.js';
+import { bucketSize } from '../../lib/r2.js';
 import {
   DEFAULT_TRANSCRIPTION,
   getBilling,
@@ -91,7 +91,7 @@ const cleanQuery = (q) => String(q ?? '').trim().slice(0, 200);
 router.get('/downloader', async (req, res) => res.json(await downloaderInfo(cleanQuery(req.query.q))));
 // test every site's link now, instead of waiting for the daily run
 router.post('/downloader/test', async (_req, res) => res.json({ health: await requestDownloaderTest() }));
-// a copyright complaint: the file goes from S3, Storage and any project that took it
+// a copyright complaint: the file goes from R2, Storage and any project that took it
 router.post('/downloader/jobs/:id/remove', async (req, res) => {
   const job = await prisma.importJob.findUnique({ where: { id: String(req.params.id) } });
   if (!job) throw badRequest('This download is not in the list any more.');

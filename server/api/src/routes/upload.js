@@ -1,7 +1,7 @@
-// Uploads go from the browser straight to S3, in three steps:
+// Uploads go from the browser straight to R2, in three steps:
 //   1. POST /api/upload/start   -> we check quota/type/size and say how to send the file
-//   2. the browser sends the file to S3 (fast, with real progress, never touches this server):
-//        up to 4.5 GB  one signed POST form
+//   2. the browser sends the file to R2 (fast, with real progress, never touches this server):
+//        up to 4.5 GB  one signed PUT link
 //        bigger        a multipart upload: /parts signs part URLs, the browser PUTs the parts in
 //                      parallel, /complete stitches them together (/abort gives up)
 //   3. POST /api/upload/finish  -> we check the file really is a video, then create the project
@@ -25,10 +25,10 @@ import {
   objectSize,
   readStart,
   signedPartUrl,
-  signedUploadForm,
+  signedUpload,
   startMultipartUpload,
   userKey,
-} from '../lib/s3.js';
+} from '../lib/r2.js';
 import { AUDIO_EXTENSIONS, looksLikeAudio, looksLikeVideo, SNIFF_BYTES, transcribableKind, VIDEO_EXTENSIONS } from '../lib/video.js';
 import { cleanLanguage, cleanTitle } from '../lib/validate.js';
 import { ensureCaptionFolder } from '../lib/storage.js';
@@ -36,14 +36,14 @@ import { ensureCaptionFolder } from '../lib/storage.js';
 const router = Router();
 
 const MB = 1024 * 1024;
-// S3 accepts at most 5 GB in one POST; anything bigger goes up in parts
-const SINGLE_POST_MAX_BYTES = 4.5 * 1024 * MB;
+// R2 accepts at most 5 GB in one PUT; anything bigger goes up in parts
+const SINGLE_PUT_MAX_BYTES = 4.5 * 1024 * MB;
 // 64 MB parts keep the part count (and the browser's resume record) small
 const MIN_PART_BYTES = 64 * MB;
 const PART_URLS_PER_REQUEST = 50;
 
 // Throws once the trial or the month's minutes are used up. Plans no longer limit the size of one
-// file; `limit` is only the server-wide MAX_UPLOAD_SIZE_MB / S3 maximum.
+// file; `limit` is only the server-wide MAX_UPLOAD_SIZE_MB / R2 maximum.
 async function checkQuota(user) {
   const usage = await assertCanProcess(user.id);
   return { limit: uploadLimitBytes(usage.plan), plan: usage.plan };
@@ -111,9 +111,8 @@ router.post(
         expiresIn: UPLOAD_WINDOW,
       });
 
-    if (size <= SINGLE_POST_MAX_BYTES) {
-      const form = await signedUploadForm(key, Math.ceil(size), { expiresIn: 6 * 3600 });
-      return res.json({ upload: { method: 'post', ...form }, token: sign() });
+    if (size <= SINGLE_PUT_MAX_BYTES) {
+      return res.json({ upload: await signedUpload(key, Math.ceil(size), { expiresIn: 6 * 3600 }), token: sign() });
     }
 
     const partSize = partSizeFor(size, MIN_PART_BYTES);
@@ -135,7 +134,7 @@ router.post('/parts', async (req, res) => {
   res.json({ urls: Object.fromEntries(numbers.map((n, i) => [n, urls[i]])) });
 });
 
-// Every part is in S3: stitch them into the video
+// Every part is in R2: stitch them into the video
 router.post('/complete', async (req, res) => {
   const details = readMultipartToken(req);
   const parts = Array.isArray(req.body?.parts) ? req.body.parts : [];
@@ -153,7 +152,7 @@ router.post('/complete', async (req, res) => {
   res.json({ ok: true });
 });
 
-// The browser gave up (cancelled, failed): free the parts S3 is holding
+// The browser gave up (cancelled, failed): free the parts R2 is holding
 router.post('/abort', async (req, res) => {
   const details = readMultipartToken(req);
   await abortMultipartUpload(details.key, details.uploadId).catch(() => {});

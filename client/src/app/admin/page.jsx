@@ -125,7 +125,7 @@ export default function AdminOverviewPage() {
               value={`${data.jobs.failed || 0} failed`}
               hint={`${data.jobs.queued || 0} queued · ${data.jobs.processing || 0} running`}
             />
-            <Stat icon={HardDrive} tone="cyan" label="S3 storage" value={`${data.storageMb.toLocaleString('en-IN')} MB`} hint={`${data.users.suspended} suspended accounts`} />
+            <Stat icon={HardDrive} tone="cyan" label="R2 storage" value={`${data.storageMb.toLocaleString('en-IN')} MB`} hint={`${data.users.suspended} suspended accounts`} />
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -156,7 +156,7 @@ export default function AdminOverviewPage() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <Card title="This month's running cost">
               <div className="p-5 space-y-2.5 text-sm">
-                <Row label="Captions, voices and S3" value={inr(data.usage.variableCost - data.usage.ai.cost)} />
+                <Row label="Captions, voices and R2" value={inr(data.usage.variableCost - data.usage.ai.cost)} />
                 <Row label={`AI (Lune Lite and High), ${Math.round(data.usage.ai.credits)} credits`} value={inr(data.usage.ai.cost)} />
                 <Row label="Fixed (VPS, DB, other)" value={inr(data.usage.fixedCost)} />
                 <Row label="Free-user credits cost" value={inr(data.usage.freeCredits * data.usage.perCredit)} muted />
@@ -168,7 +168,7 @@ export default function AdminOverviewPage() {
                   <Link href="/admin/costs" className="text-brand-soft hover:text-white">
                     Cost calculator
                   </Link>
-                  . Check them against your Modal and AWS bills now and then.
+                  . Check them against your Modal and Cloudflare bills now and then.
                 </p>
               </div>
             </Card>

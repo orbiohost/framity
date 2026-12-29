@@ -33,12 +33,12 @@ const GROUPS = [
     ],
   },
   {
-    title: 'AWS S3 storage & bandwidth',
+    title: 'Cloudflare R2 storage & bandwidth',
     fields: [
       ['mbPerMinute', 'Video size per minute (MB)', '1080p phone video ≈ 60–80 MB'],
       ['egressMultiplier', 'Times each MB is downloaded', 'Preview + worker + final download ≈ 3'],
-      ['s3EgressPerGbUsd', 'Data transfer out ($/GB)', 'ap-south-1 ≈ 0.1093'],
-      ['s3StoragePerGbMonthUsd', 'Storage ($/GB-month)', 'ap-south-1 ≈ 0.025. Each plan is costed at its full storage quota'],
+      ['egressPerGbUsd', 'Data transfer out ($/GB)', 'Free on R2'],
+      ['storagePerGbMonthUsd', 'Storage ($/GB-month)', 'R2 ≈ 0.0185, first 10 GB free. Each plan is costed at its full storage quota'],
       ['retentionHours', 'Hours processing copies are kept', 'Extracted audio and other worker files, per minute'],
     ],
   },
@@ -151,9 +151,9 @@ export default function AdminCostsPage() {
           hint={`${perMinute.gpuHourUsd.toFixed(3)} USD/GPU-hour blended · ${((perMinute.gpu / perMinute.total) * 100).toFixed(0)}% of the minute`}
         />
         <Tile
-          label="S3 bandwidth per minute"
+          label="R2 storage per minute"
           value={inr(perMinute.egress + perMinute.storage, 2)}
-          hint={`Storage costs ${inr(costs.s3StoragePerGbMonthUsd * costs.usdToInr, 2)} per GB-month`}
+          hint={`Storage costs ${inr(costs.storagePerGbMonthUsd * costs.usdToInr, 2)} per GB-month`}
         />
         <Tile label="Fixed bills / month" value={inr(fixed)} hint={be === null ? 'No paid plans' : be === Infinity ? 'Plans lose money' : `Break even at ${be} paying users`} />
       </div>
@@ -245,8 +245,8 @@ export default function AdminCostsPage() {
             <div className="p-5 space-y-3">
               {[
                 ['Modal GPU transcription', perMinute.gpu],
-                ['S3 data transfer', perMinute.egress],
-                ['S3 processing copies', perMinute.storage],
+                ['R2 data transfer', perMinute.egress],
+                ['R2 processing copies', perMinute.storage],
               ].map(([label, value]) => (
                 <div key={label}>
                   <div className="flex justify-between text-sm">
@@ -259,8 +259,7 @@ export default function AdminCostsPage() {
                 </div>
               ))}
               <p className="text-xs text-white/40 pt-1">
-                Data transfer is usually the biggest line. Serving videos through CloudFront or moving to Cloudflare R2 (no egress
-                fees) cuts it the most.
+                Cloudflare R2 doesn&apos;t charge for downloads, so data transfer stays at zero.
               </p>
             </div>
           </Card>

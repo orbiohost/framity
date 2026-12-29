@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { RESOLUTIONS, S3_MAX_OBJECT_MB } from '@framity/shared';
+import { RESOLUTIONS, MAX_OBJECT_MB } from '@framity/shared';
 import { prisma } from '../../db.js';
 import { badRequest, notFound } from '../../lib/errors.js';
 import { clearPlanCache, listPlans } from '../../lib/plans.js';
@@ -23,7 +23,7 @@ const planSchema = z.object({
     .number()
     .int()
     .min(0)
-    .max(S3_MAX_OBJECT_MB)
+    .max(MAX_OBJECT_MB)
     .optional()
     .transform(() => 0),
   // storage a user may keep at once, at least 50 MB, at most 100 TB

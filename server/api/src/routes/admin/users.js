@@ -6,7 +6,7 @@ import { badRequest, notFound } from '../../lib/errors.js';
 import { rememberGrant } from '../../lib/accounts.js';
 import { currentUsage, listPlans, storageUsage } from '../../lib/plans.js';
 import { deleteProjectFiles } from '../../lib/projects.js';
-import { deleteKeys, deletePrefix, userPrefix } from '../../lib/s3.js';
+import { deleteKeys, deletePrefix, userPrefix } from '../../lib/r2.js';
 import { storageKeysOf } from '../../lib/storage.js';
 
 const router = Router();
@@ -167,7 +167,7 @@ router.delete('/:id', async (req, res) => {
   await prisma.user.delete({ where: { id: user.id } });
   await prisma.emailToken.deleteMany({ where: { userId: user.id } }).catch(() => {});
   for (const project of projects) {
-    await deleteProjectFiles(project, project.jobs).catch((err) => console.error('admin delete user: S3 cleanup failed', err.message));
+    await deleteProjectFiles(project, project.jobs).catch((err) => console.error('admin delete user: R2 cleanup failed', err.message));
   }
   await deleteKeys([...studioMedia.map((m) => m.key), ...brandAssets.map((a) => a.key), ...storageKeys]);
   // and whatever else is left in the user's own folder (outputs, half-finished uploads)

@@ -7,9 +7,9 @@
 //   GET    /api/storage/folders/:id            one folder and its files
 //   PATCH  /api/storage/folders/:id            { name } (own folders; project folders follow the project)
 //   DELETE /api/storage/folders/:id            an own folder and its files
-//   POST   /api/storage/upload/start           { folderId, name, size, parts? } -> how to send it to S3
+//   POST   /api/storage/upload/start           { folderId, name, size, parts? } -> how to send it to R2
 //   POST   /api/storage/upload/parts|complete|abort   multipart steps
-//   POST   /api/storage/upload/finish          { token, mime, meta } once the file is in S3
+//   POST   /api/storage/upload/finish          { token, mime, meta } once the file is in R2
 //   PATCH  /api/storage/files/:id              { name }
 //   DELETE /api/storage/files/:id              (from a project folder: the editor drops it too)
 //   POST   /api/storage/files/:id/use          { studioId, mediaId } the editor takes a file into a project
@@ -24,7 +24,7 @@ import { assertStorageFor, currentUsage, storageUsage } from '../lib/plans.js';
 import { rateLimit } from '../lib/rate-limit.js';
 import { addPartRoutes, readUploadToken, startDirectUpload, tooBigForToken } from '../lib/direct-upload.js';
 import { projectDownloads } from '../lib/imports.js';
-import { deleteKeys, objectSize, userKey } from '../lib/s3.js';
+import { deleteKeys, objectSize, userKey } from '../lib/r2.js';
 import {
   ATTACH_GRACE_MS,
   backfillProjectFolders,

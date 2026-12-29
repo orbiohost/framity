@@ -4,7 +4,7 @@ import crypto from 'crypto';
 import path from 'path';
 import { prisma } from '../db.js';
 import { badRequest } from './errors.js';
-import { copyObject, deleteKeys, userKey } from './s3.js';
+import { copyObject, deleteKeys, userKey } from './r2.js';
 
 const MAX_DOC_CHARS = 5_000_000;
 const MAX_COVER_CHARS = 400_000;

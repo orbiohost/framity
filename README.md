@@ -33,7 +33,7 @@ server/                          Everything that runs on the backend
       config.js                  Reads and checks the environment (refuses weak secrets)
       routes/                    auth, projects, upload, render, jobs, media, presets, studio, storage, admin
       middleware/                session loading, requireUser/requireAdmin, CSRF check, errors
-      lib/                       S3 access, validation, rate limiting, sessions
+      lib/                       R2 access, validation, rate limiting, sessions
     prisma/schema.prisma         Database schema (MongoDB)
     scripts/                     seed.js, make-admin.js, prisma.js
     Dockerfile
@@ -54,7 +54,7 @@ server/                          Everything that runs on the backend
 ```text
 browser ──► client (Next.js) ──/api──► api (Express) ──► MongoDB ◄── worker (Python)
                                            │              Jobs          │
-                                           └──► Amazon S3 (videos, outputs) ◄─────┘
+                                           └──► Cloudflare R2 (videos, outputs) ◄─────┘
 ```
 
 - **client** is only the UI. In development it forwards `/api/*` to the API; in production nginx does that directly.
@@ -103,7 +103,7 @@ from Google's model storage the first time background removal / face detection i
 - Every write request must come from `APP_URL` (CSRF check on `Origin` / `Sec-Fetch-Site`).
 - Rate limits on login (per account and per IP), sign-up, uploads, renders and the API as a whole. Failed logins take the same time whether or not the email exists.
 - Uploads stream to disk under random names, only video extensions are accepted, and the file's first bytes are checked. Quota is checked before the body is read.
-- All files live in a **private S3 bucket**. `/api/media/...` checks that you own the file (or are an admin), then redirects to a signed S3 link that expires after an hour. Anyone else gets a 404. Uploads go from the browser straight to S3 through a signed form the API hands out (only that one key, a video content type, at most the size declared when the upload started), so the browser never holds AWS credentials. The API then checks the file really is a video before creating the project.
+- All files live in a **private R2 bucket**. `/api/media/...` checks that you own the file (or are an admin), then redirects to a signed R2 link that expires after an hour. Anyone else gets a 404. Uploads go from the browser straight to R2 through a signed form the API hands out (only that one key, a video content type, at most the size declared when the upload started), so the browser never holds AWS credentials. The API then checks the file really is a video before creating the project.
 - Strict security headers on both halves. The API container isn't published on the host.
 - The server refuses to start with a missing or weak `SESSION_SECRET`.
 
@@ -117,7 +117,7 @@ You need Node.js 20+, Python 3.11+, and FFmpeg with libass (e.g. Gyan.FFmpeg on 
 # 1. Server: dependencies, config, database
 cd server
 npm install
-cp .env.example .env            # fill in DATABASE_URL, SESSION_SECRET and the S3_* / AWS_* settings
+cp .env.example .env            # fill in DATABASE_URL, SESSION_SECRET and the R2_* settings
 npm run db:push
 npm run seed
 
@@ -152,42 +152,29 @@ There are no built-in accounts. Register on the site, then make yourself an admi
 cd server && npm run make-admin -- you@example.com
 ```
 
-### Setting up the S3 bucket
+### Setting up the R2 bucket
 
-1. Create a bucket (e.g. `framity-media`) and keep **Block all public access** turned on.
-2. Create an IAM user (or role) with access to that bucket only:
-   ```json
-   {
-     "Version": "2012-10-17",
-     "Statement": [
-       { "Effect": "Allow", "Action": ["s3:ListBucket"], "Resource": "arn:aws:s3:::framity-media" },
-       { "Effect": "Allow",
-         "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload"],
-         "Resource": "arn:aws:s3:::framity-media/*" }
-     ]
-   }
-   ```
-3. Put `S3_BUCKET`, `AWS_REGION`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` in `server/.env`.
-4. Recommended: add a lifecycle rule that aborts incomplete multipart uploads after **7 days**. Uploads have no size limit, and a resumable upload token lives 7 days, so a shorter rule would delete the parts of a big upload that is still going. Keep `MAX_UPLOAD_SIZE_MB` at 0 (or unset) in `server/.env` unless you want a server-wide cap.
-
-5. Add a CORS rule so browsers may upload straight to the bucket (S3 → bucket → Permissions → CORS):
+1. In the Cloudflare dashboard open **R2** and create a bucket (e.g. `framity-media`). Keep it private: no public
+   `r2.dev` address and no custom domain (signed links only work on R2's own address).
+2. **R2 → Manage API tokens**: create a token with **Object Read & Write**, limited to that bucket.
+3. Put `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` in `server/.env`. A bucket in a
+   jurisdiction (such as the EU) also needs `R2_ENDPOINT`.
+4. Bucket → Settings → Object lifecycle rules: abort incomplete multipart uploads after **7 days**. A resumable upload token lives 7 days, so a shorter rule would delete the parts of a big upload that is still going. Keep `MAX_UPLOAD_SIZE_MB` at 0 (or unset) in `server/.env` unless you want a server-wide cap.
+5. Bucket → Settings → CORS policy, so browsers may upload straight to the bucket:
    ```json
    [
      {
        "AllowedOrigins": ["https://framity.com", "http://localhost:3000"],
-       "AllowedMethods": ["POST", "PUT", "GET"],
-       "AllowedHeaders": ["*"],
-       "ExposeHeaders": ["ETag", "Content-Length", "Content-Type"],
+       "AllowedMethods": ["PUT", "GET"],
+       "AllowedHeaders": ["content-type", "range"],
+       "ExposeHeaders": ["ETag", "Content-Length", "Content-Type", "Content-Range"],
        "MaxAgeSeconds": 3600
      }
    ]
    ```
-   Put your own domain in `AllowedOrigins`. `POST` is for uploads up to 4.5 GB; `PUT` (with `ETag`
-   exposed) is for bigger files, which are sent in parts (S3 caps a single POST at 5 GB), and for
-   Studio sync of clips of 16 MB or more, sent in parallel parts for speed (without it sync falls
-   back to one slow POST per clip). `GET` lets the editor save a video
-   onto the user's device (Cache Storage) so reopening and seeking are instant. Without it the editor
-   still works and simply streams the video.
+   Put your own domain in `AllowedOrigins`. `PUT` is for uploads: small files in one request, bigger ones in
+   parts, which need `ETag` exposed. `GET` lets the editor save a video onto the user's device (Cache Storage)
+   so reopening and seeking are instant. Without it the editor still works and simply streams the video.
 
 ### Storage (the dashboard drive, `/storage`)
 
@@ -201,10 +188,8 @@ project's folder). Users can also make folders of their own and upload files to 
   leave the project (`Folder.removedMediaIds`). The editor looks every 30 s and when the tab comes
   back (`client/src/features/studio/storage.js`).
 - The Media panel's Storage button imports files from any folder into the project.
-- Taking a file from Storage never copies it in S3: the Studio media points at the same key. Since
-  keys can be shared, S3 objects are only deleted once nothing points at them (`deleteUnusedKeys`).
-
-Moving from the old local `server/storage/` folder? Run `cd server && npm run move-storage-to-s3` once. It uploads every file under the same key existing projects point at, then deletes the local folder.
+- Taking a file from Storage never copies it in R2: the Studio media points at the same key. Since
+  keys can be shared, R2 objects are only deleted once nothing points at them (`deleteUnusedKeys`).
 
 Use a separate database for development (e.g. `.../framity-dev`) so you never test against real users' data.
 
@@ -233,7 +218,7 @@ Use `npm run gpu:deploy`, not the plain `modal deploy`: the plain command doesn'
 
 Redeploy after changing `modal_app.py`, `studio.py` or `nova.py`. Knobs: `FRAMITY_GPU` (GPU types tried in order, default `L4,A10G`), `FRAMITY_SCALEDOWN_SECONDS` (`60`), `FRAMITY_MAX_CONTAINERS` (`3`).
 
-**Storage is Amazon S3.** Each plan has a storage quota (`Plan.storageMb`: uploaded videos + preview copies + synced Studio media + Storage files, each S3 object counted once) checked on every upload, and a retention (`Plan.retentionDays`: 0 keeps videos until the user deletes them, unset falls back to `AUTO_DELETE_HOURS`). Both are edited in Admin → Plans, and their cost shows in Admin → Costs. The API and the worker share one bucket (`S3_BUCKET`), so they can run on different machines. The worker downloads what a job needs into `server/.work/`, runs FFmpeg, uploads the results and empties that folder after every job.
+**Storage is Cloudflare R2.** Each plan has a storage quota (`Plan.storageMb`: uploaded videos + preview copies + synced Studio media + Storage files, each R2 object counted once) checked on every upload, and a retention (`Plan.retentionDays`: 0 keeps videos until the user deletes them, unset falls back to `AUTO_DELETE_HOURS`). Both are edited in Admin → Plans, and their cost shows in Admin → Costs. The API and the worker share one bucket (`S3_BUCKET`), so they can run on different machines. The worker downloads what a job needs into `server/.work/`, runs FFmpeg, uploads the results and empties that folder after every job.
 
 ---
 

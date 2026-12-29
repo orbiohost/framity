@@ -1,6 +1,6 @@
 import { prisma } from '../db.js';
 import { getPlan, listPlans, retentionHours } from './plans.js';
-import { deleteKeys, isUploadKey, listOlderThan, toKey } from './s3.js';
+import { deleteKeys, isUploadKey, listOlderThan, toKey } from './r2.js';
 import { deleteUnusedKeys, keysInUse } from './storage.js';
 
 const HOUR = 60 * 60 * 1000;
@@ -43,11 +43,11 @@ export async function deleteExpiredUploads() {
   await prisma.storageFile.deleteMany({ where: { folderId: { in: folders.map((f) => f.id) }, source: 'caption', mediaId: null } });
   // a video a Studio edit or Storage file still uses is kept (it counts towards their storage)
   const removed = await deleteUnusedKeys(expired.flatMap((p) => [toKey(p.videoPath), toKey(p.previewPath), toKey(p.audioPath)]));
-  console.log(`cleanup: expired ${expired.length} projects, removed ${removed} files from S3`);
+  console.log(`cleanup: expired ${expired.length} projects, removed ${removed} files from R2`);
 }
 
-// Files the browser sent to S3 but never finished (tab closed, network died) have no database row.
-// An upload token lives 7 days, and S3 dates a multipart file from when its upload *started*, so a
+// Files the browser sent to R2 but never finished (tab closed, network died) have no database row.
+// An upload token lives 7 days, and R2 dates a multipart file from when its upload *started*, so a
 // big upload that took days and was just finished looks old already. Only files older than 8 days
 // without a row are abandoned.
 const ABANDONED_AFTER_MS = 8 * 24 * HOUR;
@@ -68,7 +68,7 @@ export async function deleteAbandonedUploads() {
   }
   if (abandoned.length) {
     await deleteKeys(abandoned);
-    console.log(`cleanup: removed ${abandoned.length} abandoned uploads from S3`);
+    console.log(`cleanup: removed ${abandoned.length} abandoned uploads from R2`);
   }
 }
 

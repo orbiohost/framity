@@ -5,11 +5,11 @@
 //   GET    /api/studio/projects/:id        one document + where its media files are
 //   PUT    /api/studio/projects/:id        save { doc, baseVersion, force? }
 //   DELETE /api/studio/projects/:id        delete it and its media files
-//   POST   /api/studio/media/start         { projectId, mediaId, name, size } -> signed S3 form
+//   POST   /api/studio/media/start         { projectId, mediaId, name, size } -> signed R2 link
 //   POST   /api/studio/media/parts         { token, partNumbers } -> signed PUT URLs (multipart)
 //   POST   /api/studio/media/complete      { token, parts } stitches a multipart upload
 //   POST   /api/studio/media/abort         { token } gives a multipart upload up
-//   POST   /api/studio/media/finish        { token } once the file is in S3
+//   POST   /api/studio/media/finish        { token } once the file is in R2
 //   GET    /api/studio/projects/:id/checkpoints         saved states to go back to (lib/checkpoints.js)
 //   POST   /api/studio/projects/:id/checkpoints         { name } save the project as it is on the server
 //   GET    /api/studio/projects/:id/checkpoints/:cid    its document + where its media files are
@@ -50,7 +50,7 @@ import { assertStorageFor, currentUsage } from '../lib/plans.js';
 import { rateLimit } from '../lib/rate-limit.js';
 import { addPartRoutes, readUploadToken, startDirectUpload, tooBigForToken } from '../lib/direct-upload.js';
 import { deleteCheckpoint, listCheckpoints, readCheckpoint, saveCheckpoint } from '../lib/checkpoints.js';
-import { deleteKeys, objectSize, ownerFromKey, userKey } from '../lib/s3.js';
+import { deleteKeys, objectSize, ownerFromKey, userKey } from '../lib/r2.js';
 import { deleteProject } from '../lib/removeProject.js';
 import { hiddenFailed } from '../lib/mcp/hidden.js';
 import { previewProgress, receivePreview } from '../lib/mcp/previews.js';
@@ -410,7 +410,7 @@ router.post(
 
     if (!Number.isFinite(size) || size <= 0) throw badRequest('Invalid file size');
     // no limit on the size of one file: only the storage left on the plan can stop it
-    // (one signed POST stops at 4.5 GB; startDirectUpload says so if parts are off)
+    // (one signed PUT stops at 4.5 GB; startDirectUpload says so if parts are off)
     // (files of a shared project are its owner's)
     const { plan } = await currentUsage(ownerId);
     await assertStorageFor(ownerId, plan, size);
@@ -436,7 +436,7 @@ router.post('/media/finish', async (req, res) => {
 
   const size = await objectSize(details.key);
   if (size === null) throw badRequest('The file never arrived. Please sync again.');
-  // a signed POST enforces the declared size itself; parts don't, so check what arrived
+  // a signed PUT enforces the declared size itself; parts don't, so check what arrived
   if (tooBigForToken(details, size)) {
     await deleteKeys([details.key]);
     throw badRequest('The file that arrived is bigger than the one the sync was started for. Please sync again.');

@@ -8,7 +8,7 @@
  */
 import { create } from 'zustand';
 import { api } from '@/lib/api';
-import { sendToS3 } from '@/features/dashboard/api';
+import { sendFile } from '@/features/dashboard/api';
 
 const CACHE_KEY = 'capflow:brand';
 const RECENT_KEY = 'capflow:recent-colors';
@@ -109,7 +109,7 @@ export const useBrand = create((set, get) => ({
   async uploadAsset(file, kind, onProgress) {
     const dims = kind === 'font' ? {} : await imageSize(file);
     const start = await api('/api/brand/assets/start', { method: 'POST', body: { name: file.name, size: file.size, mime: file.type, kind } });
-    await sendToS3(start.upload, file, ({ fraction }) => onProgress?.(fraction));
+    await sendFile(start.upload, file, ({ fraction }) => onProgress?.(fraction));
     const { asset } = await api('/api/brand/assets/finish', { method: 'POST', body: { token: start.token, ...dims } });
     set((s) => ({ assets: [...s.assets.filter((a) => a.id !== asset.id), asset] }));
     writeCache(get());

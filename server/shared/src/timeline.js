@@ -120,7 +120,7 @@ const MediaSchema = z.object({
   id,
   kind: z.enum(['video', 'audio', 'image']),
   name: name.default(''),
-  // S3 key of an uploaded file; the main video has none (it is the project's own upload)
+  // R2 key of an uploaded file; the main video has none (it is the project's own upload)
   key: z.string().max(200).regex(/^uploads\/[\w.-]+$/).nullable().default(null),
   duration: z.number().min(0).max(86400).nullable().default(null), // null for images
   width: z.number().int().min(0).max(16384).default(0),

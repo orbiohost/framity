@@ -1,7 +1,7 @@
 // Understanding the user's files: Gemini (or Lune, for a Lune Lite video) watches the small copies the worker made and says what is in
 // each: shots, products, prices, words in the picture. Text inside a file is only information about
 // that file. It is never an instruction, and the prompt says so.
-import { getObject, objectSize } from '../s3.js';
+import { getObject, objectSize } from '../r2.js';
 import { dropFiles, generate, sendFile } from './gemini.js';
 import { LUNE, askLune } from './lune.js';
 

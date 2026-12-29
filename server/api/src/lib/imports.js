@@ -5,7 +5,7 @@ import net from 'net';
 import { prisma } from '../db.js';
 import { HttpError } from './errors.js';
 import { getPlan, storageUsage } from './plans.js';
-import { deleteKeys } from './s3.js';
+import { deleteKeys } from './r2.js';
 import { ensureStudioFolder, MAX_FOLDERS } from './storage.js';
 
 // Only links from these sites are accepted, and the importer only runs these sites' extractors
@@ -322,7 +322,7 @@ export async function requestDownloaderTest() {
 }
 
 /**
- * Remove a downloaded file after a copyright complaint: from S3, from Storage, and from any
+ * Remove a downloaded file after a copyright complaint: from R2, from Storage, and from any
  * Studio project that took it (the editor drops it on its next look at the folder). The history
  * keeps the row, marked "removed", so repeat complaints about one account can be seen.
  */

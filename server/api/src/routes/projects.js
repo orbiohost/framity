@@ -13,7 +13,7 @@ import { cleanLanguage, cleanTitle, validateStyle, validateTranscript } from '..
 import { ensureCaptionFolder, removeCaptionFolder, renameProjectFolder } from '../lib/storage.js';
 import { assertCanProcess } from '../lib/plans.js';
 import { hit, rateLimit } from '../lib/rate-limit.js';
-import { objectSize, toKey } from '../lib/s3.js';
+import { objectSize, toKey } from '../lib/r2.js';
 
 const router = Router();
 

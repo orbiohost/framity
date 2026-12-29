@@ -57,10 +57,12 @@ export const config = {
   // how many reverse proxies sit in front of us (nginx = 1, nginx + next rewrite = 2)
   trustProxy: int('TRUST_PROXY', 1),
 
-  s3: {
-    bucket: required('S3_BUCKET'),
-    region: required('AWS_REGION'),
-    endpoint: env.S3_ENDPOINT || undefined,
+  // Cloudflare R2. R2_ENDPOINT is only for buckets in a jurisdiction (https://<account>.eu.r2...)
+  r2: {
+    bucket: required('R2_BUCKET'),
+    endpoint: env.R2_ENDPOINT || `https://${required('R2_ACCOUNT_ID')}.r2.cloudflarestorage.com`,
+    accessKeyId: required('R2_ACCESS_KEY_ID'),
+    secretAccessKey: required('R2_SECRET_ACCESS_KEY'),
   },
   // the service that opens projects for AI assistants while the editor is closed (server/renderer);
   // empty = assistants need the editor open for pictures, scripts and previews

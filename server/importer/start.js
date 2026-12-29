@@ -1,5 +1,5 @@
 // npm run importer: runs the Video downloader's importer (importer.py) with importer/venv's Python
-// if there is one, and the worker's code on the path (it shares S3 and database access).
+// if there is one, and the worker's code on the path (it shares R2 and database access).
 import { spawn } from 'child_process';
 import fs from 'fs';
 import path from 'path';

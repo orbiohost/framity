@@ -68,7 +68,7 @@ const nextConfig = {
   turbopack: { root: repoRoot },
 
   experimental: {
-    // the /api rewrite waits while the API streams an upload to S3; the default 30s is too short
+    // the /api rewrite waits while the API streams an upload to R2; the default 30s is too short
     proxyTimeout: 15 * 60 * 1000,
   },
 

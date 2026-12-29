@@ -7,11 +7,11 @@ export const BILLING_CYCLES = ['monthly', 'yearly'];
 export const INVOICE_STATUSES = ['unpaid', 'paid', 'void', 'refunded'];
 export const PAYMENT_METHODS = ['upi', 'bank_transfer', 'card', 'razorpay', 'cash', 'other'];
 
-// Upload size limits are in MB; 0 means unlimited (bounded only by S3's 5 TB object limit).
+// Upload size limits are in MB; 0 means unlimited (bounded only by R2's 5 TB object limit).
 // Plans no longer limit the size of one file: only the storage left on the plan can stop it.
 // maxUploadMb stays in the data (0 everywhere) so older saved plans and clients still read it.
 export const UNLIMITED_UPLOAD = 0;
-export const S3_MAX_OBJECT_MB = 5 * 1024 * 1024;
+export const MAX_OBJECT_MB = 5 * 1024 * 1024;
 export const isUnlimitedUpload = (mb) => !mb || Number(mb) <= 0;
 
 /** 0 -> "Unlimited", 1024 -> "1 GB", 10240 -> "10 GB", 500 -> "500 MB" */
@@ -53,7 +53,7 @@ export const creditsInWords = (n) => `${Math.round(n).toLocaleString('en-IN')} c
 // plan, also when a customer uses everything, at 43 rupees a video (highEconomics below).
 // The free plan is free forever, with creditsPerMonth given once at sign-up (it never resets).
 // Giving it trialDays turns it into a time-limited trial again: creditsPerMonth for the whole trial.
-// storageMb is how much video a user may keep in S3 at once (uploads + preview copies + Studio
+// storageMb is how much video a user may keep in R2 at once (uploads + preview copies + Studio
 // media). retentionDays: 0 keeps files until the user deletes them, N deletes source videos after N days.
 // aiModels: "lite" = Lune Lite only, "all" = Lune High too. AI videos: with either.
 export const DEFAULT_PLANS = [
@@ -255,11 +255,11 @@ export const DEFAULT_COSTS = {
   avgVideoMinutes: 2, // average upload length, spreads the per-job overhead
   modalCpuMarkupPct: 15, // CPU + RAM Modal bills next to the GPU
 
-  // S3 (ap-south-1)
+  // Cloudflare R2: downloads are free
   mbPerMinute: 60, // source video size for one minute
-  egressMultiplier: 3, // times each MB leaves S3: editor preview, worker download, final download
-  s3EgressPerGbUsd: 0.1093,
-  s3StoragePerGbMonthUsd: 0.025,
+  egressMultiplier: 3, // times each MB leaves R2: editor preview, worker download, final download
+  egressPerGbUsd: 0,
+  storagePerGbMonthUsd: 0.0185,
   retentionHours: 48,
 
   // Fixed monthly bills, INR
@@ -298,19 +298,19 @@ export function minuteCost(input) {
   const gpu = (gpuSeconds / 3600) * gpuHourUsd * (1 + c.modalCpuMarkupPct / 100) * c.usdToInr * (1 - cueito) + c.cueitoPerMinuteUsd * c.usdToInr * cueito;
 
   const gb = c.mbPerMinute / 1024;
-  const egress = gb * c.egressMultiplier * c.s3EgressPerGbUsd * c.usdToInr;
+  const egress = gb * c.egressMultiplier * c.egressPerGbUsd * c.usdToInr;
   // source + rendered output, kept for the retention window
-  const storage = gb * 2 * c.s3StoragePerGbMonthUsd * (c.retentionHours / 730) * c.usdToInr;
+  const storage = gb * 2 * c.storagePerGbMonthUsd * (c.retentionHours / 730) * c.usdToInr;
 
   return { gpu, egress, storage, total: gpu + egress + storage, gpuSeconds, gpuHourUsd };
 }
 
-// INR to keep a plan's full storage quota in S3 for one month (a trial only pays for its days)
+// INR to keep a plan's full storage quota in R2 for one month (a trial only pays for its days)
 export function storageMonthlyCost(plan, input) {
   const c = withCostDefaults(input);
   const gb = num(plan.storageMb) / 1024;
   const months = plan.trialDays ? num(plan.trialDays) / 30 : 1;
-  return gb * c.s3StoragePerGbMonthUsd * c.usdToInr * months;
+  return gb * c.storagePerGbMonthUsd * c.usdToInr * months;
 }
 
 export function fixedMonthlyCost(input) {

@@ -2,7 +2,7 @@
 // tools only put it in the project:
 //   add_media         the server downloads a link the assistant found
 //   get_upload_link   the assistant sends a file it has itself, with one PUT request
-// Either way the file is checked by its content, counted against the plan's storage, kept in S3
+// Either way the file is checked by its content, counted against the plan's storage, kept in R2
 // like any other Studio media, listed in the project and, if asked, put on the timeline. Open
 // editors get it like every other edit and download it.
 import crypto from 'node:crypto';
@@ -19,7 +19,7 @@ import { probeMedia } from '../media-probe.js';
 import { assertStorageFor, currentUsage } from '../plans.js';
 import { hit } from '../rate-limit.js';
 import { checkUrl, downloadTo, limitBytes } from '../safe-fetch.js';
-import { deleteKeys, putFile, userKey } from '../s3.js';
+import { deleteKeys, putFile, userKey } from '../r2.js';
 import { cleanFileName } from '../storage.js';
 import { loadProject } from '../studioProjects.js';
 import { contentEnd, uid } from '@framity/shared/studio/model';

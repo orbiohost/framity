@@ -12,11 +12,13 @@ load_dotenv(BASE_DIR / ".env")
 
 FONTS_DIR = BASE_DIR / "assets" / "fonts"
 
-# Files live in S3 (see storage.py). Jobs only use WORK_DIR as scratch space, emptied after each job.
+# Files live in R2 (see storage.py). Jobs only use WORK_DIR as scratch space, emptied after each job.
 # It sits under BASE_DIR so FFmpeg filter paths can stay relative (see media._filter_path).
-S3_BUCKET = os.environ.get("S3_BUCKET", "")
-S3_REGION = os.environ.get("AWS_REGION", "")
-S3_ENDPOINT = os.environ.get("S3_ENDPOINT", "")
+R2_BUCKET = os.environ.get("R2_BUCKET", "")
+# R2_ENDPOINT is only for buckets in a jurisdiction (https://<account>.eu.r2.cloudflarestorage.com)
+R2_ENDPOINT = os.environ.get("R2_ENDPOINT") or f"https://{os.environ.get('R2_ACCOUNT_ID', '')}.r2.cloudflarestorage.com"
+R2_ACCESS_KEY_ID = os.environ.get("R2_ACCESS_KEY_ID", "")
+R2_SECRET_ACCESS_KEY = os.environ.get("R2_SECRET_ACCESS_KEY", "")
 WORK_DIR = BASE_DIR / ".work"
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "")

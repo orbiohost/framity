@@ -22,7 +22,7 @@ export const storageApi = {
   deleteFile: (id) => api(`/api/storage/files/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   /**
-   * Upload one file into a folder: straight from the browser to S3, then the server lists it.
+   * Upload one file into a folder: straight from the browser to R2, then the server lists it.
    * onProgress(fraction 0..1); aborting `signal` cancels it. Resolves with the new file.
    */
   async upload(folderId, file, onProgress, signal) {

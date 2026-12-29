@@ -80,7 +80,7 @@ async function makeRoom(cache, bytesNeeded, budget) {
   return used + bytesNeeded <= budget && bytesNeeded <= free;
 }
 
-const DIRECT_BLOCKED_KEY = 'capflow:s3-direct-blocked';
+const DIRECT_BLOCKED_KEY = 'capflow:r2-direct-blocked';
 const DIRECT_RETRY_MS = 24 * 60 * 60 * 1000;
 
 function directBlocked() {
@@ -98,7 +98,7 @@ function markDirectBlocked() {
 }
 
 /**
- * Open the download. First straight from S3 (fastest: no extra hop), which needs a GET rule in the
+ * Open the download. First straight from R2 (fastest: no extra hop), which needs a GET rule in the
  * bucket's CORS config; if the bucket refuses, through the app's own server (`?via=app`).
  */
 export async function openDownload(url, signal) {

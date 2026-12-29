@@ -1,8 +1,8 @@
-import { creditsInWords, DEFAULT_PLANS, formatMb, S3_MAX_OBJECT_MB, TRIAL_PLAN, usagePeriod } from '@framity/shared';
+import { creditsInWords, DEFAULT_PLANS, formatMb, MAX_OBJECT_MB, TRIAL_PLAN, usagePeriod } from '@framity/shared';
 import { config } from '../config.js';
 import { prisma } from '../db.js';
 import { HttpError } from './errors.js';
-import { toKey } from './s3.js';
+import { toKey } from './r2.js';
 
 // Plans change rarely but are read on every upload and render, so keep them for a bit
 const CACHE_MS = 30_000;
@@ -146,16 +146,16 @@ const MB = 1024 * 1024;
 
 /** Biggest file anyone may upload, in bytes. Plans no longer limit the size of one file (only the
  *  storage left on the plan can stop it); what remains is the optional server-wide
- *  MAX_UPLOAD_SIZE_MB and S3's own 5 TB per-object limit. `plan` is unused, kept for callers. */
+ *  MAX_UPLOAD_SIZE_MB and R2's own 5 TB per-object limit. `plan` is unused, kept for callers. */
 export function uploadLimitBytes(plan) {
-  const serverMb = config.maxUploadMb > 0 ? config.maxUploadMb : S3_MAX_OBJECT_MB;
-  return Math.min(serverMb, S3_MAX_OBJECT_MB) * MB;
+  const serverMb = config.maxUploadMb > 0 ? config.maxUploadMb : MAX_OBJECT_MB;
+  return Math.min(serverMb, MAX_OBJECT_MB) * MB;
 }
 
 /** What the upload dialog shows: the limit in MB, or 0 when it is effectively unlimited. */
 export function uploadLimitMb(plan) {
   const mb = uploadLimitBytes(plan) / MB;
-  return mb >= S3_MAX_OBJECT_MB ? 0 : mb;
+  return mb >= MAX_OBJECT_MB ? 0 : mb;
 }
 
 // --- Storage -----------------------------------------------------------------
@@ -168,7 +168,7 @@ export function planStorageMb(plan) {
 
 export const storageLimitBytes = (plan) => planStorageMb(plan) * MB;
 
-/** Bytes a user keeps in S3: the source video and preview copy of every project whose video has
+/** Bytes a user keeps in R2: the source video and preview copy of every project whose video has
  *  not expired, Studio media, Storage files and brand kit files. One object can back several of
  *  these (duplicated projects, a caption video used in the Studio, a Storage file imported into
  *  projects), so each object is counted once. */

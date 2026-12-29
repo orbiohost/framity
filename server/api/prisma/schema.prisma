@@ -119,9 +119,9 @@ model Folder {
   @@index([userId, studioId])
 }
 
-// One file in a Storage folder. The bytes live in S3 at `key`, which other rows may share
+// One file in a Storage folder. The bytes live in R2 at `key`, which other rows may share
 // (a caption project's video, the Studio media made from it, a copy imported into another
-// project): an object is only deleted from S3 once nothing points at it (lib/storage.js).
+// project): an object is only deleted from R2 once nothing points at it (lib/storage.js).
 // mediaId is the Studio media id ("m_...") once the file is part of the folder's Studio edit;
 // null in a project folder means "added in Storage, not in the editor yet".
 model StorageFile {
@@ -231,7 +231,7 @@ model Plan {
   highVideos        Int?     // AI videos with Lune High a month; 0 = no limit, null = the default of its code
   trialDays         Int?     // set only on the trial (free) plan: how long it lasts
   maxUploadMb       Int      @default(200)
-  storageMb         Int?     @default(200) // video a user may keep in S3 at once (MB)
+  storageMb         Int?     @default(200) // video a user may keep in R2 at once (MB)
   retentionDays     Int? // days source videos are kept; 0 = until the user deletes them, null = AUTO_DELETE_HOURS
   maxResolution     String   @default("1080p") // 720p | 1080p | original
   watermark         Boolean  @default(false)
@@ -431,7 +431,7 @@ model StudioCheckpoint {
   @@index([userId, projectId, createdAt])
 }
 
-// A media file of a synced Studio project (video, audio, image, font...), stored in S3 at
+// A media file of a synced Studio project (video, audio, image, font...), stored in R2 at
 // uploads/studio_<uuid>.<ext>. mediaId is the browser's id for it ("m_..."). Media taken from
 // Storage (or a caption project's video) points at that file's key instead of a copy, so a key
 // can be shared with other rows.
@@ -466,7 +466,7 @@ model BrandKit {
   @@index([userId])
 }
 
-// A file uploaded to a user's brand kits (logo, image, font), stored once in S3 at
+// A file uploaded to a user's brand kits (logo, image, font), stored once in R2 at
 // uploads/brand_<uuid>.<ext>.
 model BrandAsset {
   id        String   @id @default(uuid()) @map("_id")
@@ -594,7 +594,7 @@ model McpAuthCode {
 // A video fetched from a link by the importer service (server/importer), for the Tools →
 // Video downloader page. Steps (status):
 //   checking -> ready (the user picks a quality) -> queued -> downloading -> joining -> saving
-//   -> stored (the importer put the file in S3; the API files it) -> done
+//   -> stored (the importer put the file in R2; the API files it) -> done
 //   or failed (errorMessage says why in plain words) / cancelled
 // destination "storage": the file goes to the user's Downloads folder and counts towards the
 // plan's storage. "project": the same, but in the Studio project's own folder (studioId), which

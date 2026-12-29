@@ -64,7 +64,7 @@ function misfits(schema, v, at) {
   return [...(schema.required || []).filter((k) => k !== 'project_id' && !(k in v)).map((k) => `${at}: lacks ${k}`), ...Object.entries(v).flatMap(([k, x]) => (schema.properties[k] ? misfits(schema.properties[k], x, `${at}.${k}`) : [`${at}: has no ${k}`]))];
 }
 const { checkCueito, currentModel } = await import('../src/lib/cueito.js');
-const { s3 } = await import('../src/lib/s3.js');
+const { r2 } = await import('../src/lib/r2.js');
 const { charge, cleanLine, readWav, setPauseUnit, speak, splitText, voicePieces, writeWav } = await import('../src/lib/speech.js');
 const { cleanMusic, levelMusic, makeMusic, musicFile } = await import('../src/lib/aiMusic.js');
 const { findSpeakers, setSpeakerPause } = await import('../src/lib/speakers.js');
@@ -142,8 +142,8 @@ const reel = () => {
 };
 /** Storage kept in memory while fn runs, and a project with clips in the (in-memory) database. */
 async function withStorage(name, fn, clips = []) {
-  const send = s3.send;
-  s3.send = async (c) => { c.input.Body?.destroy?.(); return {}; };
+  const send = r2.send;
+  r2.send = async (c) => { c.input.Body?.destroy?.(); return {}; };
   const doc = newProject(name);
   for (const clip of clips) ops.placeClip(doc, clip, { start: clip.start || 0 });
   rows.set(doc.id, { id: doc.id, userId: 'u', clientId: doc.id, name, doc: JSON.stringify(doc), version: 1 });
@@ -151,7 +151,7 @@ async function withStorage(name, fn, clips = []) {
   try {
     await fn(doc.id, now, () => rows.get(doc.id).version);
   } finally {
-    s3.send = send;
+    r2.send = send;
     mediaRows.clear();
   }
 }
@@ -1074,9 +1074,9 @@ await check('composition timing, soft mask points, even speed, text down the fra
 await check('several files are saved as one edit, or not at all', async () => {
   const folder = await mkdtemp(path.join(os.tmpdir(), 'check-mcp-'));
   const bucket = new Set();
-  const send = s3.send;
+  const send = r2.send;
   let refuse = '';
-  s3.send = async (c) => {
+  r2.send = async (c) => {
     if (c.constructor.name === 'PutObjectCommand') {
       c.input.Body.destroy();
       if (refuse && bucket.size + 1 >= 2) throw new HttpError(502, refuse);
@@ -1118,7 +1118,7 @@ await check('several files are saved as one edit, or not at all', async () => {
     await assert.rejects(save(), /storage/);
     nothingLeft();
   } finally {
-    s3.send = send;
+    r2.send = send;
     brokenRow = 0;
     mediaRows.clear();
     await rm(folder, { recursive: true, force: true });
@@ -1533,8 +1533,8 @@ await check('cut_out_photo: the clip keeps everything, paid once, going back and
       const row = rows.get(project_id), doc = JSON.parse(row.doc);
       doc.media.push({ id: 'm_photo', name: 'Bottle.jpg', type: 'image', width: 640, height: 480 }, { id: 'm_film', name: 'a.mp4', type: 'video', duration: 5 });
       row.doc = JSON.stringify(doc);
-      const { send } = s3;
-      s3.send = async (c) => (c.constructor.name === 'GetObjectCommand' ? { Body: { transformToByteArray: async () => jpg(1) } } : send(c));
+      const { send } = r2;
+      r2.send = async (c) => (c.constructor.name === 'GetObjectCommand' ? { Body: { transformToByteArray: async () => jpg(1) } } : send(c));
       const find = prisma.studioMedia.findFirst;
       prisma.studioMedia.findFirst = async ({ where }) => (where.mediaId === 'm_photo' ? { key: 'users/u/uploads/a.jpg', size: 104 } : null);
       const tool = (args) => TOOLS_BY_NAME.get('cut_out_photo').run(user, { project_id, ...args });
@@ -1550,7 +1550,7 @@ await check('cut_out_photo: the clip keeps everything, paid once, going back and
         for (const [args, why] of [[{}, /clip_id or media_id/], [{ media_id: 'm_film' }, /Only photos/], [{ media_id: m.id }, /already/], [{ media_id: 'nope' }, /No media/], [{ clip_id: 'nope' }, /No clip/]]) await assert.rejects(tool(args), why);
       } finally {
         prisma.studioMedia.findFirst = find;
-        s3.send = send;
+        r2.send = send;
       }
     }, [clip]);
     // twice at the same time: made and paid once

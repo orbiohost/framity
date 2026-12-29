@@ -9,7 +9,7 @@ import { prisma } from '../../db.js';
 import { HttpError, badRequest, notFound } from '../errors.js';
 import { cutOutPhoto } from '../photoCutout.js';
 import { hit } from '../rate-limit.js';
-import { getObject } from '../s3.js';
+import { getObject } from '../r2.js';
 import { loadProject } from '../studioProjects.js';
 import { edit } from './edit.js';
 import { P, clipOf, obj, projectId, str } from './helpers.js';

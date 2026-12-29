@@ -20,8 +20,8 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
       SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env}
-      S3_BUCKET: ${S3_BUCKET:?set S3_BUCKET in .env}
-      AWS_REGION: ${AWS_REGION:?set AWS_REGION in .env}
+      R2_BUCKET: ${R2_BUCKET:?set R2_BUCKET in .env}
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:?set R2_ACCOUNT_ID in .env}
       APP_URL: ${APP_URL:-http://localhost:3000}
       PORT: 4000
       # /api/health answers with it, so the deploy can tell that the new version is live
@@ -60,8 +60,8 @@ services:
     image: framity-worker:latest
     environment:
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
-      S3_BUCKET: ${S3_BUCKET:?set S3_BUCKET in .env}
-      AWS_REGION: ${AWS_REGION:?set AWS_REGION in .env}
+      R2_BUCKET: ${R2_BUCKET:?set R2_BUCKET in .env}
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:?set R2_ACCOUNT_ID in .env}
     volumes:
       - huggingface_cache:/models
     # lets a worker hand its current job back to the queue before it stops
@@ -79,8 +79,8 @@ services:
     image: framity-importer:latest
     environment:
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
-      S3_BUCKET: ${S3_BUCKET:?set S3_BUCKET in .env}
-      AWS_REGION: ${AWS_REGION:?set AWS_REGION in .env}
+      R2_BUCKET: ${R2_BUCKET:?set R2_BUCKET in .env}
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:?set R2_ACCOUNT_ID in .env}
       IMPORTER_DOWNLOADS: ${IMPORTER_DOWNLOADS:-2}
     # running downloads go back to the queue before it stops
     stop_grace_period: 30s
@@ -147,6 +147,6 @@ services:
     entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done;'"
     restart: unless-stopped
 
-# Uploads and rendered videos live in S3 (S3_BUCKET), not in a volume.
+# Uploads and rendered videos live in R2 (R2_BUCKET), not in a volume.
 volumes:
   huggingface_cache:  # caption translation model, downloaded once

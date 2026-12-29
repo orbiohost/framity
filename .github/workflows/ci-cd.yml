@@ -90,8 +90,11 @@ jobs:
     env: # stand-ins: the tests keep everything in memory
       DATABASE_URL: mongodb://127.0.0.1:1/ci
       SESSION_SECRET: only-for-the-pipeline-only-for-the-pipeline
-      S3_BUCKET: ci
-      AWS_REGION: us-east-1
+      R2_BUCKET: ci
+      R2_ACCOUNT_ID: ci
+      R2_ACCESS_KEY_ID: ci
+      R2_SECRET_ACCESS_KEY: ci
+      R2_ENDPOINT: http://127.0.0.1:1 # nothing is reached
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -155,8 +158,10 @@ jobs:
       # docker compose wants these set; nothing is reached with them
       DATABASE_URL: mongodb://127.0.0.1:1/ci
       SESSION_SECRET: only-for-the-pipeline-only-for-the-pipeline
-      S3_BUCKET: ci
-      AWS_REGION: us-east-1
+      R2_BUCKET: ci
+      R2_ACCOUNT_ID: ci
+      R2_ACCESS_KEY_ID: ci
+      R2_SECRET_ACCESS_KEY: ci
     steps:
       - uses: actions/checkout@v4
       - name: Build it as the server does

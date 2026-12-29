@@ -41,7 +41,7 @@ To update after pulling new code, run `./deploy/deploy.sh` again.
    │ FFmpeg + Modal client│
    └─────┬────────────────┘
          ▼
-  Amazon S3 bucket (uploads + rendered outputs, shared by api and worker)
+  Cloudflare R2 bucket (uploads + rendered outputs, shared by api and worker)
   volume: huggingface_cache (translation model)
 ```
 
@@ -107,7 +107,7 @@ nano .env
 | Setting | Value |
 | :--- | :--- |
 | `DATABASE_URL` | Your MongoDB connection string, ending in `/capflow`. On Atlas, allow your server's IP under **Network Access**. |
-| `S3_BUCKET`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Your private S3 bucket and an IAM user limited to it (see the main README, "Setting up the S3 bucket"). On EC2 you can leave the keys empty and attach an instance role instead. |
+| `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Your private Cloudflare R2 bucket and an API token limited to it (see the main README, "Setting up the R2 bucket"). |
 | `APP_URL` | The public URL, e.g. `https://framity.example.com` (exactly, with `https`). Write requests from any other origin are rejected, and cookies are marked Secure when it's `https`. |
 | `FFMPEG_THREADS` | `2` on a small VPS so renders don't starve the website. |
 
@@ -164,7 +164,7 @@ To make it permanent, add this under `worker:` in `server/docker-compose.yml`: `
 - If a worker dies outright (out of memory, power loss), its job is picked up again after `JOB_STALE_MINUTES` with no progress.
 - After `MAX_JOB_ATTEMPTS` tries the job is marked failed instead of looping forever.
 
-**Bigger than one server:** client, api and worker are stateless (files are in S3, data in MongoDB), so you can run them on as many machines as you like: the client and api behind a load balancer, workers anywhere that can reach MongoDB, S3 and Modal.
+**Bigger than one server:** client, api and worker are stateless (files are in R2, data in MongoDB), so you can run them on as many machines as you like: the client and api behind a load balancer, workers anywhere that can reach MongoDB, R2 and Modal.
 
 ## 7. GPU transcription (Modal)
 
@@ -186,7 +186,7 @@ Change the GPU type or the spend cap with `FRAMITY_GPU` / `FRAMITY_MAX_CONTAINER
 | Re-run schema push + seed | `docker compose --profile setup run --rm setup` |
 | Test certificate renewal | `docker compose run --rm certbot renew --dry-run` |
 | Free disk space | `docker image prune -f && docker builder prune -f` |
-| Back up uploads/outputs | Turn on S3 versioning, or `aws s3 sync s3://<bucket> ./backup` |
+| Back up uploads/outputs | `rclone sync` the R2 bucket to another place (R2 has no versioning) |
 
 ---
 
@@ -204,9 +204,9 @@ Change the GPU type or the spend cap with `FRAMITY_GPU` / `FRAMITY_MAX_CONTAINER
 
 **Jobs stay "queued".** No worker is running, or it can't reach Modal: `docker compose logs -f worker`.
 
-**Worker exits with "Can't reach S3 bucket".** Check `S3_BUCKET`, `AWS_REGION` and the keys in `.env`, and that the IAM user is allowed `s3:ListBucket` on the bucket.
+**Worker exits with "Can't reach R2 bucket".** Check the `R2_*` settings in `.env`, and that the API token has Object Read & Write on this bucket.
 
-**Uploads fail with "Something went wrong".** `docker compose logs api` shows the S3 error. Usually wrong credentials, a typo in the bucket name, or a missing `s3:PutObject` permission.
+**Uploads fail with "Something went wrong".** `docker compose logs api` shows the R2 error. Usually wrong credentials, a typo in the bucket name, or an API token without write access.
 
 **nginx keeps restarting.** Its certificate files don't exist yet. Run `./deploy/init-ssl.sh` first, or set `COMPOSE_PROFILES=""` in `.env` until you do.
 
@@ -255,7 +255,7 @@ Bump `"version"` (the app) and, when the Studio editor changed, `"editorVersion"
 ### Changing the domain
 
 1. Point the new domain's A record at the server, and give it a certificate and the same proxy rules as the old domain. `https://<new-domain>/api/health` must answer.
-2. Add `https://<new-domain>` to `AllowedOrigins` in the S3 bucket's CORS rule (keep the old one).
+2. Add `https://<new-domain>` to `AllowedOrigins` in the R2 bucket's CORS rule (keep the old one).
 3. Change the `APP_URL` repository variable and run the workflow on `main`. The deploy updates `server/.env`, keeps the old address in `OLD_APP_URLS`, and rebuilds the apps for the new address.
 4. Point the Razorpay webhook at `https://<new-domain>/api/webhooks/razorpay`, and add the domain to the websites allowed on the Razorpay account.
 

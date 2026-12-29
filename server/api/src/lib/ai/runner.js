@@ -31,7 +31,7 @@ import { MAX_SECONDS, startPreview } from '../mcp/previews.js';
 import { serverWork } from '../mcp/serverWork.js';
 import { TOOLS_BY_NAME } from '../mcp/tools.js';
 import { cutOutPhoto, hasCutout } from '../photoCutout.js';
-import { deleteKeys, getObject, putFile, userKey } from '../s3.js';
+import { deleteKeys, getObject, putFile, userKey } from '../r2.js';
 import { GOOGLE_MODEL, getAiEditor } from '../settings.js';
 import { deleteUnusedKeys } from '../storage.js';
 import { charge, cleanLine, hasVoice, speak } from '../speech.js';

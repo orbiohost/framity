@@ -2,7 +2,7 @@
 
 Two kinds of work, on separate threads so a quick link check never waits behind a 4K download:
   checks     a pasted link -> title, thumbnail, length and the qualities it really has
-  downloads  the chosen quality -> joined with FFmpeg -> S3 -> "stored" (the API files it)
+  downloads  the chosen quality -> joined with FFmpeg -> R2 -> "stored" (the API files it)
 and, once a day or when the admin asks, each site's test link (framity_importer/health.py).
 
   python importer/importer.py            (PYTHONPATH must include server/worker and server/importer)
@@ -160,7 +160,7 @@ def run_download(job):
 
 def _delete(key):
     # framity_worker.storage has no delete: the worker never removes files
-    storage._client.delete_object(Bucket=storage.S3_BUCKET, Key=key)
+    storage._client.delete_object(Bucket=storage.R2_BUCKET, Key=key)
 
 
 def loop(claim, run, name):

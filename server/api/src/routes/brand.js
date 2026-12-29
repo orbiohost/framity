@@ -4,7 +4,7 @@
 //   POST   /api/brand/kits               { name, data } -> kit
 //   PUT    /api/brand/kits/:id           { name?, data? } -> kit
 //   DELETE /api/brand/kits/:id
-//   POST   /api/brand/assets/start       { name, size, mime, kind } -> signed S3 form + token
+//   POST   /api/brand/assets/start       { name, size, mime, kind } -> signed R2 link + token
 //   POST   /api/brand/assets/finish      { token, width?, height? } -> asset
 //   DELETE /api/brand/assets/:id         also takes it out of every kit
 //   PUT    /api/brand/library            { savedColors, favoriteFonts } -> library
@@ -20,7 +20,7 @@ import { badRequest, notFound } from '../lib/errors.js';
 import { assertStorageFor, currentUsage } from '../lib/plans.js';
 import { rateLimit } from '../lib/rate-limit.js';
 import { deleteUnusedKeys } from '../lib/storage.js';
-import { objectSize, signedUploadForm, userKey } from '../lib/s3.js';
+import { objectSize, signedUpload, userKey } from '../lib/r2.js';
 
 const router = Router();
 
@@ -157,13 +157,13 @@ router.post(
     await assertStorageFor(req.user.id, plan, size);
 
     const key = userKey(req.user.id, 'uploads', `brand_${crypto.randomUUID()}${ext}`);
-    const form = await signedUploadForm(key, ASSET_KINDS[kind].maxBytes, { expiresIn: 3600 });
+    const upload = await signedUpload(key, Math.ceil(size), { expiresIn: 3600 });
     const token = jwt.sign({ sub: req.user.id, key, name, kind, mime: str(req.body?.mime, 80) || null }, config.sessionSecret, {
       algorithm: 'HS256',
       audience: 'brand-asset',
       expiresIn: '2h',
     });
-    res.json({ upload: form, token });
+    res.json({ upload, token });
   },
 );
 

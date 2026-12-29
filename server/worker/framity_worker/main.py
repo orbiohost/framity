@@ -11,7 +11,7 @@ import time
 import traceback
 
 from . import db, storage
-from .config import BASE_DIR, ENGINE_NAMES, MAX_JOB_ATTEMPTS, MODAL_APP_NAME, POLL_INTERVAL_SECONDS, S3_BUCKET
+from .config import BASE_DIR, ENGINE_NAMES, MAX_JOB_ATTEMPTS, MODAL_APP_NAME, POLL_INTERVAL_SECONDS, R2_BUCKET
 from .jobs import HANDLERS, ai_prepare
 from .media import DiskSpaceError, MediaError, MissingVideoError
 
@@ -31,7 +31,7 @@ def print_banner():
     print("==========================================")
     print("Framity AI Worker Daemon Started")
     print(f"Database: MongoDB ({db.database_host()})")
-    print(f"Storage:  S3 bucket '{S3_BUCKET}'")
+    print(f"Storage:  R2 bucket '{R2_BUCKET}'")
     print(f"Engines:  {', '.join(ENGINE_NAMES.values())} (Modal app '{MODAL_APP_NAME}'), WAPI; order set in Admin -> Transcription")
     print("==========================================")
 
@@ -223,7 +223,7 @@ def main():
     try:
         storage.check_bucket()
     except Exception as e:  # noqa: BLE001
-        sys.exit(f"[Worker] Can't reach S3 bucket '{S3_BUCKET}': {e}. Check S3_BUCKET, AWS_REGION and the AWS keys.")
+        sys.exit(f"[Worker] Can't reach R2 bucket '{R2_BUCKET}': {e}. Check the R2_* settings.")
 
     try:
         check_engines()

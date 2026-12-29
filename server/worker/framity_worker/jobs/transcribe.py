@@ -74,7 +74,7 @@ def _run(job, project, work):
     audio_path = work / "audio.wav"
     extract_audio(video_path, audio_path)
 
-    # thumbnail + the WAV (kept so a later translation can re-read the speech) go up to S3 while
+    # thumbnail + the WAV (kept so a later translation can re-read the speech) go up to R2 while
     # the speech is recognised: on a long video that upload alone used to take a while
     side = SideUploads(project, video_path, audio_path, info, work)
     side.start()

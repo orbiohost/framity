@@ -29,12 +29,10 @@
     "check:skills": "node api/scripts/check-skills.js",
     "check:sharing": "node api/scripts/check-sharing.js",
     "check:accounts": "node api/scripts/check-accounts.js",
-    "move-storage-to-s3": "node api/scripts/move-storage-to-s3.js",
     "gpu:deploy": "node worker/start.js modal_cli.py deploy modal_app.py"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1175.0",
-    "@aws-sdk/s3-presigned-post": "^3.1175.0",
     "@aws-sdk/s3-request-presigner": "^3.1175.0",
     "@framity/shared": "*",
     "@prisma/client": "^5.14.0",

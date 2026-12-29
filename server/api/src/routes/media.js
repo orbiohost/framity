@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../db.js';
 import { mayRead } from '../lib/sharing.js';
-import { contentTypeFor, getObject, isValidKey, ownerFromKey, signedUrl } from '../lib/s3.js';
+import { contentTypeFor, getObject, isValidKey, ownerFromKey, signedUrl } from '../lib/r2.js';
 
 const router = Router();
 
@@ -22,7 +22,7 @@ async function findOwner(key) {
 
   const url = `/api/media/${key}`;
   let project = await prisma.project.findFirst({
-    // videoPath is the bare key ("uploads/x.mp4"); projects from before S3 stored "storage/uploads/x.mp4"
+    // videoPath is the bare key ("uploads/x.mp4"); projects from before R2 stored "storage/uploads/x.mp4"
     where: { OR: [{ videoPath: key }, { videoPath: `storage/${key}` }, { thumbnailPath: url }, { previewPath: url }, { audioPath: url }] },
     select: { userId: true },
   });
@@ -51,7 +51,7 @@ async function findOwner(key) {
 }
 
 // GET /api/media/uploads/abc.mp4, /api/media/outputs/xyz.srt?download=true ...
-// Checks that the signed-in user owns the file, then redirects to a short-lived signed S3 link.
+// Checks that the signed-in user owns the file, then redirects to a short-lived signed R2 link.
 // Anyone else gets a plain 404, so you can't probe for which files exist.
 router.get('/*path', async (req, res) => {
   const key = [].concat(req.params.path).join('/');
@@ -70,8 +70,8 @@ router.get('/*path', async (req, res) => {
   res.redirect(302, url);
 });
 
-// ?via=app streams the file through this server instead of redirecting to S3. The editor uses it
-// to save a video onto the user's device: a cross-origin fetch of the S3 link needs a GET rule in
+// ?via=app streams the file through this server instead of redirecting to R2. The editor uses it
+// to save a video onto the user's device: a cross-origin fetch of the R2 link needs a GET rule in
 // the bucket's CORS config, a same-origin one doesn't. Range requests are passed through.
 const RANGE_PATTERN = /^bytes=\d*-\d*$/;
 

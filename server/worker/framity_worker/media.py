@@ -30,7 +30,7 @@ class MediaInfo:
 
 class RemoteSource(str):
     """
-    A source video FFmpeg reads straight from S3 (str() is the signed link) instead of a local
+    A source video FFmpeg reads straight from R2 (str() is the signed link) instead of a local
     copy: used for files too big to download (storage.fetch_source). read_range(start, length)
     reads bytes of it, for the few places that look inside the file themselves.
     """
@@ -44,7 +44,7 @@ class RemoteSource(str):
         return f"RemoteSource({self.key})"
 
 
-# a long read from S3 can drop: FFmpeg picks up where it was instead of failing the job
+# a long read from R2 can drop: FFmpeg picks up where it was instead of failing the job
 _RECONNECT = ["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_on_network_error", "1", "-reconnect_delay_max", "30"]
 
 
@@ -244,7 +244,7 @@ def _parse_frame_rate(rate):
 
 
 class MissingVideoError(RuntimeError):
-    """A file the job needs isn't in the S3 bucket (deleted, or expired by the hourly cleanup)."""
+    """A file the job needs isn't in the R2 bucket (deleted, or expired by the hourly cleanup)."""
 
     def __init__(self, key):
         self.key = key

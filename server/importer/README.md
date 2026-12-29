@@ -3,10 +3,10 @@
 Fetches videos from links for **Tools → Video downloader**. The API queues `ImportJob` rows; this
 service checks each link (title, length, the qualities it really has), downloads the chosen
 quality with [yt-dlp](https://github.com/yt-dlp/yt-dlp), joins picture and sound with FFmpeg
-(no re-encoding), and puts the file in S3. The API then files it in the user's Downloads folder,
+(no re-encoding), and puts the file in R2. The API then files it in the user's Downloads folder,
 or keeps it 24 hours for "Download to device".
 
-It reuses the worker's S3 and database code (`worker/framity_worker`), but runs on its own so a
+It reuses the worker's R2 and database code (`worker/framity_worker`), but runs on its own so a
 long 4K download never holds up anyone's captions.
 
 ## Run

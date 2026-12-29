@@ -69,9 +69,9 @@ for (const name of ['user', 'plan', 'appSetting', 'setting', 'aiEdit', 'aiSpend'
   if (defaults[name]) t.create = (q) => make({ data: { ...defaults[name], ...q.data } });
   Object.defineProperty(prisma, name, { value: t, configurable: true });
 }
-const { s3 } = await import('../src/lib/s3.js');
+const { r2 } = await import('../src/lib/r2.js');
 const bucket = new Map();
-s3.send = async (c) => {
+r2.send = async (c) => {
   const { Key, Body } = c.input;
   if (c.constructor.name === 'GetObjectCommand') return { Body: { transformToByteArray: async () => bucket.get(Key) } };
   if (c.constructor.name === 'PutObjectCommand') { const all = []; for await (const x of Body) all.push(x); bucket.set(Key, Buffer.concat(all)); }
@@ -471,7 +471,7 @@ await check('Lune High costs less: half price when there is room, slips put righ
   assert.equal(planWorth(DEFAULT_PLANS.find((p) => p.code === 'mini'), { video: 75, liteVideo: 30 }).highVideos, 2);
   // the profit table in Admin -> Costs
   const { highEconomics } = await import('@framity/shared'), left = (code) => { const h = highEconomics(DEFAULT_PLANS.find((p) => p.code === code), {}, 75); return h && [h.videos, h.none, h.half, h.all].map(Math.round); };
-  assert.deepEqual([left('free'), left('mini'), left('lite'), left('plus'), left('pro27')].map((x) => x && [x[0], x[3]]), [null, [2, 43], [3, 30], [4, 44], [8, 54]]);
+  assert.deepEqual([left('free'), left('mini'), left('lite'), left('plus'), left('pro27')].map((x) => x && [x[0], x[3]]), [null, [2, 53], [3, 75], [4, 170], [8, 329]]);
 });
 
 await check('Lune High: so many videos a month, longer ones count more, bought credits do not add any', async () => {

@@ -1,4 +1,4 @@
-// Storage (the dashboard "drive"): folders of files kept in S3.
+// Storage (the dashboard "drive"): folders of files kept in R2.
 //
 // Every project gets a folder of its own, named after it, made the moment the project exists
 // (caption projects when their upload finishes, Studio edits on their first sync). It lists the
@@ -8,12 +8,12 @@
 //   - files deleted here are dropped from the editor (Folder.removedMediaIds)
 // Users can also make folders of their own and import their files into any project.
 //
-// One S3 object can back several rows (a caption video, the Studio media made from it, copies
+// One R2 object can back several rows (a caption video, the Studio media made from it, copies
 // imported into other projects), so objects are only deleted once nothing points at them.
 import path from 'path';
 import { prisma } from '../db.js';
 import { badRequest, notFound } from './errors.js';
-import { deleteKeys, toKey } from './s3.js';
+import { deleteKeys, toKey } from './r2.js';
 import { AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, VIDEO_EXTENSIONS } from './video.js';
 
 export const MAX_FOLDERS = 200;
@@ -79,7 +79,7 @@ export async function findOwnFile(id, userId) {
   return file;
 }
 
-// ---- shared S3 objects ------------------------------------------------------------------------
+// ---- shared R2 objects ------------------------------------------------------------------------
 
 /** Which of `keys` something still points at. */
 export async function keysInUse(keys) {
@@ -197,7 +197,7 @@ const changed = (row, data) => Object.entries(data).some(([k, v]) => (row[k] ?? 
 
 /**
  * After a Studio edit is saved: make its folder list what the editor's media library holds.
- * Media whose file is in S3 gets (or updates) its row; rows of media deleted in the editor go;
+ * Media whose file is in R2 gets (or updates) its row; rows of media deleted in the editor go;
  * files taken from Storage that never reached a saved document are offered to the editor again.
  */
 export async function reconcileStudioFolder(userId, clientId, doc) {
@@ -258,7 +258,7 @@ export async function deleteFolderAndFiles(folderId) {
 /**
  * A Studio edit was deleted (its StudioMedia rows already gone). Its folder goes too, unless it
  * is shared with a caption project that still exists: then only the caption video stays.
- * Returns the S3 keys that may now be unused.
+ * Returns the R2 keys that may now be unused.
  */
 export async function removeStudioFolder(userId, clientId) {
   const folder = await prisma.folder.findFirst({ where: { userId, studioId: clientId } });
@@ -275,7 +275,7 @@ export async function removeStudioFolder(userId, clientId) {
 
 /**
  * A caption project was deleted. Its video leaves the folder; the folder itself stays while a
- * Studio edit made from it still exists. Returns the S3 keys that may now be unused.
+ * Studio edit made from it still exists. Returns the R2 keys that may now be unused.
  */
 export async function removeCaptionFolder(userId, projectId) {
   const folder = await prisma.folder.findFirst({ where: { userId, projectId } });
@@ -318,7 +318,7 @@ export async function backfillProjectFolders(userId) {
   }
 }
 
-/** Every S3 key a user's Storage rows point at (for account deletion). */
+/** Every R2 key a user's Storage rows point at (for account deletion). */
 export async function storageKeysOf(userId) {
   const files = await prisma.storageFile.findMany({ where: { userId }, select: { key: true } });
   return files.map((f) => f.key);

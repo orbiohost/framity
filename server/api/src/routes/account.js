@@ -10,7 +10,7 @@ import { requireVerified } from '../middleware/auth.js';
 import { deleteProjectFiles } from '../lib/projects.js';
 import { rateLimit } from '../lib/rate-limit.js';
 import { endSession, startSession } from '../lib/session.js';
-import { deleteKeys, deletePrefix, userPrefix } from '../lib/s3.js';
+import { deleteKeys, deletePrefix, userPrefix } from '../lib/r2.js';
 import { storageKeysOf } from '../lib/storage.js';
 import { cleanScopes, issueToken, listConnections, revokeToken, setView } from '../lib/mcp/tokens.js';
 
@@ -218,7 +218,7 @@ router.delete('/', passwordLimit, async (req, res) => {
   // what they wrote to the AI Editor and the Assistant
   await Promise.allSettled([prisma.aiRequest.deleteMany({ where: { userId: user.id } }), prisma.aiEdit.deleteMany({ where: { userId: user.id } }), prisma.aiProfile.deleteMany({ where: { id: user.id } })]);
   for (const project of projects) {
-    await deleteProjectFiles(project, project.jobs).catch((err) => console.error('delete account: S3 cleanup failed', err.message));
+    await deleteProjectFiles(project, project.jobs).catch((err) => console.error('delete account: R2 cleanup failed', err.message));
   }
 
   await deleteKeys([...studioMedia.map((m) => m.key), ...brandAssets.map((a) => a.key), ...storageKeys]);

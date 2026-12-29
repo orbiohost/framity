@@ -231,5 +231,5 @@ export const SERVER_WORK = [
   { name: 'Caption translation', what: 'English / Hindi / Hinglish caption translation.', where: 'Worker', code: 'server/worker/translation.py' },
   { name: 'Caption video export', what: 'Burning captions into the video in the caption editor.', where: 'Worker (ffmpeg)', code: 'server/worker/exports.py' },
   { name: 'Upload processing', what: 'Optimising uploaded videos and creating the editor preview.', where: 'Worker (ffmpeg)', code: 'server/worker/media.py' },
-  { name: 'Storage & sync', what: 'Caption projects, Studio cloud sync, brand kits and invoices.', where: 'S3 + database', code: 'server/api' },
+  { name: 'Storage & sync', what: 'Caption projects, Studio cloud sync, brand kits and invoices.', where: 'R2 + database', code: 'server/api' },
 ];

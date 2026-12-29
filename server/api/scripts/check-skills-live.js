@@ -16,7 +16,7 @@ if (!['lite', 'high'].includes(mode) || (!DRY && !limit)) { console.error('Give 
 // (set before .env is read, which does not replace what is there)
 Object.assign(process.env, {
   DATABASE_URL: 'mongodb://127.0.0.1:1/skills-live?serverSelectionTimeoutMS=300&connectTimeoutMS=300',
-  S3_ENDPOINT: 'http://127.0.0.1:1', S3_BUCKET: 'none', AWS_ACCESS_KEY_ID: 'none', AWS_SECRET_ACCESS_KEY: 'none', MODAL_TOKEN_ID: 'none', MODAL_TOKEN_SECRET: 'none',
+  R2_ENDPOINT: 'http://127.0.0.1:1', R2_BUCKET: 'none', R2_ACCESS_KEY_ID: 'none', R2_SECRET_ACCESS_KEY: 'none', MODAL_TOKEN_ID: 'none', MODAL_TOKEN_SECRET: 'none',
 });
 await import('./load-env.js');
 const { prisma } = await import('../src/db.js');

@@ -14,7 +14,7 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    # framity_worker (S3 + database helpers) comes from the worker folder
+    # framity_worker (R2 + database helpers) comes from the worker folder
     PYTHONPATH=/app/worker:/app/importer
 
 # a home folder: Deno and yt-dlp keep YouTube's challenge solver in its cache. A system user has

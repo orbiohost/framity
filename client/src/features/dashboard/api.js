@@ -9,16 +9,13 @@ const stopWith = (signal, xhr, reject) => {
   xhr.onloadend = () => signal?.removeEventListener('abort', stop);
 };
 
-// POST a file to the signed S3 form. XHR rather than fetch(), because fetch has no upload progress.
-export function sendToS3({ url, fields }, file, onProgress, signal) {
+// PUT a file to its signed R2 link. XHR rather than fetch(), because fetch has no upload progress.
+export function sendFile({ url, headers }, file, onProgress, signal) {
   return new Promise((resolve, reject) => {
-    const form = new FormData();
-    for (const [name, value] of Object.entries(fields)) form.append(name, value);
-    form.append('file', file); // S3 wants the file last
-
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', url);
-    // loaded/total are the whole form body (a few hundred bytes of fields + the file)
+    xhr.open('PUT', url);
+    // part of the signature: must be sent exactly as signed
+    for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
     xhr.upload.onprogress = (e) =>
       e.lengthComputable && onProgress?.({ phase: 'uploading', fraction: e.loaded / e.total, total: file.size });
     xhr.onload = () =>
@@ -27,12 +24,12 @@ export function sendToS3({ url, fields }, file, onProgress, signal) {
         : reject(new Error(`Upload to storage failed (${xhr.status}). Please try again.`));
     xhr.onerror = () => reject(new Error('Upload failed. Check your connection and try again.'));
     stopWith(signal, xhr, reject);
-    if (!signal?.aborted) xhr.send(form);
+    if (!signal?.aborted) xhr.send(file);
   });
 }
 
 // --- Multipart upload (files over 4.5 GB) ------------------------------------------------
-// The file is cut into parts that go straight to S3 several at a time: faster than one long
+// The file is cut into parts that go straight to R2 several at a time: faster than one long
 // stream on most connections, and a dropped part is retried on its own instead of restarting.
 const PART_CONCURRENCY = 4;
 // big files have hundreds of parts: one flaky moment must not sink the whole upload
@@ -70,7 +67,7 @@ function putPart(url, blob, onBytes, signal) {
 /**
  * `resume` (optional) makes the upload survive a failure: { etags: { [partNumber]: etag } } of parts
  * already sent under this token are skipped, onPart(partNumber, etag) is called as each part lands,
- * onComplete() once S3 has put the file together, and on failure the upload is left open on S3
+ * onComplete() once R2 has put the file together, and on failure the upload is left open on R2
  * (not aborted) so a later call can carry on.
  */
 export async function sendMultipart({ partSize, partCount }, token, file, onProgress, { base = '/api/upload', concurrency = PART_CONCURRENCY, resume = null, signal = null } = {}) {
@@ -146,7 +143,7 @@ export async function sendMultipart({ partSize, partCount }, token, file, onProg
     resume?.onComplete?.();
   } catch (err) {
     stopped = true;
-    // resumable: keep the parts on S3 for the next try (unless the bucket refuses parts at all)
+    // resumable: keep the parts on R2 for the next try (unless the bucket refuses parts at all)
     if (!resume || err instanceof StorageBlockedError || err.name === 'AbortError') api(`${base}/abort`, { method: 'POST', body: { token } }).catch(() => {});
     if (err instanceof StorageBlockedError || err.name === 'AbortError') throw err;
     const error = new Error(err.message?.startsWith('Part upload') || err.status === 0
@@ -200,14 +197,14 @@ export async function finishUpload(resumeKey, finish) {
   }
 }
 
-// the upload itself is gone or refused (expired token, aborted on S3): start a new one
+// the upload itself is gone or refused (expired token, aborted on R2): start a new one
 const uploadIsDead = (e) => e?.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 429;
 
-// the bucket refused PUT once (its CORS rule lacks it): single POSTs for the rest of the visit
+// the bucket refused PUT once (or hides the ETag): single PUTs for the rest of the visit
 let partsBlocked = false;
 
 /**
- * Send `file` to S3 and return what /finish needs: { token } (or { exists, key } when the server
+ * Send `file` to R2 and return what /finish needs: { token } (or { exists, key } when the server
  * already has it). start(parts) asks the server how to send it (POST .../start). `base` is the
  * API folder for /parts, /complete and /abort. `resumeKey` names this upload in localStorage:
  * a multipart upload under the same key carries on where it stopped. Call clearResume(resumeKey)
@@ -273,7 +270,7 @@ export async function sendResumable({ resumeKey, file, start, base, onProgress, 
       if (started.upload.method === 'multipart') throw e;
     }
   }
-  await sendToS3(started.upload, file, onProgress, signal);
+  await sendFile(started.upload, file, onProgress, signal);
   return { token: started.token };
 }
 
@@ -301,7 +298,7 @@ export const dashboardApi = {
       }))
       .catch(() => null),
 
-  // The video goes straight from the browser to S3, then the server creates the project
+  // The video goes straight from the browser to R2, then the server creates the project
   // and queues transcription. onProgress({ phase, fraction, total }) follows each step:
   // 'preparing' -> 'uploading' (fraction of the file sent) -> 'finishing' (server checks the file).
   // choice: { spoken, writing } (see SPOKEN_LANGUAGES / WRITING_SYSTEMS in @framity/shared)

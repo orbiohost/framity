@@ -12,7 +12,7 @@ import { badRequest, HttpError, notFound } from '../errors.js';
 import { probeMedia } from '../media-probe.js';
 import { assertStorageFor, currentUsage } from '../plans.js';
 import { parseCopy, statsOf } from '../reelTemplates.js';
-import { copyObject, deleteKeys, getObject, objectSize, userKey } from '../s3.js';
+import { copyObject, deleteKeys, getObject, objectSize, userKey } from '../r2.js';
 import { loadProject, parseJson } from '../studioProjects.js';
 import { editLinked } from './compTools.js';
 import { edit } from './edit.js';
@@ -34,7 +34,7 @@ const svgText = async (key) => {
 const drawSvg = (doc, svg, a) => SHAPE_TOOLS.find((t) => t.name === 'add_shape').apply(doc, { svg, ...a });
 
 /**
- * Files that are in S3 already become media of the project, without a second copy (StudioMedia rows
+ * Files that are in R2 already become media of the project, without a second copy (StudioMedia rows
  * can share a file; lib/storage.js keysInUse knows). fn(doc) edits the project; if it fails, the rows go again.
  */
 async function withRows(user, a, rows, fn) {

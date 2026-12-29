@@ -29,7 +29,7 @@ import {
 import { assertStorageFor, currentUsage, storageUsage } from '../lib/plans.js';
 import { rateLimit } from '../lib/rate-limit.js';
 import { cleanFolderName, ensureStudioFolder } from '../lib/storage.js';
-import { deleteKeys, signedUrl } from '../lib/s3.js';
+import { deleteKeys, signedUrl } from '../lib/r2.js';
 import { getBilling } from '../lib/settings.js';
 
 const router = Router();
