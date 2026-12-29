@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Download, Eye, FileText, Loader2, Receipt } from 'lucide-react';
+import { Download, Eye, Loader2 } from 'lucide-react';
 import { billingApi, invoicePdfUrl } from '@/features/billing/api';
 import { fmtDate, inr } from '@/features/account/api';
-import { Card, PageHeader, Stat, StatusBadge } from '@/features/account/ui';
+import { btn } from '@/features/account/settings';
+import { StatusBadge } from '@/features/account/ui';
 
 export default function InvoicesPage() {
   const [invoices, setInvoices] = useState(null);
@@ -32,39 +33,30 @@ export default function InvoicesPage() {
 
   return (
     <div>
-      <PageHeader
-        title="Invoices"
-        description="Download GST tax invoices for every payment. Add your GSTIN on the billing page to claim input tax credit."
-        actions={
-          <Link href="/billing#billing-details" className="px-4 py-2 rounded-lg text-sm font-semibold bg-white/[0.08] hover:bg-white/[0.13] border border-white/[0.08] text-white">
-            Edit billing details
-          </Link>
-        }
-      />
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-        <Stat label="Invoices" count={invoices.length} icon={Receipt} />
-        <Stat label="Total paid" value={inr(totalPaid)} icon={FileText} accent="green" />
-        <Stat label="GST paid" value={inr(totalGst)} hint="CGST + SGST + IGST" icon={FileText} accent="teal" />
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-5">
+        <div>
+          <h2 className="text-[17px] font-semibold text-white">GST invoices</h2>
+          <p className="mt-1 text-[13.5px] text-white/55">
+            {invoices.length ? `${invoices.length} invoice${invoices.length === 1 ? '' : 's'} · ${inr(totalPaid)} paid, of that ${inr(totalGst)} GST` : 'Add your GSTIN in the billing details to claim input tax credit.'}
+          </p>
+        </div>
+        <Link href="/billing#billing-details" className={btn.secondary}>Edit billing details</Link>
       </div>
 
       {invoices.length === 0 ? (
-        <Card>
-          <div className="text-center py-10">
-            <Receipt className="w-10 h-10 text-white/30 mx-auto" />
-            <h3 className="mt-3 font-bold text-white">No invoices yet</h3>
+        <div className="text-center py-14 px-6 rounded-xl border border-dashed border-white/[0.1]">
+            <h3 className="text-[15px] font-medium text-white/90">No invoices yet</h3>
             <p className="text-sm text-white/50 mt-1">You&apos;ll get a GST invoice here as soon as you buy or renew a plan.</p>
-            <Link href="/billing" className="mt-5 inline-block px-5 py-2 rounded-lg text-sm font-semibold bg-brand-gradient hover:brightness-110 text-white">
+            <Link href="/billing" className={`${btn.primary} mt-5`}>
               See plans
             </Link>
-          </div>
-        </Card>
+        </div>
       ) : (
-        <div className="glass-tile rounded-[20px] overflow-hidden">
+        <div className="rounded-xl border border-white/[0.08] bg-[#131111] overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-left text-[11px] uppercase tracking-wider text-white/40 border-b border-white/[0.07]">
+                <tr className="text-left text-[12.5px] text-white/55 border-b border-white/[0.07]">
                   <th className="px-5 py-3 font-semibold">Invoice</th>
                   <th className="px-5 py-3 font-semibold">Date</th>
                   <th className="px-5 py-3 font-semibold">Description</th>

@@ -192,12 +192,12 @@ export default function UsagePage() {
   const subscribed = plan.code !== 'free' && !trial;
 
   return (
-    <div className="max-w-[1080px]">
+    <div>
       {/* header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-[28px] font-semibold tracking-[-0.025em] text-white">Usage</h1>
-          <p className="mt-1 text-[13.5px] text-white/45 max-w-xl">
+          <h2 className="text-[17px] font-semibold text-white">Where your credits go</h2>
+          <p className="mt-1 text-[13.5px] text-white/55 max-w-xl">
             Captions, AI voices, AI videos and the Assistant use credits. Editing by hand, restyling and exporting don&apos;t use any.
           </p>
         </div>

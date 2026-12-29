@@ -21,7 +21,8 @@ const inputClass =
 
 // --- current plan --------------------------------------------------------------------
 
-function MiniMeter({ label, used, total, pct }) {
+// pct: how much is used, for the colour; bar: how much of the bar is filled
+function MiniMeter({ label, used, total, pct, bar = pct }) {
   const tone = pct >= 100 ? 'bg-ios-red' : pct >= 80 ? 'bg-ios-orange' : 'bg-white/70';
   return (
     <div className="min-w-[150px] flex-1 sm:flex-none sm:w-44">
@@ -32,7 +33,7 @@ function MiniMeter({ label, used, total, pct }) {
         </span>
       </div>
       <div className="h-1 mt-1.5 rounded-full bg-white/[0.08] overflow-hidden">
-        <div className={cn('h-full rounded-full', tone)} style={{ width: `${Math.max(Math.min(pct, 100), pct > 0 ? 2 : 0)}%` }} />
+        <div className={cn('h-full rounded-full', tone)} style={{ width: `${Math.max(Math.min(bar, 100), bar > 0 ? 2 : 0)}%` }} />
       </div>
     </div>
   );
@@ -55,7 +56,7 @@ function CurrentPlan({ data }) {
         : `New credits on ${fmtDate(usage.resetsAt)}`;
 
   return (
-    <section className="flex flex-wrap items-center gap-x-10 gap-y-4 py-5 border-y border-white/[0.07]">
+    <section className="flex flex-wrap items-center gap-x-10 gap-y-4 px-5 py-5 rounded-xl border border-white/[0.08] bg-[#131111]">
       <div className="mr-auto">
         <div className="text-[12px] text-white/45">Current plan</div>
         <div className="flex items-baseline gap-2.5 mt-0.5">
@@ -69,6 +70,7 @@ function CurrentPlan({ data }) {
           used={fmtCredits(left)}
           total={fmtCredits(usage.limit)}
           pct={creditsPct}
+          bar={100 - creditsPct}
         />
         {usage.topup > 0 && <div className="mt-1 text-[11px] text-white/40 tabular-nums">incl. {fmtCredits(usage.topup)} bought · never expire</div>}
       </div>
@@ -506,12 +508,8 @@ export default function BillingPage() {
   const gst = data.payments.gstRate;
 
   return (
-    <div className="max-w-[1120px]">
-      <h1 className="text-[26px] font-bold tracking-[-0.025em] text-white">Plan & billing</h1>
-
-      <div className="mt-5">
-        <CurrentPlan data={data} />
-      </div>
+    <div>
+      <CurrentPlan data={data} />
 
       {success && (
         <div className="mt-5 px-4 py-3 rounded-[12px] bg-ios-green/10 border border-ios-green/25 text-ios-green text-[13px] flex flex-wrap items-center gap-2">

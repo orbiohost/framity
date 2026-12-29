@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ArrowRightLeft, Clapperboard, Download, FolderOpen, GraduationCap, HardDrive, Home, Menu, Palette, PanelLeft, Plug, Search, Settings, Sparkles, WandSparkles, X } from 'lucide-react';
+import { ArrowRightLeft, Clapperboard, Download, FolderOpen, GraduationCap, HardDrive, Home, Menu, Palette, PanelLeft, Search, Settings, Sparkles, WandSparkles, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useAuth } from './AuthProvider';
 import { Brand, BrandMark } from './Brand';
@@ -17,7 +17,8 @@ import { Tip, TooltipProvider } from './ui/tooltip';
 import { AnnouncementBar } from './AnnouncementBar';
 
 // `feature`: only shown when the account has it switched on (user.features from /api/auth/me).
-// Usage, billing and invoices are in the profile menu, not here.
+// MCP connectors, usage, billing and invoices are tabs of Settings.
+const SETTINGS = ['/account', '/connectors', '/billing', '/usage'];
 const SECTIONS = [
   {
     items: [
@@ -42,7 +43,6 @@ const SECTIONS = [
     items: [
       { href: '/tools/converter', label: 'Media converter', icon: ArrowRightLeft },
       { href: '/tools/downloader', label: 'Video downloader', icon: Download, feature: 'downloader' },
-      { href: '/connectors', label: 'AI connectors', icon: Plug },
     ],
   },
 ];
@@ -107,7 +107,7 @@ function Sidebar({ pathname, collapsed, onClose }) {
 
       <div className={cn('shrink-0 py-2.5 space-y-2 border-t border-white/[0.06]', side)}>
         {!collapsed && <UpgradeCard onOpen={onClose} />}
-        <NavItem item={{ href: '/account', label: 'Settings', icon: Settings }} active={isActive({ href: '/account' })} collapsed={collapsed} onClick={onClose} />
+        <NavItem item={{ href: '/account', label: 'Settings', icon: Settings }} active={SETTINGS.some((href) => isActive({ href }))} collapsed={collapsed} onClick={onClose} />
       </div>
     </div>
   );

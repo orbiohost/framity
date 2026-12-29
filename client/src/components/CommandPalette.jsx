@@ -17,6 +17,7 @@ import {
   Palette,
   Plug,
   Home,
+  KeyRound,
   LogOut,
   Plus,
   Receipt,
@@ -44,11 +45,12 @@ const PAGES = [
   { href: '/templates/dynamic', label: 'Caption templates', icon: Sparkles, templates: true, keywords: 'styles presets gallery' },
   { href: '/tools/converter', label: 'Media converter', icon: ArrowRightLeft, keywords: 'tools convert mov mp4 webm mkv gif mp3 wav heic jpg png compress smaller resize trim whatsapp format' },
   { href: '/tools/downloader', label: 'Video downloader', icon: Download, feature: 'downloader', keywords: 'tools download link instagram reel save import' },
-  { href: '/connectors', label: 'AI connectors', icon: Plug, keywords: 'mcp claude chatgpt antigravity cursor ai assistant token integration' },
+  { href: '/connectors', label: 'MCP connectors', icon: Plug, keywords: 'mcp claude chatgpt antigravity cursor ai assistant token integration' },
   { href: '/usage', label: 'Usage', icon: BarChart3, keywords: 'credits quota minutes' },
   { href: '/billing', label: 'Plan & billing', icon: CreditCard, keywords: 'subscription upgrade renew gst' },
   { href: '/billing/invoices', label: 'Invoices', icon: Receipt, keywords: 'pdf download receipt tax' },
-  { href: '/account', label: 'Account settings', icon: Settings, keywords: 'profile password name delete' },
+  { href: '/account', label: 'Settings', icon: Settings, keywords: 'account profile picture name delete' },
+  { href: '/account/security', label: 'Security', icon: KeyRound, keywords: 'password google log in devices sessions' },
 ];
 
 function Item({ icon: Icon, children, hint, onSelect, value, keywords }) {

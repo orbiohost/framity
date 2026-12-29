@@ -7,7 +7,7 @@
  */
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowUp, Check, ChevronDown, Clock, Cloud, Film, FolderOpen, GraduationCap, Layers, Loader2, Mic, MousePointer2, Paperclip, Plus, RotateCcw, Shuffle, Square, SquarePen, Upload, X } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, Clock, Cloud, Film, FolderOpen, GraduationCap, Layers, Loader2, Mic, MousePointer2, Paperclip, Plus, RotateCcw, Shuffle, Sparkles, Square, SquarePen, Upload, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { backTo } from '@framity/shared/studio/checkpoint';
 import { notifyUsageChanged } from '@/components/AuthProvider';
@@ -24,7 +24,9 @@ import { formatTime } from '../../model';
 import { fetchMissing, syncCurrent } from '../../sync';
 import { useT } from '../../i18n';
 import { pickMedia } from '../MediaPicker';
+import { openPopover } from '../Popover';
 import { Dropdown, openMenu, pickFiles } from '../ui';
+import { SkillPicker } from './SkillPicker';
 import { StorageImportDialog } from './StorageImport';
 
 const SkillDialog = lazy(() => import('@/features/skills/SkillDialog').then((m) => ({ default: m.SkillDialog })));
@@ -92,15 +94,11 @@ export function Assistant() {
     looked.current = Date.now();
     aiApi.ideas(id).then((d) => here.current && setHome((h) => h && { ...h, ...d })).catch(() => {});
   }, [savedAt, id]);
-  const addSkill = async (e) => {
-    const at = { clientX: e.clientX, clientY: e.clientY, currentTarget: e.currentTarget, preventDefault() {}, stopPropagation() {} };
-    try {
-      const all = allSkills || await skillsApi.list();
-      setAllSkills(all);
-      const items = (list) => list.filter((s) => !picked.some((p) => p.id === s.id)).map((s) => ({ label: s.name, hint: s.about || undefined, onClick: () => setSkills((v) => withSkill(v, s.id)) }));
-      const mine = items(all.mine.filter((s) => s.enabled));
-      openMenu(at, [{ heading: t('My skills') }, ...mine, { label: t('Write a new one'), icon: Plus, onClick: () => setKeeping(' ') }, { heading: t('Library') }, ...items(all.library)]);
-    } catch (x) { S().notify(x.message, 'error'); }
+  const loadSkills = useCallback(async () => { const all = allSkills || await skillsApi.list(); setAllSkills(all); return all; }, [allSkills]);
+  const addSkill = (e) => {
+    const skip = picked.map((s) => s.id);
+    openPopover(e, (close) => <SkillPicker load={loadSkills} skip={skip} lite={mode !== 'high'} high={home?.high !== false}
+      onPick={(x, needsHigh) => { close(); setSkills((v) => withSkill(v, x)); if (needsHigh) { S().setPref('assistantMode', 'high'); S().notify(t('This skill works with Lune High, so it is chosen now')); } box.current?.focus(); }} onNew={() => { close(); setKeeping(' '); }} />, { label: t('Add a skill'), width: 340, height: 440 });
   };
 
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
@@ -231,7 +229,7 @@ export function Assistant() {
   const left = !home ? '' : home.unlimited ? '' : credits(home.left, t) + ` ${t('left')}`;
 
   return (
-    <div className="st-as">
+    <div className="st-as" data-new={(talk && !talk.length && !busy) || undefined}>
       {talk?.length > 0 && !running && (
         <div className="st-as-top">
           <button type="button" className="st-as-act" onClick={fresh}><SquarePen className="w-3.5 h-3.5" />{t('New conversation')}</button>
@@ -266,10 +264,10 @@ export function Assistant() {
           {about.kind === 'none' && home?.ideas?.map((x) => (
             // (one that costs more than the request itself is only written down: the user sends it)
             <button key={x.id} type="button" className="st-as-better" disabled={busy} title={t(x.why)} onClick={() => (x.credits ? (setText(t(x.say)), box.current?.focus()) : send(t(x.say)))}>
-              <b>{t(x.title)}{x.credits > 0 && <em>{`+${credits(x.credits, t)}`}</em>}</b><span>{t(x.why)}</span>
+              <b><Sparkles className="w-3.5 h-3.5" /><i>{t(x.title)}</i>{x.credits > 0 && <em>{`+${credits(x.credits, t)}`}</em>}</b><span>{t(x.why)}</span>
             </button>
           ))}
-          {(about.kind === 'none' ? (home?.ideas?.length ? [] : about.ideas) : IDEAS[about.kind]).slice(0, talk.length ? 2 : 4).map((x) => <button key={x} type="button" className="st-as-idea" disabled={busy} onClick={() => send(t(x))}>{t(x)}</button>)}
+          {(about.kind === 'none' ? (home?.ideas?.length ? [] : about.ideas) : IDEAS[about.kind]).slice(0, talk.length ? 2 : 4).map((x) => <button key={x} type="button" className="st-as-idea" disabled={busy} onClick={() => send(t(x))}><Sparkles className="w-3.5 h-3.5" />{t(x)}</button>)}
         </div>
       )}
 
@@ -285,14 +283,14 @@ export function Assistant() {
           onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text); } }} />
         <div className="st-as-row">
           <button type="button" className="st-btn ghost icon" disabled={!!running || !home} aria-label={t('Add files')} title={t('Add files')} onClick={attach}><Plus className="w-4 h-4" /></button>
-          <button type="button" className="st-btn ghost icon" disabled={!!running || !home} aria-label={t('Add a skill')} title={t('Add a skill')} onClick={addSkill}><GraduationCap className="w-4 h-4" /></button>
+          <button type="button" className="st-btn ghost st-as-skill" disabled={!!running || !home} aria-label={t('Add a skill')} title={t('Add a skill')} onClick={addSkill}><GraduationCap className="w-4 h-4" /><span>{t('Skills')}</span></button>
           <Dropdown className="st-as-model" menuWidth={270} value={mode} ariaLabel={t('AI model')} onChange={(v) => S().setPref('assistantMode', v)}
             options={MODES.filter(([v]) => v !== 'auto' || home?.high !== false).map(([v, l, tip]) => { const locked = v === 'high' && home?.high === false; return { value: v, label: t(l), hint: t(tip), disabled: locked, note: locked ? t('paid plans') : undefined }; })} />
           <span className="st-as-left" title={home && !home.unlimited ? `${t(home.high ? 'Lune Lite usually takes 1 to 5 credits, Lune High 15 to 40.' : 'A change usually takes 1 to 5 credits.')}${home.high ? ` ${t('It asks before it uses more than')} ${home.askAt}.` : ''}` : undefined}>{left}</span>
           <button type="button" className="st-btn ghost icon" data-rec={rec ? '' : undefined} style={rec ? { '--level': level } : undefined} disabled={hearing || !!running || !home} aria-label={rec ? t('Stop recording') : t('Speak instead of typing')} title={rec ? t('Stop recording') : t('Speak instead of typing')} onClick={speak}>
             {hearing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : rec ? <Square className="w-3.5 h-3.5 fill-current" /> : <Mic className="w-3.5 h-3.5" />}
           </button>
-          {running ? <button type="button" className="st-btn icon" aria-label={t('Stop')} title={t('Stop')} onClick={() => stop(running)}><Square className="w-3 h-3 fill-current" /></button> : <button className="st-btn primary icon" aria-label={t('Send')} title={t('Send')} disabled={!text.trim() || busy || !home}>{busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ArrowUp className="w-3.5 h-3.5" />}</button>}
+          {running ? <button type="button" className="st-btn icon" aria-label={t('Stop')} title={t('Stop')} onClick={() => stop(running)}><Square className="w-3 h-3 fill-current" /></button> : <button className="st-btn primary icon st-as-send" aria-label={t('Send')} title={t('Send')} disabled={!text.trim() || busy || !home}>{busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ArrowUp className="w-3.5 h-3.5" />}</button>}
         </div>
       </form>
       {keeping && <Suspense fallback={null}><SkillDialog say={keeping.trim()} onClose={() => setKeeping('')} onSaved={(s) => { setAllSkills(null); S().notify(`${t('Saved to your skills')}: ${s.name}`); }} /></Suspense>}

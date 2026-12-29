@@ -74,7 +74,7 @@ export default function AuthorizePage() {
             </ul>
             <p className="mt-4 text-[12.5px] text-white/40 leading-relaxed flex gap-2">
               <ShieldCheck className="w-4 h-4 shrink-0" />
-              You'll be sent back to {info.redirect_host}. Disconnect it any time in Account → AI connectors.
+              You'll be sent back to {info.redirect_host}. Disconnect it any time in Settings → MCP connectors.
             </p>
             <div className="mt-6 flex gap-2.5">
               <button type="button" onClick={() => decide('deny')} disabled={!!busy} className="flex-1 h-10 rounded-[11px] text-[13.5px] font-semibold bg-white/[0.06] border border-white/[0.09] hover:bg-white/[0.1] disabled:opacity-50">

@@ -7,7 +7,7 @@
  */
 import { PanelBoundary } from './PanelBoundary';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ChevronsRight, X } from 'lucide-react';
+import { Bot, ChevronsRight, WandSparkles, X } from 'lucide-react';
 import { useStudio } from '../store';
 import { PanelMenu, Splitter } from '../ui-kit';
 import { openMenu } from '../components/ui';
@@ -21,6 +21,12 @@ import { AlignViewerButton } from '../components/AlignTools';
 const MIME = 'application/x-studio-panel';
 // panels a workspace can't do without: they can be moved, not closed
 const PINNED = new Set(['program', 'timeline']);
+// the AI panels' tabs carry an icon, so they are found at a glance
+const TAB_ICON = { assistant: WandSparkles, ai: Bot };
+function TabIcon({ id }) {
+  const Icon = TAB_ICON[id];
+  return Icon ? <Icon className="dk-tab-ai w-3.5 h-3.5" /> : null;
+}
 
 export function DockWorkspace() {
   const mode = useStudio((s) => (s.prefs.editorMode === 'advanced' ? 'advanced' : 'basic'));
@@ -227,7 +233,7 @@ function GroupView({ node, ctx }) {
   const tabs = !node.bare && (
     <div ref={strip} className="uk-tabs dk-tabs" role="tablist" onDoubleClick={(e) => e.target === e.currentTarget && ctx.setMaxed(isMax ? null : node.id)}>
       {node.panels.map((pid) => (
-        <div key={pid} role="tab" tabIndex={0} aria-selected={pid === active} className="uk-tab dk-tab" data-hidden={hidden.includes(pid) || undefined} draggable
+        <div key={pid} role="tab" tabIndex={0} aria-selected={pid === active} className="uk-tab dk-tab" data-pid={pid} data-hidden={hidden.includes(pid) || undefined} draggable
           onClick={() => ctx.activate(node.id, pid)}
           onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && ctx.activate(node.id, pid)}
           onAuxClick={(e) => e.button === 1 && !PINNED.has(pid) && ctx.close(pid)}
@@ -243,6 +249,7 @@ function GroupView({ node, ctx }) {
             ctx.setDragging(pid);
           }}
           onDragEnd={() => ctx.setDragging(null)}>
+          <TabIcon id={pid} />
           <span className="dk-tab-label">{panelTitle(pid, mode)}</span>
           {!PINNED.has(pid) && (
             <button type="button" className="dk-tab-x" aria-label={`Close ${panelTitle(pid, mode)}`} title="Close panel" onClick={(e) => (e.stopPropagation(), ctx.close(pid))}>

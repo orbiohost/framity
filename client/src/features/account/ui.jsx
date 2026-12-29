@@ -2,21 +2,8 @@
 // Apple-ish: large titles, inset grouped cards, hairline separators, one accent colour.
 'use client';
 
-import Counter from '@/components/reactbits/Counter';
 import SpotlightCard from '@/components/reactbits/SpotlightCard';
 import { cn } from '@/lib/cn';
-
-export function PageHeader({ title, description, actions }) {
-  return (
-    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
-      <div>
-        <h1 className="text-[30px] sm:text-[34px] leading-tight font-bold tracking-[-0.025em] text-white">{title}</h1>
-        {description && <p className="text-white/50 text-[15px] mt-1 max-w-2xl">{description}</p>}
-      </div>
-      {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
-    </div>
-  );
-}
 
 export function Card({ title, description, children, footer, className = '', tone, padded = true }) {
   return (
@@ -32,15 +19,6 @@ export function Card({ title, description, children, footer, className = '', ton
     </section>
   );
 }
-
-const ACCENTS = {
-  blue: 'bg-brand-gradient',
-  teal: 'bg-brand-pink',
-  purple: 'bg-brand-amber',
-  green: 'bg-ios-green',
-  orange: 'bg-ios-orange',
-  red: 'bg-ios-red',
-};
 
 // Spotlight card surface: transparent so the glass-tile material shows through,
 // with React Bits only adding the soft light that follows the pointer.
@@ -67,30 +45,6 @@ export function GlassSpotlight({ className, children, color = '#ffffff', intensi
     >
       {children}
     </SpotlightCard>
-  );
-}
-
-// `count` (a number) rolls like an odometer when it changes; `value` is shown as is
-export function Stat({ label, value, count, decimals, hint, icon: Icon, accent = 'blue', className }) {
-  return (
-    <GlassSpotlight className={className}>
-      <div className="flex items-center gap-2">
-        {Icon && (
-          <span className={cn('w-6 h-6 rounded-[7px] flex items-center justify-center', ACCENTS[accent] || ACCENTS.blue)}>
-            <Icon className="w-3.5 h-3.5 text-white" strokeWidth={2.4} />
-          </span>
-        )}
-        <span className="text-[13px] font-medium text-white/55">{label}</span>
-      </div>
-      <div className="mt-3 text-[26px] leading-none font-semibold tracking-[-0.02em] text-white tabular-nums truncate">
-        {typeof count === 'number' && Number.isFinite(count) ? (
-          <Counter value={count} decimals={decimals} locale="en-IN" fontSize="inherit" fontWeight="inherit" />
-        ) : (
-          value
-        )}
-      </div>
-      {hint && <div className="mt-1.5 text-[12px] text-white/40 truncate">{hint}</div>}
-    </GlassSpotlight>
   );
 }
 

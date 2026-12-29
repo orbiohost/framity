@@ -300,3 +300,8 @@
 
 .cs-parts { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .cs-part { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* the AI panels' tabs carry a coloured icon, so they are found at a glance */
+.studio .dk-tab-ai { flex-shrink: 0; color: #ff7a45; }
+.studio .dk-tab[data-pid='ai'], .studio .dk-tab[data-pid='assistant'] { color: var(--text); font-weight: 500; background: color-mix(in srgb, #ff7a45 13%, transparent); }
+.studio .dk-tab[data-pid='ai'][aria-selected='true']::after, .studio .dk-tab[data-pid='assistant'][aria-selected='true']::after { background: linear-gradient(90deg, #ff7a45, #f0386b); }

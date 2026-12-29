@@ -43,7 +43,7 @@ router.get('/meta/protected-resource', open, (_req, res) => {
     scopes_supported: SCOPES,
     bearer_methods_supported: ['header'],
     resource_name: 'Framity Studio',
-    resource_documentation: `${config.appOrigin}/account#ai-connectors`,
+    resource_documentation: `${config.appOrigin}/connectors`,
   });
 });
 
@@ -61,7 +61,7 @@ router.get('/meta/authorization-server', open, (_req, res) => {
     code_challenge_methods_supported: ['S256'],
     token_endpoint_auth_methods_supported: ['none'],
     scopes_supported: SCOPES,
-    service_documentation: `${o}/account#ai-connectors`,
+    service_documentation: `${o}/connectors`,
   });
 });
 

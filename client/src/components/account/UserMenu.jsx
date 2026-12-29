@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BarChart3, ChevronDown, CreditCard, Home, LogOut, Receipt, Settings } from 'lucide-react';
+import { BarChart3, ChevronDown, CreditCard, Home, LogOut, Plug, Receipt, Settings } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
 import { isAppRoute } from '@/components/appRoutes';
 import {
@@ -55,7 +55,8 @@ export function Avatar({ user, size = 'md', className }) {
 }
 
 const LINKS = [
-  { href: '/account', label: 'Account settings', icon: Settings },
+  { href: '/account', label: 'Settings', icon: Settings },
+  { href: '/connectors', label: 'MCP connectors', icon: Plug },
   { href: '/billing', label: 'Plan and billing', icon: CreditCard },
   { href: '/usage', label: 'Usage', icon: BarChart3 },
   { href: '/billing/invoices', label: 'Invoices', icon: Receipt },
