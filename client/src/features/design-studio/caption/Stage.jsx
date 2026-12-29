@@ -118,6 +118,13 @@ export function Stage({ frame, backdrop, image, safeZones, guides }) {
     moveable.current?.updateRect();
   }, [layout, design?.block?.rotation]);
 
+  // the clicked word's box names the styles it wears now: a tag, a keyword or the playhead changes them
+  useEffect(() => {
+    const was = useDesigner.getState().pickedWord;
+    const now = was && layout?.words.find((w) => w.index === was.index && w.text === was.text);
+    if (now && now.styles.join() !== was.styles.join()) pickWord({ ...was, styles: now.styles });
+  }, [layout, pickWord]);
+
   const rotation = design?.block?.rotation || 0;
   const pad = 10;
   const rect = layout && { left: layout.x0 - pad, top: layout.y0 - pad, width: layout.x1 - layout.x0 + pad * 2, height: layout.y1 - layout.y0 + pad * 2 };

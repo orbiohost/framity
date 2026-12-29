@@ -55,4 +55,4 @@ Setting a first password on a Google account does not.
   text, blend and export dropdowns (computer and phone size), the downloader and
   the caption designer. Found and fixed: with a list open, Delete removed the layer behind it.
 - Not tried: the brand storage check (it needs R2), a real transcription or export with the changed worker,
-  and the dropdown inside the downloader's "This PC" mode. (The Studio's video clip, sound, captions, shape, sticker, map, recording, cloner, render queue, Assistant and sharing dropdowns passed later the same day.)
+  and the dropdown inside the downloader's "This PC" mode. (The Studio's video clip, sound, captions, shape, sticker, map, recording, cloner, render queue, Assistant and sharing dropdowns, and the caption designer's for a clicked word, passed later the same day.)
