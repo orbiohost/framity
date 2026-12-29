@@ -167,6 +167,8 @@ async function runTool(auth, params, request) {
 }
 
 const NOT_RPC = 'Invalid request: send one JSON-RPC 2.0 message ("jsonrpc": "2.0" and a "method") with Content-Type: application/json';
+// nobody needs more than a few in one request
+const MAX_BATCH = 50;
 const isRpc = (msg) => !!msg && msg.jsonrpc === '2.0' && typeof msg.method === 'string';
 
 async function handle(auth, msg, request, short) {
@@ -217,12 +219,16 @@ router.post(['/', '/short'], async (req, res) => {
     logRefused(req, request, { status: 401, reason: req.get('authorization') ? 'token unknown or expired' : 'no token' });
     return unauthorized(res);
   }
-  // generous, but stops a runaway agent loop
-  if (!hit(`mcp:${auth.user.id}`, 300, 60_000)) {
+  const body = req.body;
+  if (Array.isArray(body) && body.length > MAX_BATCH) {
+    logRefused(req, request, { status: 400, reason: `${body.length} calls in one request` });
+    return res.status(400).json(rpcError(null, -32600, `Send at most ${MAX_BATCH} messages in one request`));
+  }
+  // generous, but stops a runaway agent loop. Every message of a batch counts.
+  if (!hit(`mcp:${auth.user.id}`, 300, 60_000, Array.isArray(body) ? Math.max(body.length, 1) : 1)) {
     logRefused(req, request, { status: 429, reason: 'over 300 calls a minute' });
     return res.status(429).json(rpcError(null, -32000, 'Too many requests: slow down a little'));
   }
-  const body = req.body;
   if (Array.isArray(body) ? !body.every(isRpc) : !isRpc(body)) logRefused(req, request, { status: 200, reason: 'not a JSON-RPC message' });
   if (Array.isArray(body)) {
     const replies = (await Promise.all(body.map((m) => handle(auth, m, request, short)))).filter(Boolean);

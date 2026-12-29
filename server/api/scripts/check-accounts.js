@@ -26,7 +26,7 @@ const { sameMailbox } = await import('../src/lib/accounts.js');
 const { issueToken, verifyToken } = await import('../src/lib/mcp/tokens.js');
 
 const { tables, table } = memoryDb({});
-for (const name of ['user', 'plan', 'setting', 'emailToken', 'freeGrant', 'mcpToken', 'payment', 'invoice', 'project', 'job', 'studioMedia', 'studioProject', 'storageFile', 'brandAsset', 'usageEvent', 'folder', 'aiRequest', 'aiEdit', 'aiProfile']) {
+for (const name of ['user', 'plan', 'setting', 'emailToken', 'freeGrant', 'mcpToken', 'payment', 'invoice', 'project', 'job', 'studioMedia', 'studioProject', 'storageFile', 'brandAsset', 'usageEvent', 'folder', 'aiRequest', 'aiEdit', 'aiProfile', 'importJob', 'mcpAuthCode', 'mcpClient']) {
   Object.defineProperty(prisma, name, { value: table(name) });
 }
 // what the schema fills in by itself
@@ -189,13 +189,15 @@ await check('forgot password: same answer for everybody, works once, others are 
   assert.equal((await browser().post('/auth/login', { email: 'forgot@example.com', password: 'secret123' })).status, 401);
   assert.equal((await other.post('/auth/reset', { token, password: 'newsecret2' })).code, 'LINK_EXPIRED');
 });
-await check('a new password signs the other devices out', async () => {
-  const b = await member('pass@example.com'), other = browser();
+await check('a new password signs the other devices and AI assistants out', async () => {
+  const b = await member('pass@example.com'), other = browser(), { token } = await issueToken({ userId: row('pass@example.com').id, name: 'x', scopes: ['read'] });
   await other.post('/auth/login', { email: 'pass@example.com', password: 'secret123' });
   assert.equal((await b.post('/account/password', { currentPassword: 'wrong', newPassword: 'newsecret1' })).status, 400);
+  assert.ok(await verifyToken(token), 'a wrong guess disconnects nothing');
   assert.equal((await b.post('/account/password', { currentPassword: 'secret123', newPassword: 'newsecret1' })).status, 200);
   assert.ok((await b.get('/auth/me')).user);
   assert.equal((await other.get('/auth/me')).user, null);
+  assert.equal(await verifyToken(token), null);
 });
 await check('a mail service that is down does not stop a sign-up', async () => {
   mailDown = true;
@@ -474,6 +476,99 @@ await check('a month from the 31st', () => {
   assert.equal(addCycle(new Date(2027, 0, 31, 10), 'monthly').toDateString(), new Date(2027, 1, 28).toDateString());
   assert.equal(addCycle(new Date(2028, 1, 29), 'yearly').toDateString(), new Date(2029, 1, 28).toDateString());
   assert.equal(addCycle(new Date(2027, 2, 15), 'monthly').toDateString(), new Date(2027, 3, 15).toDateString());
+});
+
+// ---- Admin, connectors and limits (docs/ADMIN-DROPDOWNS-AND-SECURITY-PLAN.md) ----
+await check('Admin: two plans on sale never share a name, a retired one may', async () => {
+  const admin = await member('plans@example.com', { role: 'admin' });
+  const body = { name: ' Mini ', priceMonthly: 5, priceYearly: 50, creditsPerMonth: 5, storageMb: 100, retentionDays: 0, maxResolution: '1080p', watermark: false, transparentExport: false, features: [], isActive: true, isFeatured: false, sortOrder: 9 };
+  assert.equal((await admin.post('/admin/plans', { ...body, code: 'mini2' })).status, 400);
+  assert.equal((await admin.post('/admin/plans', { ...body, code: 'mini2', isActive: false })).status, 201);
+  const old = tables.plan.find((p) => p.code === 'mini2');
+  assert.equal((await admin.go('PATCH', `/admin/plans/${old.id}`, { isActive: true })).status, 400);
+  assert.equal((await admin.go('PATCH', `/admin/plans/${old.id}`, { isActive: true, name: 'Tiny' })).status, 200);
+  assert.equal((await admin.go('PATCH', '/admin/plans/mini', { priceMonthly: 99 })).status, 200, 'a plan is not in its own way');
+  tables.plan.splice(tables.plan.indexOf(old), 1);
+  clearPlanCache();
+});
+await check('Admin: a deleted account leaves nothing it wrote behind', async () => {
+  const admin = await member('cleaner@example.com', { role: 'admin' });
+  await member('gone@example.com');
+  await member('stays@example.com');
+  const [gone, stays] = ['gone@example.com', 'stays@example.com'].map((e) => row(e).id);
+  for (const userId of [gone, stays]) {
+    for (const t of ['aiRequest', 'aiEdit', 'usageEvent', 'mcpAuthCode']) tables[t].push({ id: `${t}-${userId}`, userId, createdAt: new Date() });
+    tables.aiProfile.push({ id: userId });
+    tables.importJob.push({ id: `job-${userId}`, userId, status: 'queued' });
+  }
+  assert.equal((await admin.go('DELETE', `/admin/users/${gone}`)).status, 200);
+  for (const t of ['aiRequest', 'aiEdit', 'usageEvent', 'mcpAuthCode']) assert.deepEqual([gone, stays].map((id) => tables[t].some((r) => r.userId === id)), [false, true], t);
+  assert.deepEqual([gone, stays].map((id) => tables.aiProfile.some((r) => r.id === id)), [false, true]);
+  assert.deepEqual([gone, stays].map((id) => tables.importJob.find((r) => r.userId === id).status), ['cancelled', 'queued']);
+});
+await check('an old invoice of the same plan, paid late, takes no days away', async () => {
+  const { applyPlan } = await import('../src/lib/invoices.js');
+  await member('late@example.com', { plan: 'mini', planExpiresAt: inDays(300), billingCycle: 'yearly' });
+  const u = row('late@example.com'), bill = (planCode, days) => { const i = { id: `late-${planCode}-${days}`, userId: u.id, planCode, cycle: 'monthly', periodEnd: inDays(days) }; tables.invoice.push(i); return applyPlan(i); };
+  await bill('mini', 10);
+  near(u.planExpiresAt, inDays(300));
+  await bill('mini', 330);
+  near(u.planExpiresAt, inDays(330));
+  await bill('pro', 30); // another plan has its own dates
+  assert.equal(u.plan, 'pro');
+  near(u.planExpiresAt, inDays(30));
+});
+await check('starting the server leaves the users of a real plan "pro" alone', async () => {
+  const { migrate } = await import('../src/lib/migrate.js');
+  await member('realpro@example.com', { plan: 'pro', planExpiresAt: inDays(20) });
+  await migrate().catch(() => {}); // (its later steps need more of a database than there is here)
+  assert.equal(row('realpro@example.com').plan, 'pro');
+});
+await check('connectors: a sign-in code and a refresh token work once, also twice at the same moment', async () => {
+  await member('app@example.com');
+  const userId = row('app@example.com').id, { hashToken } = await import('../src/lib/mcp/tokens.js'), b = browser();
+  const verifier = 'v'.repeat(50), codeChallenge = crypto.createHash('sha256').update(verifier).digest('base64url');
+  tables.mcpAuthCode.push({ id: 'code1', hash: hashToken('the-code'), clientId: 'c1', userId, redirectUri: 'https://app.test/cb', codeChallenge, scopes: ['read'], expiresAt: inDays(1) });
+  const swap = () => b.post('/oauth/token', { grant_type: 'authorization_code', code: 'the-code', client_id: 'c1', redirect_uri: 'https://app.test/cb', code_verifier: verifier });
+  const codes = await Promise.all([swap(), swap(), swap()]);
+  assert.deepEqual(codes.map((r) => r.status).sort(), [200, 400, 400]);
+  const { refresh_token } = codes.find((r) => r.status === 200), renew = () => b.post('/oauth/token', { grant_type: 'refresh_token', refresh_token, client_id: 'c1' });
+  const fresh = await Promise.all([renew(), renew(), renew()]);
+  assert.deepEqual(fresh.map((r) => r.status).sort(), [200, 400, 400]);
+  assert.ok(await verifyToken(fresh.find((r) => r.status === 200).access_token), 'the new one works');
+  assert.equal(tables.mcpToken.filter((t) => t.userId === userId).length, 2, 'one pair of tokens is left');
+});
+await check('connectors: every message of a batch counts against the limit', async () => {
+  await member('batch@example.com');
+  const { token } = await issueToken({ userId: row('batch@example.com').id, name: 'x', scopes: ['read'] });
+  const send = async (n) => (await realFetch(`${base}/mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(Array.from({ length: n }, (_, id) => ({ jsonrpc: '2.0', id, method: 'ping' }))) })).status;
+  assert.equal(await send(51), 400);
+  assert.deepEqual([await send(50), await send(50), await send(50), await send(50), await send(50), await send(50)], [200, 200, 200, 200, 200, 200]);
+  assert.equal(await send(1), 429);
+});
+await check('a limit by address counts an IPv6 network as one', async () => {
+  const { clientNet, hit } = await import('../src/lib/rate-limit.js'), net = (ip) => clientNet({ ip });
+  assert.equal(net('2001:db8:1:2:aaaa::1'), net('2001:0db8:1:2:ffff:1:2:3'));
+  assert.notEqual(net('2001:db8:1:2::1'), net('2001:db8:1:3::1'));
+  assert.equal(net('2001:db8::1'), '2001:db8:0:0');
+  assert.equal(net('::ffff:10.0.0.7'), '10.0.0.7');
+  assert.equal(net('10.0.0.7'), '10.0.0.7');
+  assert.deepEqual([hit('w', 10, 1000, 6), hit('w', 10, 1000, 4), hit('w', 10, 1000)], [true, true, false]);
+});
+await check('a project that is still being transcribed can\'t be copied', async () => {
+  const b = await member('copy@example.com'), userId = row('copy@example.com').id;
+  tables.project.push({ id: 'busy', userId, title: 'A', status: 'transcribing', isExpired: false }, { id: 'done', userId, title: 'B', status: 'rendering', previewStatus: 'queued', isExpired: false });
+  assert.equal((await b.post('/projects/busy/duplicate')).status, 409);
+  const copy = (await b.post('/projects/done/duplicate')).project;
+  assert.deepEqual([copy.status, copy.previewStatus], ['ready', null]);
+});
+await check('a download that waits is cancelled when it is deleted', async () => {
+  tables.setting.push({ id: 'downloader', value: JSON.stringify({ enabled: true }) });
+  const b = await member('dl@example.com'), userId = row('dl@example.com').id;
+  tables.importJob.push({ id: 'waits', userId, status: 'queued' }, { id: 'runs', userId, status: 'downloading' });
+  assert.equal((await b.go('DELETE', '/imports/waits')).status, 200);
+  assert.deepEqual([tables.importJob.find((j) => j.id === 'waits')].map((j) => [j.status, j.hidden])[0], ['cancelled', true]);
+  assert.equal((await b.go('DELETE', '/imports/runs')).status, 400);
 });
 
 console.error = quiet;

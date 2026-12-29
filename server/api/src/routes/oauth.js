@@ -156,9 +156,9 @@ router.post('/token', open, rateLimit({ name: 'oauth-token', limit: 120, windowM
   const b = req.body || {};
   if (b.grant_type === 'authorization_code') {
     const row = await prisma.mcpAuthCode.findUnique({ where: { hash: hashToken(String(b.code || '')) } });
-    // single use: gone whatever happens next
-    if (row) await prisma.mcpAuthCode.delete({ where: { id: row.id } }).catch(() => {});
-    if (!row || row.expiresAt.getTime() < Date.now()) return oauthError(res, 400, 'invalid_grant', 'The sign-in code expired or was already used');
+    // single use: gone whatever happens next, and of two requests at once only one gets it
+    const mine = row && (await prisma.mcpAuthCode.deleteMany({ where: { id: row.id } })).count === 1;
+    if (!mine || row.expiresAt.getTime() < Date.now()) return oauthError(res, 400, 'invalid_grant', 'The sign-in code expired or was already used');
     if (row.clientId !== b.client_id || row.redirectUri !== b.redirect_uri) return oauthError(res, 400, 'invalid_grant', 'The code was issued to another app');
     const verifier = String(b.code_verifier || '');
     const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
@@ -169,7 +169,10 @@ router.post('/token', open, rateLimit({ name: 'oauth-token', limit: 120, windowM
   if (b.grant_type === 'refresh_token') {
     const auth = await verifyToken(String(b.refresh_token || ''), { kinds: ['refresh'] });
     if (!auth || (b.client_id && auth.record.clientId !== b.client_id)) return oauthError(res, 400, 'invalid_grant', 'Sign in again');
-    // rotate: the old refresh token and the grant's old access tokens stop working
+    // rotate: the old refresh token (once: of two requests at the same moment one gets the new tokens)
+    // and the grant's old access tokens stop working
+    const { count } = await prisma.mcpToken.deleteMany({ where: { id: auth.record.id } });
+    if (count !== 1) return oauthError(res, 400, 'invalid_grant', 'Sign in again');
     await prisma.mcpToken.deleteMany({ where: { userId: auth.user.id, grantId: auth.record.grantId } });
     // 'view' follows the switch on the connectors page, not the scopes the app remembers
     const asked = b.scope ? cleanScopes(b.scope).filter((s) => auth.scopes.includes(s)) : auth.scopes;

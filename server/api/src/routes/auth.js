@@ -9,7 +9,7 @@ import { currentUsage, storageUsage } from '../lib/plans.js';
 import { createAccount, isAdminEmail, markProven, needsVerify, newPassword, refuseThrowaway, sendReset, sendVerification, shutOthersOut, useLink } from '../lib/accounts.js';
 import { fromGoogle, googleOn, toGoogle } from '../lib/google.js';
 import { mailOn } from '../lib/mail.js';
-import { hit, rateLimit } from '../lib/rate-limit.js';
+import { clientNet, hit, rateLimit } from '../lib/rate-limit.js';
 import { endSession, startSession } from '../lib/session.js';
 import { aiEditorFor, getAiEditor, getSite } from '../lib/settings.js';
 import { hasGemini } from '../lib/ai/gemini.js';
@@ -99,7 +99,7 @@ router.post('/login', async (req, res) => {
   const { email, password } = loginSchema.parse(req.body ?? {});
 
   const allowed =
-    hit(`login-ip:${req.ip}`, 30, FIFTEEN_MIN) && hit(`login-account:${email}`, 8, FIFTEEN_MIN);
+    hit(`login-ip:${clientNet(req)}`, 30, FIFTEEN_MIN) && hit(`login-account:${email}`, 8, FIFTEEN_MIN);
   if (!allowed) throw new HttpError(429, 'Too many login attempts. Please wait 15 minutes.');
 
   const user = await prisma.user.findUnique({ where: { email } });

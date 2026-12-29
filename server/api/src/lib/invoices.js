@@ -61,9 +61,11 @@ export function quote({ user, plan, cycle, amount, discount = 0, customerState, 
 // Moves the user onto the invoiced plan until the end of the billed period
 export async function applyPlan(invoice) {
   if (!invoice.userId || !invoice.planCode || invoice.planApplied) return;
-  const user = await prisma.user.findUnique({ where: { id: invoice.userId }, select: { id: true, plan: true } });
+  const user = await prisma.user.findUnique({ where: { id: invoice.userId }, select: { id: true, plan: true, planExpiresAt: true } });
   if (user) {
-    const data = { plan: invoice.planCode, billingCycle: invoice.cycle, planExpiresAt: invoice.periodEnd };
+    // an older invoice of the same plan, paid late, must not take days away that were paid for since
+    const longer = user.plan === invoice.planCode && user.planExpiresAt > invoice.periodEnd;
+    const data = { plan: invoice.planCode, billingCycle: invoice.cycle, planExpiresAt: longer ? user.planExpiresAt : invoice.periodEnd };
     // free sign-up credits don't count against the first paid month
     if (user.plan === 'free') Object.assign(data, { creditsUsed: 0, bonusCredits: 0, usageResetAt: new Date() });
     await prisma.user.update({ where: { id: user.id }, data });

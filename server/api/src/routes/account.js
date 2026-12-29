@@ -5,13 +5,11 @@ import { z } from 'zod';
 import { prisma } from '../db.js';
 import { badRequest, HttpError } from '../lib/errors.js';
 import { currentUsage, storageUsage } from '../lib/plans.js';
-import { newPassword as passwordRule, rememberGrant } from '../lib/accounts.js';
+import { newPassword as passwordRule } from '../lib/accounts.js';
+import { deleteAccount } from '../lib/delete-account.js';
 import { requireVerified } from '../middleware/auth.js';
-import { deleteProjectFiles } from '../lib/projects.js';
 import { rateLimit } from '../lib/rate-limit.js';
 import { endSession, startSession } from '../lib/session.js';
-import { deleteKeys, deletePrefix, userPrefix } from '../lib/r2.js';
-import { storageKeysOf } from '../lib/storage.js';
 import { cleanScopes, issueToken, listConnections, revokeToken, setView } from '../lib/mcp/tokens.js';
 
 const router = Router();
@@ -136,6 +134,11 @@ router.post('/password', passwordLimit, async (req, res) => {
     data: { passwordHash: await bcrypt.hash(newPassword, 12), sessionVersion: (req.user.sessionVersion || 0) + 1 },
     select: { sessionVersion: true },
   });
+  // and so do connected AI assistants, as after a reset. (A first password, next to Google, replaces nothing.)
+  if (user.passwordHash) {
+    await prisma.mcpAuthCode.deleteMany({ where: { userId: req.user.id } });
+    await prisma.mcpToken.deleteMany({ where: { userId: req.user.id } });
+  }
   startSession(res, req.user.id, sessionVersion);
   res.json({ ok: true });
 });
@@ -203,27 +206,7 @@ router.delete('/', passwordLimit, async (req, res) => {
   const user = await prisma.user.findUnique({ where: { id: req.user.id }, select: { id: true, email: true, passwordHash: true } });
   if (!user.passwordHash) freshLogin(req);
   else if (!(await bcrypt.compare(password, user.passwordHash))) throw badRequest('Your password is not correct');
-  await rememberGrant(user.email);
-
-  const projects = await prisma.project.findMany({ where: { userId: user.id }, include: { jobs: true } });
-  const studioMedia = await prisma.studioMedia.findMany({ where: { userId: user.id }, select: { key: true } });
-  const brandAssets = await prisma.brandAsset.findMany({ where: { userId: user.id }, select: { key: true } });
-  const storageKeys = await storageKeysOf(user.id);
-  // Storage rows hang off folders, so they go explicitly rather than through two cascades
-  await prisma.storageFile.deleteMany({ where: { userId: user.id } });
-  // drop the rows first so shared files (duplicated projects) aren't counted as still in use
-  await prisma.user.delete({ where: { id: user.id } });
-  await prisma.usageEvent.deleteMany({ where: { userId: user.id } }).catch(() => {});
-  await prisma.emailToken.deleteMany({ where: { userId: user.id } }).catch(() => {});
-  // what they wrote to the AI Editor and the Assistant
-  await Promise.allSettled([prisma.aiRequest.deleteMany({ where: { userId: user.id } }), prisma.aiEdit.deleteMany({ where: { userId: user.id } }), prisma.aiProfile.deleteMany({ where: { id: user.id } })]);
-  for (const project of projects) {
-    await deleteProjectFiles(project, project.jobs).catch((err) => console.error('delete account: R2 cleanup failed', err.message));
-  }
-
-  await deleteKeys([...studioMedia.map((m) => m.key), ...brandAssets.map((a) => a.key), ...storageKeys]);
-  // and whatever else is left in the account's own folder (outputs, half-finished uploads)
-  await deletePrefix(userPrefix(user.id)).catch((err) => console.error('delete account: folder cleanup failed', err.message));
+  await deleteAccount(user);
 
   endSession(res);
   res.json({ ok: true });

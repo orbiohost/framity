@@ -55,7 +55,7 @@ Object.defineProperty(prisma, 'studioProject', { value: { ...projects, findUniqu
 
 const { DEFAULT_PLANS } = await import('@framity/shared');
 const { advert, REQUESTS, same } = await import('./assistant-requests.js');
-const { assistJob, fits, forget, goOn, markUndone, refused, startAssist, stopAssist, talkOf, toolList } = await import('../src/lib/ai/assistant.js');
+const { assistJob, fits, forget, goOn, refused, startAssist, stopAssist, talkOf, toolList } = await import('../src/lib/ai/assistant.js');
 const { heldOf, creditsFor } = await import('../src/lib/ai/credits.js');
 const { setPauseUnit } = await import('../src/lib/ai/gemini.js');
 const { wakeLune } = await import('../src/lib/ai/lune.js');

@@ -3,11 +3,8 @@ import { z } from 'zod';
 import { BILLING_CYCLES, GST_STATES, isValidGstin } from '@framity/shared';
 import { prisma } from '../../db.js';
 import { badRequest, notFound } from '../../lib/errors.js';
-import { rememberGrant } from '../../lib/accounts.js';
+import { deleteAccount } from '../../lib/delete-account.js';
 import { currentUsage, listPlans, storageUsage } from '../../lib/plans.js';
-import { deleteProjectFiles } from '../../lib/projects.js';
-import { deleteKeys, deletePrefix, userPrefix } from '../../lib/r2.js';
-import { storageKeysOf } from '../../lib/storage.js';
 
 const router = Router();
 
@@ -155,23 +152,7 @@ router.delete('/:id', async (req, res) => {
 
   const user = await prisma.user.findUnique({ where: { id: req.params.id }, select: { id: true, email: true } });
   if (!user) throw notFound('User not found');
-  await rememberGrant(user.email);
-
-  const projects = await prisma.project.findMany({ where: { userId: user.id }, include: { jobs: true } });
-  const studioMedia = await prisma.studioMedia.findMany({ where: { userId: user.id }, select: { key: true } });
-  const brandAssets = await prisma.brandAsset.findMany({ where: { userId: user.id }, select: { key: true } });
-  const storageKeys = await storageKeysOf(user.id);
-  // Storage rows hang off folders, so they go explicitly rather than through two cascades
-  await prisma.storageFile.deleteMany({ where: { userId: user.id } });
-  // drop the rows first so shared files (duplicated projects) aren't counted as still in use
-  await prisma.user.delete({ where: { id: user.id } });
-  await prisma.emailToken.deleteMany({ where: { userId: user.id } }).catch(() => {});
-  for (const project of projects) {
-    await deleteProjectFiles(project, project.jobs).catch((err) => console.error('admin delete user: R2 cleanup failed', err.message));
-  }
-  await deleteKeys([...studioMedia.map((m) => m.key), ...brandAssets.map((a) => a.key), ...storageKeys]);
-  // and whatever else is left in the user's own folder (outputs, half-finished uploads)
-  await deletePrefix(userPrefix(user.id)).catch((err) => console.error('admin delete user: folder cleanup failed', err.message));
+  await deleteAccount(user);
   res.json({ ok: true });
 });
 

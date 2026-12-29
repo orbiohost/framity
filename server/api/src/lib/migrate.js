@@ -14,8 +14,8 @@ export async function migrate() {
   const steps = [
     prisma.user.updateMany({ where: { status: { isSet: false } }, data: { status: 'active' } }),
     prisma.user.updateMany({ where: { bonusCredits: { isSet: false } }, data: { bonusCredits: 0 } }),
-    // the old "pro" tier became Creator Pro
-    prisma.user.updateMany({ where: { plan: 'pro' }, data: { plan: 'creator' } }),
+    // the old "pro" tier became Creator Pro. (A plan made later may have that code: its users stay.)
+    prisma.plan.findUnique({ where: { code: 'pro' }, select: { id: true } }).then((real) => (real ? { count: 0 } : prisma.user.updateMany({ where: { plan: 'pro' }, data: { plan: 'creator' } }))),
   ];
   const [status, bonus, pro] = await Promise.all(steps);
   if (status.count || bonus.count || pro.count) {

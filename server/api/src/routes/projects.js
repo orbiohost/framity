@@ -134,6 +134,8 @@ router.delete('/:id', async (req, res) => {
 router.post('/:id/duplicate', async (req, res) => {
   const source = await findOwnProject(req.params.id, req.user);
   if (source.isExpired) throw badRequest('The video for this project has expired');
+  // the work belongs to this project: nothing would ever finish the copy
+  if (['queued', 'extracting', 'transcribing'].includes(source.status)) throw new HttpError(409, 'This project is still being transcribed. Copy it when it is ready.');
 
   const project = await prisma.project.create({
     data: {
@@ -143,14 +145,14 @@ router.post('/:id/duplicate', async (req, res) => {
       audioPath: source.audioPath,
       thumbnailPath: source.thumbnailPath,
       previewPath: source.previewPath,
-      previewStatus: source.previewStatus,
+      previewStatus: source.previewStatus === 'queued' ? null : source.previewStatus, // (made when the copy is opened)
       previewSizeBytes: source.previewSizeBytes,
       sizeBytes: source.sizeBytes,
       duration: source.duration,
       width: source.width,
       height: source.height,
       fps: source.fps,
-      status: source.status,
+      status: source.status === 'rendering' ? 'ready' : source.status,
       language: source.language,
       modelQuality: source.modelQuality,
       transcript: source.transcript,

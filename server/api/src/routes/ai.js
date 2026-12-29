@@ -46,7 +46,7 @@ import { currentUsage, whenNew } from '../lib/plans.js';
 import { rateLimit } from '../lib/rate-limit.js';
 import { aiEditorFor, getAiEditor } from '../lib/settings.js';
 import { charge, hasVoice } from '../lib/speech.js';
-import { cleanId, loadProject, parseJson } from '../lib/studioProjects.js';
+import { cleanId, parseJson } from '../lib/studioProjects.js';
 
 const router = Router();
 const HOUR = 3600_000;

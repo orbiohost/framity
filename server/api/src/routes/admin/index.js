@@ -84,7 +84,7 @@ const downloaderInfo = async (query = '') => {
     qualitySteps: QUALITY_STEPS,
     billingEmail: billing.email || '',
     // each plan's best quality without an override (follows its export resolution)
-    plans: plans.map((p) => ({ code: p.code, name: p.name, defaultQuality: maxQualityFor(p) })),
+    plans: plans.map((p) => ({ code: p.code, name: p.name, isActive: p.isActive, defaultQuality: maxQualityFor(p) })),
   };
 };
 const cleanQuery = (q) => String(q ?? '').trim().slice(0, 200);
@@ -179,6 +179,7 @@ router.get('/overview', async (_req, res) => {
   const planBreakdown = plans.map((p) => ({
     code: p.code,
     name: p.name,
+    isActive: p.isActive,
     users: p.code === 'free' ? userCount - payingUsers.length : subscribers[p.code] || 0,
   }));
 

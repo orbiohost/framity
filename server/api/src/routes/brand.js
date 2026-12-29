@@ -20,7 +20,7 @@ import { badRequest, notFound } from '../lib/errors.js';
 import { assertStorageFor, currentUsage } from '../lib/plans.js';
 import { rateLimit } from '../lib/rate-limit.js';
 import { deleteUnusedKeys } from '../lib/storage.js';
-import { objectSize, signedUpload, userKey } from '../lib/r2.js';
+import { deleteKeys, objectSize, signedUpload, userKey } from '../lib/r2.js';
 
 const router = Router();
 
@@ -179,6 +179,14 @@ router.post('/assets/finish', async (req, res) => {
   if (existing) return res.json({ asset: assetOut(existing) });
   const size = await objectSize(details.key);
   if (size === null) throw badRequest('The file never arrived. Please try again.');
+  // checked again with the real size: other uploads may have finished since /start
+  const { plan } = await currentUsage(req.user.id);
+  try {
+    await assertStorageFor(req.user.id, plan, size);
+  } catch (err) {
+    await deleteKeys([details.key]);
+    throw err;
+  }
   const dim = (v) => (Number.isInteger(v) && v > 0 && v < 100000 ? v : null);
   const asset = await prisma.brandAsset.create({
     data: { userId: req.user.id, key: details.key, name: details.name, kind: details.kind, mime: details.mime, size, width: dim(req.body?.width), height: dim(req.body?.height) },

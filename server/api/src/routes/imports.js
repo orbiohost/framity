@@ -259,7 +259,13 @@ router.post('/:id/retry', async (req, res) => {
 });
 
 router.delete('/:id', async (req, res) => {
-  const job = await ownJob(req);
+  let job = await ownJob(req);
+  if (['checking', 'queued'].includes(job.status)) {
+    // still waiting: it must not be downloaded any more
+    const { count } = await prisma.importJob.updateMany({ where: { id: job.id, status: { in: ['checking', 'queued'] } }, data: { status: 'cancelled', hidden: true } });
+    if (count) return res.json({ ok: true });
+    job = await ownJob(req); // the importer took it a moment ago
+  }
   if (['downloading', 'joining', 'saving', 'stored', 'filing'].includes(job.status)) {
     throw badRequest('Cancel the download first, or wait until it finishes.');
   }

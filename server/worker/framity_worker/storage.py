@@ -20,7 +20,7 @@ from botocore.config import Config
 from botocore.exceptions import ClientError
 
 from .config import R2_ACCESS_KEY_ID, R2_BUCKET, R2_ENDPOINT, R2_SECRET_ACCESS_KEY, WORK_DIR
-from .media import DiskSpaceError, MissingVideoError, RemoteSource
+from .media import DiskSpaceError, MediaError, MissingVideoError, RemoteSource
 
 # Cloudflare R2 speaks the S3 protocol, so this is Amazon's client pointed at Cloudflare.
 # Checksums only where required: R2 doesn't support all the ones boto3 adds by itself.
@@ -141,6 +141,7 @@ def fetch_source(key, dest, *, makes=0.2, on_progress=None):
     if stream_needs > free:
         raise DiskSpaceError(int(size * makes), free, source_bytes=size)
     print(f"[Worker] Reading {key} from storage ({size / 1e9:.1f} GB) instead of downloading it")
+    refuse_playlist(_read_range(key, 0, PLAYLIST_HEAD))
     url = _client.generate_presigned_url("get_object", Params={"Bucket": R2_BUCKET, "Key": key}, ExpiresIn=STREAM_LINK_SECONDS)
     return RemoteSource(url, key=key, size=size, suffix=suffix(key), read_range=lambda start, length: _read_range(key, start, length))
 
@@ -162,6 +163,19 @@ def download(key, dest, on_progress=None):
     return _fetch(key, dest, _check_disk_space(key, dest), on_progress)
 
 
+PLAYLIST_HEAD = 4096
+
+
+def refuse_playlist(head):
+    """
+    FFmpeg looks at what a file holds, not at its name. A playlist called "video.mp4" would make it
+    open the files and addresses written in it, from this machine. Uploads are videos, not lists.
+    """
+    text = head.removeprefix(b"\xef\xbb\xbf").lstrip().lower()
+    if text.startswith((b"#extm3u", b"ffconcat")) or (text.startswith(b"<") and b"<mpd" in text):
+        raise MediaError("Could not open the file: it is a playlist, not a video")
+
+
 def _fetch(key, dest, size, on_progress):
     callback = (lambda n: on_progress(n, size or 0)) if on_progress else None
     try:
@@ -170,6 +184,8 @@ def _fetch(key, dest, size, on_progress):
         if e.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
             raise MissingVideoError(key) from e
         raise
+    with open(dest, "rb") as f:
+        refuse_playlist(f.read(PLAYLIST_HEAD))
     return dest
 
 

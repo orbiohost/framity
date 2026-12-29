@@ -39,6 +39,12 @@ const planSchema = z.object({
   sortOrder: z.number().int().min(0).max(100),
 });
 
+/** Two plans on sale with one name can't be told apart, by buyers or in Admin. (A retired plan may share it.) */
+async function assertNameFree(name, exceptId = null) {
+  const same = (await prisma.plan.findMany({ where: { isActive: true } })).find((p) => p.id !== exceptId && p.name.trim().toLowerCase() === name.trim().toLowerCase());
+  if (same) throw badRequest(`Another plan on sale is called ${same.name} already (code "${same.code}"). Choose another name, or take that one off sale first.`);
+}
+
 router.get('/', async (_req, res) => {
   const [plans, counts] = await Promise.all([
     listPlans(),
@@ -57,6 +63,7 @@ router.post('/', async (req, res) => {
     .parse(req.body?.code);
   const data = planSchema.parse(req.body ?? {});
   if (await prisma.plan.findUnique({ where: { code } })) throw badRequest('A plan with this code already exists');
+  if (data.isActive) await assertNameFree(data.name);
 
   const plan = await prisma.plan.create({ data: { ...data, code, trialDays: null } });
   clearPlanCache();
@@ -78,6 +85,7 @@ router.patch('/:id', async (req, res) => {
   } else {
     data.trialDays = null; // only the free plan is a trial
   }
+  if (data.isActive ?? existing.isActive) await assertNameFree(data.name ?? existing.name, existing.id);
   const plan = await prisma.plan.update({ where: { id: existing.id }, data });
   clearPlanCache();
   res.json({ plan });

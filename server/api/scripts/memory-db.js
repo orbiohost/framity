@@ -52,7 +52,7 @@ export function memoryDb(relations = {}) {
         rows.push(row);
         return later(out(row, q));
       },
-      update: (q) => {
+      update: async (q) => {
         const row = find(q.where)[0];
         if (!row) throw Object.assign(new Error('not found'), { code: 'P2025' });
         return later(out(Object.assign(row, changed(row, q.data)), q));
