@@ -72,6 +72,7 @@ class Problem extends Error {
 const now = () => Date.now();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const visits = new Map(); // owner -> visit
+const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'framity-browser-')); // the profiles of this service
 
 // ---- the only way out --------------------------------------------------------------------------
 
@@ -191,7 +192,7 @@ function start(owner) {
 }
 async function launch(v) {
   try {
-    v.profile = fs.mkdtempSync(path.join(os.tmpdir(), 'framity-browser-'));
+    v.profile = fs.mkdtempSync(path.join(ROOT, 'v-'));
     v.proxy = await makeProxy(v);
     v.child = spawn(chromium, [
       ...FLAGS, ...(env.BROWSER_NO_SANDBOX === '1' ? ['--no-sandbox'] : []),
@@ -240,23 +241,30 @@ function close(v) {
   v.closed = true;
   for (const s of v.open) s.destroy();
   v.proxy?.close();
-  const c = v.child, kill = (signal) => {
-    try {
-      if (process.platform === 'win32') c.kill(signal); else process.kill(-c.pid, signal); // the whole group, helpers too
-    } catch {}
-  };
-  if (c?.pid) {
-    kill('SIGTERM');
-    setTimeout(() => c.exitCode === null && c.signalCode === null && kill('SIGKILL'), 3000).unref();
+  const c = v.child;
+  // killed, not asked to stop: while it shuts down by itself it writes its profile again after it was deleted
+  if (c?.pid && c.exitCode === null && c.signalCode === null) {
+    c.once('exit', () => removeProfile(v.profile));
+    killAll(c);
+  } else {
+    if (c?.pid) killAll(c); // (helpers it left behind)
+    if (v.profile) removeProfile(v.profile);
   }
-  if (v.profile) removeProfile(v.profile);
 }
-function removeProfile(dir, tries = 8) {
-  // its helper processes may hold files a moment longer
-  fs.rm(dir, { recursive: true, force: true }, (err) => err && tries && setTimeout(removeProfile, 1000, dir, tries - 1));
+function killAll(c) {
+  try {
+    if (process.platform === 'win32') c.kill('SIGKILL'); else process.kill(-c.pid, 'SIGKILL'); // the whole group, helpers too
+  } catch {}
+}
+/** What is not deleted now (its helpers may hold or write files a moment longer) goes with the next sweep. */
+const removeProfile = (dir) => fs.rm(dir, { recursive: true, force: true }, () => {});
+function sweep() {
+  const used = new Set([...visits.values()].map((v) => v.profile));
+  fs.readdir(ROOT, (_err, names = []) => { for (const n of names) if (!used.has(path.join(ROOT, n))) removeProfile(path.join(ROOT, n)); });
 }
 setInterval(() => {
   for (const v of visits.values()) if (!v.busy && (now() - v.usedAt > IDLE_MS || now() - v.born > MAX_LIFE_MS)) close(v);
+  sweep();
 }, 5000).unref();
 
 /** A visit for this owner: theirs, or a new one. The one that has been idle longest makes room. */
@@ -460,7 +468,10 @@ server.listen(PORT, HOST, () => console.log(`Framity website browser on http://$
 
 function shutdown() {
   for (const v of visits.values()) close(v);
-  setTimeout(() => process.exit(0), 1500);
+  setTimeout(() => {
+    try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch {}
+    process.exit(0);
+  }, 1500);
 }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);

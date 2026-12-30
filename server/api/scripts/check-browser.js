@@ -121,9 +121,12 @@ await check('not more at once than there is room for, and nothing is left behind
   await call('/close', { owner: 'a' });
   await call('/close', { owner: 'b' });
   assert.equal((await (await fetch(`${base}/health`)).json()).open, 0);
-  const until = Date.now() + 9000;
-  while (fs.readdirSync(tmp).some((f) => f.startsWith('framity-browser-')) && Date.now() < until) await new Promise((r) => setTimeout(r, 200));
-  assert.deepEqual(fs.readdirSync(tmp).filter((f) => f.startsWith('framity-browser-')), []);
+  // also what a browser writes after it was closed
+  const [root] = fs.readdirSync(tmp).filter((f) => f.startsWith('framity-browser-')), left = () => fs.readdirSync(path.join(tmp, root));
+  fs.mkdirSync(path.join(tmp, root, 'v-late', 'Default'), { recursive: true });
+  const until = Date.now() + 16_000;
+  while (left().length && Date.now() < until) await new Promise((r) => setTimeout(r, 200));
+  assert.deepEqual(left(), []);
 });
 
 child.kill();
