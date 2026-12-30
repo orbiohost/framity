@@ -17,9 +17,9 @@ import {
 import * as ops from '@framity/shared/studio/ops';
 import { setGuides } from '@framity/shared/studio/guideLines';
 import { addLayerMarker } from '@framity/shared/studio/layers';
-import { EFFECTS, FILTERS, FONT_FAMILIES, TEXT_ANIMS, TRANSITIONS, TRANSITION_EASES, effectDefaults, transitionSound } from '@framity/shared/studio/catalog';
+import { EFFECTS, FILTERS, FONT_FAMILIES, TEXT_ANIMS, ALL_TRANSITIONS, TRANSITIONS, TRANSITION_EASES, effectDefaults, transitionOf, transitionSound } from '@framity/shared/studio/catalog';
 import { GUIDE_BASIS, GUIDE_IDS, SOCIAL_GUIDES, activeGuide, guideById, guideFits, outsideSides, safeRect } from '@framity/shared/studio/guides';
-import { TEXT_STYLES } from '@framity/shared/studio/textStyles';
+import { ALL_TEXT_STYLES, TEXT_STYLES } from '@framity/shared/studio/textStyles';
 import { soloHides } from '@framity/shared/studio/visibility';
 import { isOutlines } from '@framity/shared/studio/morph';
 import { CaptionStyleSchema, DEFAULT_STYLE, TEMPLATES, findTemplate, withoutFraming } from '@framity/shared';
@@ -27,9 +27,10 @@ import { cleanSpeaker, lineSpeaker, renameSpeaker, setLineSpeaker, speakerPalett
 import { edit } from './edit.js';
 import { ask } from './editorLink.js';
 import { activity } from './presence.js';
-import { BASE, CLIP_CHANGES, P, TEXT_ANIMATION, TEXT_STYLE, applyClipChanges, clipOf, color, editableClip, fontNote, mediaOfDoc, num, obj, oneOf, pick, placeLayer, projectId, round, str } from './helpers.js';
+import { BASE, CLIP_CHANGES, P, TEXT_ANIMATION, TEXT_STYLE, applyClipChanges, clipOf, color, editableClip, fontNote, mediaOfDoc, num, obj, oneOf, pick, placeLayer, projectId, round, str, searchCatalog } from './helpers.js';
 import { LAYER_CATALOG_KINDS, LAYER_TOOLS, describeLayer, dropLayerEffect, layerCatalog } from './layerTools.js';
 import { MEDIA_TOOLS, uploadsOf } from './mediaTools.js';
+import { WEBSITE_TOOLS } from './websiteTools.js';
 import { CAPTIONS, collisions, moveInside, overlays } from './safeArea.js';
 import { COMP_ARG, COMP_TOOLS, describeComps, editLinked, makeIndependent, readDoc, refusesComp, worksInComps } from './compTools.js';
 import { HOOK_TOOLS } from './hookTools.js';
@@ -48,7 +49,7 @@ import { copyProject } from './copyProject.js';
 import { ACCOUNT_TOOLS } from './accountTools.js';
 import { skillTools } from './skillTools.js';
 import { findTools } from './findTools.js';
-import { ANIM_TOOLS, clipAnimations, describeMoves } from './animTools.js';
+import { ANIM_TOOLS, clipAnimations, findAnimations, describeMoves } from './animTools.js';
 import { seenIn, summaryOf } from '../projectSummary.js';
 import { partOf, remember, sinceVersion } from './projectReads.js';
 import { describeTool } from './about.js';
@@ -237,6 +238,9 @@ async function around(user, doc) {
   return { ...(campaign ? { campaign: { campaign_id: campaign.id, name: campaign.name, more: 'get_campaign has its brief and style' } } : {}), ...(ideas.length ? { suggestions: { note: APPS_NOTE, list: forApps(ideas) } } : {}) };
 }
 
+/** A transition's id: any of the library's, and a suggestion from the usual ones when there is none. */
+const aTransition = (id) => (transitionOf(id) ? id : oneOf(id, TRANSITIONS.map((t) => t.id), 'transition'));
+
 export const TOOLS = [
   ...findTools(() => TOOLS),
   ...campaignTools,
@@ -276,23 +280,23 @@ export const TOOLS = [
   {
     name: 'list_catalog',
     title: 'List effects, transitions, filters…',
-    description: 'What can be applied: transitions, effects, filters (colour looks), clip_animations (100 for any whole clip, for animate_clips), text_animations, text_animators (letter by letter, for set_text_animator), text_styles (ready-made looks for text, Hindi ones too), caption_templates, fonts, social_guides (the safe area of Instagram Reels, YouTube Shorts, TikTok and others), motion (animated graphics for add_motion), maps (settings, places and countries for add_map), layer_effects (After Effects style effects for add_layer_effect), shapes, blend_modes, animation (everything set_keyframes can animate, and the eases) and expressions. With id: the settings of that one motion graphic or layer effect.',
+    description: 'What can be applied: transitions (the usual ones; search finds more than a thousand: "neon heart", "burning circle", "prism camera"), effects, filters (colour looks), clip_animations (for any whole clip, for animate_clips; the 100 usual ones, search finds more than a thousand), text_animations, text_animators (letter by letter, for set_text_animator), text_styles (ready-made looks for text, Hindi ones too; search finds more than a thousand: "gold gradient", "neon", "sale"), caption_templates, fonts, social_guides (the safe area of Instagram Reels, YouTube Shorts, TikTok and others), motion (animated graphics for add_motion), maps (settings, places and countries for add_map), layer_effects (After Effects style effects for add_layer_effect; search also finds more than 800 ready-made looks: "neon edges", "rain on glass", "gold letters"), shapes, blend_modes, animation (everything set_keyframes can animate, and the eases) and expressions. With id: the settings of that one motion graphic or layer effect.',
     scope: 'read',
-    inputSchema: obj({ kind: { type: 'string', enum: ['transitions', 'effects', 'filters', 'clip_animations', 'text_animations', 'text_animators', 'text_styles', 'caption_templates', 'fonts', 'social_guides', 'sound_effects', 'music_styles', 'voices', ...LAYER_CATALOG_KINDS] }, id: { type: 'string', description: 'For motion and layer_effects: one id, to get its settings' } }, ['kind']),
+    inputSchema: obj({ kind: { type: 'string', enum: ['transitions', 'effects', 'filters', 'clip_animations', 'text_animations', 'text_animators', 'text_styles', 'caption_templates', 'fonts', 'social_guides', 'sound_effects', 'music_styles', 'voices', ...LAYER_CATALOG_KINDS] }, id: { type: 'string', description: 'For motion and layer_effects: one id, to get its settings' }, search: { type: 'string', description: 'For the big libraries (transitions, clip_animations, text_styles, layer_effects, sound_effects): a few words, such as "3d blur slide"; gives the ones that fit' } }, ['kind']),
     annotations: { readOnlyHint: true },
     run: async (_u, a) => {
       switch (a.kind) {
-        case 'transitions': return { transitions: TRANSITIONS.map((t) => ({ id: t.id, name: t.name, pack: t.cat, about: TRANSITION_ABOUT[t.id], sound: transitionSound(t.id) || undefined })), eases: TRANSITION_EASES.map(([v]) => v) };
+        case 'transitions': return { transitions: (a.search ? searchCatalog(ALL_TRANSITIONS.map((t) => ({ ...t, category: t.cat, about: TRANSITION_ABOUT[t.id] || t.about })), str(a.search, 'search', 200)) : TRANSITIONS).map((t) => ({ id: t.id, name: t.name, pack: t.cat, about: TRANSITION_ABOUT[t.id] || t.about, sound: transitionSound(t.id) || undefined })), eases: TRANSITION_EASES.map(([v]) => v) };
         case 'effects': return { effects: EFFECTS.map((e) => ({ type: e.type, name: e.name, group: e.group, about: EFFECT_ABOUT[e.type] })) };
         case 'filters': return { filters: FILTERS.map((f) => ({ id: f.id, name: f.name, about: FILTER_ABOUT[f.id] })) };
-        case 'clip_animations': return clipAnimations();
+        case 'clip_animations': return a.search ? findAnimations(str(a.search, 'search', 200)) : clipAnimations();
         case 'text_animations': return { in: TEXT_ANIMS.in.map(([v]) => v), out: TEXT_ANIMS.out.map(([v]) => v), loop: TEXT_ANIMS.loop.map(([v]) => v), about: TEXT_ANIM_ABOUT, about_loops: LOOP_ANIM_ABOUT };
-        case 'text_styles': return { text_styles: TEXT_STYLES.map((s) => ({ id: s.id, name: s.name, category: s.category, font: s.style.font, about: TEXT_STYLE_ABOUT[s.id] })), use: 'add_text style.preset, or update_clip text.preset (the words stay)' };
+        case 'text_styles': return { text_styles: (a.search ? searchCatalog(ALL_TEXT_STYLES.map((s) => ({ ...s, about: `${s.style.font} ${s.sampleEn} ${s.style.anim?.in || ''}` })), str(a.search, 'search', 200)) : TEXT_STYLES).map((s) => ({ id: s.id, name: s.name, category: s.category, font: s.style.font, about: TEXT_STYLE_ABOUT[s.id] })), use: 'add_text style.preset, or update_clip text.preset (the words stay)' };
         case 'text_animators': return animatorCatalog();
         case 'caption_templates': return { caption_templates: TEMPLATES.map((t) => ({ id: t.id, name: t.name, category: t.category, about: t.description })), use: 'update_captions template' };
         case 'fonts': return { fonts: FONT_FAMILIES, about: FONT_ABOUT };
         case 'social_guides': return { for_aspect: '9:16', social_guides: SOCIAL_GUIDES.map(guideInfo) };
-        case 'sound_effects': case 'music_styles': return soundCatalog[a.kind]();
+        case 'sound_effects': case 'music_styles': return soundCatalog[a.kind](a.search && str(a.search, 'search', 200));
         case 'voices': return voiceCatalog();
         default: return layerCatalog(a);
       }
@@ -411,6 +415,7 @@ export const TOOLS = [
     },
   },
   ...MEDIA_TOOLS,
+  ...WEBSITE_TOOLS,
   {
     name: 'add_text',
     title: 'Add a title',
@@ -511,12 +516,12 @@ export const TOOLS = [
   {
     name: 'set_transition',
     title: 'Set a transition',
-    description: 'Put a transition at a clip\'s start (side "in": with the clip before it) or end (side "out"). type null removes it. list_catalog kind "transitions" has the ids, what each looks like and the sound effect that suits it (e.g. dissolve, whipLeft, flutedGlass, bentoGrid, particleFlow).',
+    description: 'Put a transition at a clip\'s start (side "in": with the clip before it) or end (side "out"). type null removes it. list_catalog kind "transitions" has the ids, what each looks like and the sound effect that suits it (e.g. dissolve, whipLeft, flutedGlass, bentoGrid, particleFlow); its search finds a thousand more.',
     scope: 'write',
     inputSchema: obj({ ...P, ...BASE, clip_id: { type: 'string' }, side: { type: 'string', enum: ['in', 'out'] }, type: { type: ['string', 'null'] }, duration: { type: 'number' }, ease: { type: 'string' }, intensity: { type: 'number', description: '0.05..3, 1 = default' } }, ['project_id', 'clip_id', 'side', 'type']),
     apply: (doc, a) => {
       clipOf(doc, a.clip_id);
-      const type = a.type == null ? null : oneOf(a.type, TRANSITIONS.map((t) => t.id), 'transition');
+      const type = a.type == null ? null : aTransition(a.type);
       const owner = ops.setTransition(doc, a.clip_id, oneOf(a.side, ['in', 'out'], 'side'), type, a.duration !== undefined ? num(a.duration, 'duration', { min: 0.1, max: 10 }) : 0.5);
       if (type && owner) {
         const changes = {};
@@ -535,7 +540,7 @@ export const TOOLS = [
     scope: 'write',
     inputSchema: obj({ ...P, ...BASE, type: { type: ['string', 'null'] }, duration: { type: 'number' } }, ['project_id', 'type']),
     apply: (doc, a) => {
-      const type = a.type == null ? null : oneOf(a.type, TRANSITIONS.map((t) => t.id), 'transition');
+      const type = a.type == null ? null : aTransition(a.type);
       ops.transitionAll(doc, type, a.duration !== undefined ? num(a.duration, 'duration', { min: 0.1, max: 10 }) : 0.5);
       return { cuts: doc.clips.filter((c) => c.transitionIn).length };
     },

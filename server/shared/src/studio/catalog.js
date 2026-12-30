@@ -1,6 +1,7 @@
 /* Everything the libraries offer, shared by the panels and the renderer. */
 
 import { GPU_TRANSITIONS, GPU_TRANSITION_CATEGORIES } from './gpuTransitions.js';
+import { MORE_TRANSITIONS, MORE_TRANSITION_CATEGORIES } from './transitionsMore.js';
 
 /** Looks: colour adjustments blended in by the clip's filter intensity. */
 export const FILTERS = [
@@ -368,6 +369,12 @@ export const TRANSITIONS = [
   ...GPU_TRANSITIONS,
 ];
 
+/** Everything a project may use: the list above (the one the AI reads) and the big library. */
+export const ALL_TRANSITIONS = [...TRANSITIONS, ...MORE_TRANSITIONS];
+export const ALL_TRANSITION_CATEGORIES = [...TRANSITION_CATEGORIES, ...MORE_TRANSITION_CATEGORIES];
+const transitionsById = new Map(ALL_TRANSITIONS.map((t) => [t.id, t]));
+export const transitionOf = (id) => transitionsById.get(id);
+
 // the sound that goes with a whole pack; the GPU ones name their own
 const PACK_SOUNDS = {
   trend26: 'whooshFast', tween: 'whooshSoft', seamless: 'whooshFast', slide: 'swipe', wipe: 'whooshSoft', zoom: 'zoomIn', blur: 'whoosh', motion: 'whooshDeep', camera: 'whip', shake: 'boom',
@@ -375,7 +382,7 @@ const PACK_SOUNDS = {
 };
 /** A sound effect's id that suits the transition, or null (a plain dissolve wants none). */
 export const transitionSound = (type) => {
-  const tr = TRANSITIONS.find((x) => x.id === type);
+  const tr = transitionOf(type);
   return tr?.sound || PACK_SOUNDS[tr?.cat] || null;
 };
 
@@ -384,7 +391,7 @@ export const TRANSITION_DEFAULTS = { ease: 'auto', intensity: 1, direction: 'nor
 /** Speed curves for a transition's progress. 'auto' keeps the transition's own feel. */
 export const TRANSITION_EASES = [['auto', 'Auto'], ['linear', 'Linear'], ['easeIn', 'Ease in'], ['easeOut', 'Ease out'], ['smooth', 'Smooth'], ['snap', 'Snap']];
 /** Transitions that use a colour (fade to colour, flashes, glows). */
-export const transitionColor = (type) => ({ fade: '#000000', fadeWhite: '#ffffff', flashWhite: '#ffffff', strobe: '#ffffff' }[type] || TRANSITIONS.find((x) => x.id === type)?.color || null);
+export const transitionColor = (type) => ({ fade: '#000000', fadeWhite: '#ffffff', flashWhite: '#ffffff', strobe: '#ffffff' }[type] || transitionOf(type)?.color || null);
 
 /**
  * Where a cut transition plays: `at` is the share of it before the cut
@@ -442,6 +449,7 @@ export const OVERLAYS = [
 
 export * from './soundEffects.js';
 export { GPU_TRANSITIONS } from './gpuTransitions.js';
+export { MORE_TRANSITIONS } from './transitionsMore.js';
 
 /** Built-in music beds, also synthesised (loopable). */
 export const MUSIC = [

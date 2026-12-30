@@ -16,6 +16,6 @@ export default defineConfig([
     },
   },
   { files: ['**/*.cjs'], languageOptions: { sourceType: 'commonjs' } },
-  // the editor runs this code in the browser too
-  { files: ['shared/**'], languageOptions: { globals: globals.browser } },
+  // the editor runs this code in the browser too; page.js runs inside a website
+  { files: ['shared/**', 'browser/page.js'], languageOptions: { globals: globals.browser } },
 ]);

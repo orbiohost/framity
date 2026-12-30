@@ -1,7 +1,7 @@
 # Framity in Docker. Run every command from this folder (server/). See deploy/README.md.
 #
 #   ./deploy/deploy.sh                       first install / update (build, init DB, start)
-#   docker compose up -d                     client + api + worker + importer + renderer
+#   docker compose up -d                     client + api + worker + importer + renderer + browser
 #   docker compose up -d --scale worker=3    more parallel jobs
 #   COMPOSE_PROFILES=https (in .env)         also run nginx + certbot on 80/443
 #
@@ -30,6 +30,9 @@ services:
       BUILD_SHA: ${BUILD_SHA:-}
       # opens projects for AI assistants while the editor is closed. RENDERER_URL= in .env turns it off
       RENDERER_URL: ${RENDERER_URL-http://renderer:8787}
+      # opens public websites for pictures of them. BROWSER_URL= in .env turns it off
+      BROWSER_URL: ${BROWSER_URL-http://browser:8788}
+    networks: [default, websites]
     # not published on the host: only the client and nginx talk to it
     expose:
       - "4000"
@@ -115,6 +118,27 @@ services:
     cpu_shares: 256
     restart: unless-stopped
 
+  # Opens public websites to take pictures of them (the Website panel, AI assistants). Anybody may name
+  # a website, so it is kept apart: no .env, no secrets, a disk it can't write to, and a network on
+  # which only the API is. Its browsers go out through a proxy that refuses every private address.
+  browser:
+    build:
+      context: .
+      dockerfile: browser/Dockerfile
+    image: framity-browser:latest
+    environment:
+      BROWSER_SESSIONS: ${BROWSER_SESSIONS:-2}
+    networks: [websites]
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:size=512m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 512
+    mem_limit: ${BROWSER_MEMORY:-1536m}
+    cpu_shares: 256
+    restart: unless-stopped
+
   # One-off: push the Prisma schema and seed the built-in presets.
   #   docker compose run --rm setup
   setup:
@@ -152,6 +176,10 @@ services:
       - ./deploy/certbot/www:/var/www/certbot
     entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done;'"
     restart: unless-stopped
+
+networks:
+  default:
+  websites:
 
 # Uploads and rendered videos live in R2 (R2_BUCKET), not in a volume.
 volumes:

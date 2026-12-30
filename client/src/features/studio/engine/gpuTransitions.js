@@ -2,9 +2,9 @@
  * The door to the GPU transitions (transitions/): small, because draw.js always loads it. The shaders
  * come with the first transition that needs them; until one can be drawn, a dissolve stands in.
  */
-import { GPU_TRANSITIONS } from './catalog';
+import { GPU_TRANSITIONS, MORE_TRANSITIONS } from './catalog';
 
-const IDS = new Set(GPU_TRANSITIONS.map((t) => t.id));
+const IDS = new Set([...GPU_TRANSITIONS, ...MORE_TRANSITIONS].map((t) => t.id));
 export const isGpuTransition = (type) => IDS.has(type);
 
 let mod = null, loading = null;
@@ -15,6 +15,8 @@ export function onTransitionReady(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
 }
+/** False while its shader is on the way and a dissolve stands in. */
+export const transitionSettled = (type) => !isGpuTransition(type) || !!mod?.settled(type);
 function load() {
   loading ||= import('./transitions').then((m) => {
     m.setOnReady(ready);

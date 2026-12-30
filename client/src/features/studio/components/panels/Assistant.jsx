@@ -81,6 +81,7 @@ export function Assistant() {
   const about = useAbout();
   // Free has Lune Lite only (the server checks it too); the names of before 2026-12 still count
   const named = { quick: 'lite', smart: 'high' }[saved] || saved, mode = home?.high === false ? 'lite' : named;
+  const ideasOff = useStudio((s) => s.prefs.ideasOff), better = home?.ideas?.filter((x) => !ideasOff.includes(`${id}:${x.id}`));
   const running = talk?.find((r) => !isOver(r));
   const picked = usePicked({ text, place: mode === 'high' ? 'high' : 'lite', projectId: id, skills, on: !!home && !running && (text.trim().length > 3 || skills.use.length > 0) });
 
@@ -260,14 +261,14 @@ export function Assistant() {
       </div>
 
       {!running && talk && !text && (
-        <div className="st-as-ideas" data-talk={talk.length > 0 || undefined} aria-label={t('Ideas')}>
-          {about.kind === 'none' && home?.ideas?.map((x) => (
+        <div className="st-as-ideas" data-talk={talk.length > 0 || undefined} aria-label={t('Ideas')} onWheel={(e) => { if (!e.deltaX) e.currentTarget.scrollLeft += e.deltaY; }}>
+          {about.kind === 'none' && better?.map((x) => (
             // (one that costs more than the request itself is only written down: the user sends it)
-            <button key={x.id} type="button" className="st-as-better" disabled={busy} title={t(x.why)} onClick={() => (x.credits ? (setText(t(x.say)), box.current?.focus()) : send(t(x.say)))}>
-              <b><Sparkles className="w-3.5 h-3.5" /><i>{t(x.title)}</i>{x.credits > 0 && <em>{`+${credits(x.credits, t)}`}</em>}</b><span>{t(x.why)}</span>
-            </button>
+            <span key={x.id} className="st-as-better"><button type="button" disabled={busy} title={t(x.why)} onClick={() => (x.credits ? (setText(t(x.say)), box.current?.focus()) : send(t(x.say)))}>
+              <Sparkles className="w-3.5 h-3.5" />{t(x.title)}{x.credits > 0 && <em title={credits(x.credits, t)}>{`+${Math.round(x.credits)}`}</em>}
+            </button><button type="button" aria-label={`${t('Close')}: ${t(x.title)}`} title={t('Not for this video')} onClick={() => S().setPref('ideasOff', [...ideasOff, `${id}:${x.id}`].slice(-200))}><X className="w-3 h-3" /></button></span>
           ))}
-          {(about.kind === 'none' ? (home?.ideas?.length ? [] : about.ideas) : IDEAS[about.kind]).slice(0, talk.length ? 2 : 4).map((x) => <button key={x} type="button" className="st-as-idea" disabled={busy} onClick={() => send(t(x))}><Sparkles className="w-3.5 h-3.5" />{t(x)}</button>)}
+          {(about.kind === 'none' ? (better?.length ? [] : about.ideas) : IDEAS[about.kind]).slice(0, talk.length ? 2 : 4).map((x) => <button key={x} type="button" className="st-as-idea" disabled={busy} onClick={() => send(t(x))}><Sparkles className="w-3.5 h-3.5" />{t(x)}</button>)}
         </div>
       )}
 

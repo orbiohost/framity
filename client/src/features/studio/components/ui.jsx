@@ -4,7 +4,7 @@ import { useBack } from '../mobile/back';
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { AlertTriangle, ChevronLeft, ChevronRight, Diamond, HelpCircle, Info, Pencil, X, Minus, Plus } from 'lucide-react';
-import { TRANSITIONS, TRANSITION_CATEGORIES } from '../engine/catalog';
+import { ALL_TRANSITIONS, ALL_TRANSITION_CATEGORIES } from '../engine/catalog';
 import { ColorButton } from '@/components/color/ColorPicker';
 import { usePhoneSheet } from '@/components/phoneSheet';
 import { MediaPickerHost } from './MediaPicker';
@@ -21,7 +21,7 @@ const ConvertImport = lazy(() => import('./ConvertImportDialog'));
 
 /** Transition choices for a Dropdown, grouped by pack. */
 export const transitionOptions = () =>
-  TRANSITION_CATEGORIES.map(([id, name]) => ({ group: name, options: TRANSITIONS.filter((x) => x.cat === id).map((x) => [x.id, x.name]) }));
+  ALL_TRANSITION_CATEGORIES.map(([id, name]) => ({ group: name, options: ALL_TRANSITIONS.filter((x) => x.cat === id).map((x) => [x.id, x.name]) }));
 
 const DD_LOOK = {
   button: 'st-select st-dd', placeholder: 'st-dd-placeholder', chevron: 'st-dd-chev', menu: 'st-dd-menu', search: 'st-dd-search', list: 'st-dd-list',

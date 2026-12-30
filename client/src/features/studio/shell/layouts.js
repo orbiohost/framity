@@ -64,7 +64,7 @@ export const BASIC_PRESETS = {
     editBottom(['project', 'effects', 'transitions', 'motion']),
   ], [0.58, 0.42]),
   Creator: () => col([
-    row([group(['ai', 'templates', 'brand', 'record']), group(['program']), group(['properties'])], [0.3, 0.45, 0.25]),
+    row([group(['ai', 'templates', 'brand', 'record', 'website']), group(['program']), group(['properties'])], [0.3, 0.45, 0.25]),
     editBottom(['project', 'libraries', 'sound', 'effects', 'transitions', 'motion']),
   ], [0.56, 0.44]),
 };

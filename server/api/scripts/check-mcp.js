@@ -22,11 +22,12 @@ const { portable, schemaProblems } = await import('../src/lib/mcp/schema.js');
 const { makeClip, setBaseValue, valueAt } = await import('@framity/shared/studio/model');
 const { placeOnTop } = await import('@framity/shared/studio/layers');
 const { LAYER_EFFECTS } = await import('@framity/shared/studio/layerCatalog');
+const { EFFECT_LOOKS } = await import('@framity/shared/studio/effectLooks');
 const { TEXT_STYLES } = await import('@framity/shared/studio/textStyles');
 const { soloHides } = await import('@framity/shared/studio/visibility');
 const { describeLayer, layerCatalog } = await import('../src/lib/mcp/layerTools.js');
 const ops = await import('@framity/shared/studio/ops');
-const { exprError, setExprScope, textAt } = await import('@framity/shared/studio/expressions');
+const { checkExpression, exprError, setExprScope, textAt } = await import('@framity/shared/studio/expressions');
 const { EXPRESSION_HELP, highlight, suggest } = await import('@framity/shared/studio/exprHelp');
 const { slimSvg } = await import('@framity/shared/studio/svg');
 const { cloneList } = await import('@framity/shared/studio/cloner');
@@ -40,7 +41,7 @@ const { answerRequest } = await import('../src/lib/mcp/editorLink.js');
 const { onProjectEvent } = await import('../src/lib/studioProjects.js');
 const { KIT_EXAMPLE, KIT_SOURCE } = await import('@framity/shared/studio/soundKit');
 const { LOUDNESS_TARGETS, level, lufsOf } = await import('@framity/shared/studio/loudnessMeter');
-const { POPULAR_SOUNDS, PRODUCT_SOUNDS, SOUND_EFFECTS } = await import('@framity/shared/studio/soundEffects');
+const { MORE_SOUNDS, POPULAR_SOUNDS, PRODUCT_SOUNDS, SOUND_EFFECTS } = await import('@framity/shared/studio/soundEffects');
 const { SOUNDS, makeEffect } = await import('@framity/shared/studio/sfxSounds');
 const { HttpError } = await import('../src/lib/errors.js');
 const { ABOUT } = await import('../src/lib/mcp/about.js');
@@ -946,6 +947,20 @@ await check('every layer effect can be added and changed; those that need WebGPU
   }
   assert.ok(layerCatalog({ kind: 'layer_effects' }).layer_effects.find((d) => d.type === 'pixelSort').needs_webgpu);
 });
+await check('the big libraries: found by words, and every look can be put on a clip', async () => {
+  for (const [kind, words, key] of [['layer_effects', 'neon edges', 'found'], ['transitions', 'burning star', 'transitions'], ['text_styles', 'gold', 'text_styles']]) {
+    const found = await (kind === 'layer_effects' ? layerCatalog : (a) => TOOLS_BY_NAME.get('list_catalog').run({ id: 'u' }, a))({ kind, search: words });
+    assert.ok((found[key] || []).length > 1, kind);
+  }
+  for (const look of EFFECT_LOOKS) {
+    const doc = reel(), clip = makeClip('color', { duration: 4 });
+    placeOnTop(doc, clip);
+    const out = run(doc, 'add_layer_effect', { clip_id: clip.id, type: look.id });
+    assert.equal(out.effects.length, look.effects.length, look.id);
+    const on = doc.clips.find((c) => c.id === clip.id);
+    for (const [key, x] of Object.entries(on.expr || {})) assert.equal(checkExpression(x.code), null, `${look.id} ${key}`);
+  }
+});
 await check('3D: environment light, lens blur, bevels and reflections', () => {
   const doc = reel();
   const pano = run(doc, 'add_layer', { kind: 'solid' });
@@ -1156,7 +1171,7 @@ await check('add_sfx, add_music, generate_sound: one undo each, right places, wr
 
       const before = version();
       for (const [name, args, why] of [
-        ['add_sfx', { sounds: [] }, /at least one/], ['add_sfx', { sounds: [{ sound: 'explosion', time: 1 }] }, /whoosh/], ['add_sfx', { sounds: [{ sound: 'pop' }] }, /time/],
+        ['add_sfx', { sounds: [] }, /at least one/], ['add_sfx', { sounds: [{ sound: 'explosion', time: 1 }] }, /no sound "explosion"\. Near it/], ['add_sfx', { sounds: [{ sound: 'pop' }] }, /time/],
         ['add_sfx', { sounds: Array(41).fill({ sound: 'pop', time: 1 }) }, /40/], ['add_music', { style: 'jazz' }, /lofi/], ['add_music', { style: 'lofi', duration: 500 }, /180/],
         ['add_music', { style: 'lofi', start: 60 }, /duration/], ['add_music', { style: 'lofi', bpm: 10 }, /bpm/], ['generate_sound', { code: ' ', duration: 1 }, /JavaScript/],
         ['generate_sound', { code: 'x'.repeat(60001), duration: 1 }, /60000/], ['generate_sound', { code: 'x', duration: 0 }, /duration/], ['generate_sound', { code: 'x', duration: 1, role: 'voice' }, /sfx/],
@@ -1191,6 +1206,13 @@ await check('the built-in sound effects: every one is made, can be heard and end
     assert.ok(channels.every((c) => Math.abs(c[0]) < 0.01 && Math.abs(c.at(-1)) < 0.01), `${id}: clicks at an end`);
   }
   assert.deepEqual(makeEffect('glitch').channels, makeEffect('glitch').channels);
+  // the big library: every id once, and one sound of every maker
+  assert.ok(MORE_SOUNDS.length > 1900 && new Set([...MORE_SOUNDS, ...SOUND_EFFECTS].map((s) => s.id)).size === MORE_SOUNDS.length + SOUND_EFFECTS.length);
+  for (const s of new Map(MORE_SOUNDS.map((x) => [x.id.split('_')[0], x])).values()) {
+    const { channels, rate } = makeEffect(s.id);
+    assert.ok(channels.every((c) => c.every(Number.isFinite)) && channels[0].length <= Math.round(s.seconds * rate), s.id);
+    level(channels, rate, 'sfx');
+  }
 });
 await check('the sound kit: same seed, same sound; wrong numbers are named; loudness is set', () => {
   // our own example only: code from anybody else never runs in Node

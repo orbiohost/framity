@@ -36,7 +36,7 @@ import { compUses, duplicateComp } from '@framity/shared/studio/comps';
 import { limbOf } from '@framity/shared/studio/rig';
 import { pickRig, rigMenu } from '../drawing';
 import { LABEL_COLORS, MEDIA_MIME, TRANSITION_MIME } from '../components/Timeline';
-import { TRANSITIONS } from '../engine/catalog';
+import { transitionOf } from '../engine/catalog';
 import { COMP_MIME } from '../components/timeline/shared';
 import { addMedia, edit, importFiles, playback } from '../actions';
 import { applyAssist } from '../components/inspector/keyframes/ease';
@@ -595,7 +595,7 @@ export function CompTimeline({ mobile = false } = {}) {
     const side = t < clip.start + clip.duration / 2 ? 'in' : 'out';
     commitComp(path, (cd) => ops.setTransition(cd, id, side, type, S().prefs.defaultTransition?.duration || 0.5));
     S().select([id]);
-    S().notify(`${TRANSITIONS.find((x) => x.id === type)?.name || 'Transition'} added at the layer ${side === 'in' ? 'start' : 'end'}`);
+    S().notify(`${transitionOf(type)?.name || 'Transition'} added at the layer ${side === 'in' ? 'start' : 'end'}`);
   };
   const onDragLeave = (e) => {
     if (!e.currentTarget.contains(e.relatedTarget)) markReplace(null);

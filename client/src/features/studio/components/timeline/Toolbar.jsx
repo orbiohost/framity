@@ -1,7 +1,7 @@
 'use client';
 
 import { useLayoutEffect, useRef } from 'react';
-import { Diamond, Info, Link2, Magnet, Maximize2, Minus, MoreHorizontal, MousePointer2, PenTool, Pencil, Plus, Scissors, Unlink } from 'lucide-react';
+import { Diamond, FoldHorizontal, Info, Link2, Magnet, Maximize2, Minus, MoreHorizontal, MousePointer2, PenTool, Pencil, Plus, Scissors, Unlink } from 'lucide-react';
 import { useOpenStudio as useStudio, useShownTime, ZOOM_MAX, ZOOM_MIN } from '../../store';
 import * as ops from '../../ops';
 import { addClip, edit, KEYFRAME_VIEWS } from '../../actions';
@@ -9,19 +9,27 @@ import { SHAPES } from '../../engine/catalog';
 import { formatTime, frameAt } from '../../model';
 import { useT } from '../../i18n';
 import { Btn, openMenu } from '../ui';
+import { ClipTools } from './ClipTools';
 import { drawShape } from '../../engine/draw';
 import { characterItems, pickPencil } from '../../drawing';
 
 const S = useStudio.getState;
 const check = (on, label) => `${on ? '✓  ' : '    '}${label}`;
 
+/** The main track closes its own gaps (on) or leaves every clip where it was put (off). */
+export const toggleMagnetic = () => S().commit((d) => {
+  d.settings.magnetic = !d.settings.magnetic;
+  if (d.settings.magnetic) d.tracks.filter((x) => x.main).forEach((x) => ops.settleClips(d, d.clips.filter((c) => c.trackId === x.id).map((c) => c.id)));
+});
+
 /**
- * Basic timeline toolbar, Resolve style: tools and snapping / linking on the left, keyframes and zoom on the right; everything else is in the ⋯ menu.
+ * Basic timeline toolbar, Resolve style: tools and snapping / linking on the left, the tools of the selected clip in the middle, keyframes and zoom on the right; everything else is in the ⋯ menu.
  */
 export function TimelineToolbar({ fit, mobile }) {
   const t = useT();
   const zoom = useStudio((s) => s.zoom);
   const snapping = useStudio((s) => !!s.prefs.snapping);
+  const magnetic = useStudio((s) => !!s.doc.settings.magnetic);
   const linked = useStudio((s) => s.doc.settings.linkedSelection !== false);
   const tool = useStudio((s) => s.tlTool);
   // the Tools strip beside the timeline has these two: they show here only without it
@@ -45,8 +53,11 @@ export function TimelineToolbar({ fit, mobile }) {
           </div>
         )}
         <div className="st-tgroup" role="group" aria-label={t('Snapping and linking')}>
-          <button type="button" className="st-tmode" aria-label={t('Snapping')} aria-pressed={snapping} title={`${t('Snapping')} (N)`} onClick={() => S().setPref('snapping', !snapping)}>
+          <button type="button" className="st-tmode" aria-label={t('Snapping')} aria-pressed={snapping} title={`${t('Snapping')} (N): ${t(snapping ? 'on, clips stick to edges and the playhead' : 'off, clips move freely')}`} onClick={() => S().setPref('snapping', !snapping)}>
             <Magnet className="w-3.5 h-3.5" />
+          </button>
+          <button type="button" className="st-tmode" aria-label={t('Magnetic main track')} aria-pressed={magnetic} title={`${t('Magnetic main track')}: ${t(magnetic ? 'on, the main track closes every gap' : 'off, clips stay where you put them')}`} onClick={toggleMagnetic}>
+            <FoldHorizontal className="w-3.5 h-3.5" />
           </button>
           <button type="button" className="st-tmode" aria-label={t('Linked selection')} aria-pressed={linked}
             title={`${t('Linked selection')}: ${linked ? 'clicking a clip also picks up its linked audio / video' : 'off: clicks and cuts affect one clip only'}`}
@@ -57,7 +68,7 @@ export function TimelineToolbar({ fit, mobile }) {
       </div>
 
       {/* on a computer the time is in the track header (and under the viewer) */}
-      {mobile ? <TimelineTimecode /> : <span />}
+      {mobile ? <TimelineTimecode /> : <ClipTools />}
 
       <div className="st-tbar-zone end">
         <div className="st-tgroup" role="group" aria-label={t('Keyframes')}><KeyframeViewButton /></div>
@@ -144,10 +155,7 @@ function moreItems(t) {
     ] },
     '-',
     { label: check(!!prefs.ripple, `${t('Ripple')}: trims and deletes close the gap`), shortcut: 'R', onClick: () => S().setPref('ripple', !prefs.ripple) },
-    { label: check(!!s.doc.settings.magnetic, t('Magnetic main track')), onClick: () => S().commit((d) => {
-      d.settings.magnetic = !d.settings.magnetic;
-      if (d.settings.magnetic) d.tracks.filter((x) => x.main).forEach((x) => ops.settleClips(d, d.clips.filter((c) => c.trackId === x.id).map((c) => c.id)));
-    }) },
+    { label: check(!!s.doc.settings.magnetic, t('Magnetic main track')), onClick: toggleMagnetic },
     { label: check(!!prefs.ctiSnap, 'Playhead snaps to frames'), onClick: () => S().setPref('ctiSnap', !prefs.ctiSnap) },
     { label: check(!!prefs.scrubAudio, 'Hear sound while dragging the playhead'), onClick: () => S().setPref('scrubAudio', !prefs.scrubAudio) },
     '-',

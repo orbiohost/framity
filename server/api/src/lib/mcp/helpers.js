@@ -8,7 +8,7 @@ import { SPRINGS, SPRING_LIMITS, springEase, springOf } from '@framity/shared/st
 import * as ops from '@framity/shared/studio/ops';
 import { placeOnTop } from '@framity/shared/studio/layers';
 import { readColor } from '@framity/shared/studio/svg';
-import { TEXT_STYLES, applyTextStyle, hiFontFor } from '@framity/shared/studio/textStyles';
+import { TEXT_STYLES, applyTextStyle, hiFontFor, textStyleOf } from '@framity/shared/studio/textStyles';
 import { soloTest } from '@framity/shared/studio/visibility';
 import { FONT_FAMILIES, TEXT_ANIMS, TEXT_BG_ANIMS, TEXT_BG_MODES, TEXT_UNITS, VOICE_EFFECTS } from '@framity/shared/studio/catalog';
 import { anyOf } from './schema.js';
@@ -102,7 +102,7 @@ export function applyClipChanges(doc, clip, a, { fresh = false } = {}) {
   if (a.text) {
     if (clip.kind !== 'text') throw badRequest('text changes only apply to text clips');
     if (a.text.content !== undefined && clip.keyframes?.['text.content']?.length) throw badRequest('The words of this clip are animated: change them with set_keyframes on "text.content" (an empty list makes them one text again)');
-    const style = a.text.preset === undefined ? null : TEXT_STYLES.find((s) => s.id === oneOf(a.text.preset, TEXT_STYLES.map((x) => x.id), 'text style (list_catalog kind "text_styles")'));
+    const style = a.text.preset === undefined ? null : textStyleOf(a.text.preset) || TEXT_STYLES.find((s) => s.id === oneOf(a.text.preset, TEXT_STYLES.map((x) => x.id), 'text style (more: list_catalog kind "text_styles" with search)'));
     const t = pick(a.text, TEXT_KEYS);
     if (t.content !== undefined) t.content = str(t.content, 'text.content', 5000);
     if (t.font !== undefined) t.font = fontName(doc, t.font);
@@ -358,3 +358,18 @@ const bare = (v) => {
 };
 /** The same arguments without their descriptions, for the tool that changes what another one made. */
 export const brief = (args, tool) => Object.fromEntries(Object.entries(args).map(([k, v]) => [k, { ...bare(v), description: `As in ${tool}` }]));
+
+/**
+ * The few of a big library that fit some words: a name counts more than a description. An assistant asks
+ * with words instead of reading a thousand names. items: { id, name, category?, about? }.
+ */
+export function searchCatalog(items, words, most = 40) {
+  const one = (s) => String(s ?? '').toLowerCase().replace(/colour/g, 'color');
+  const list = one(words).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1).slice(0, 12), scored = [];
+  for (const x of items) {
+    const name = one(x.name), all = `${one(x.id)} ${one(x.category)} ${one(x.about)}`;
+    const score = list.reduce((n, w) => n + (name.includes(w) ? 3 : all.includes(w) ? 1 : 0), 0);
+    if (score) scored.push([score, x]);
+  }
+  return scored.sort((a, b) => b[0] - a[0]).slice(0, most).map(([, x]) => x);
+}

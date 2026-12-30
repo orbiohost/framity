@@ -67,6 +67,8 @@ export const config = {
   // the service that opens projects for AI assistants while the editor is closed (server/renderer);
   // empty = assistants need the editor open for pictures, scripts and previews
   rendererUrl: (env.RENDERER_URL || '').replace(/\/+$/, ''),
+  // the service that opens public websites to take pictures of them (server/browser); empty = off
+  browserUrl: (env.BROWSER_URL || '').replace(/\/+$/, ''),
   rendererMaxMb: int('RENDERER_MAX_MB', 1500),
   fontsDir: path.join(SERVER_DIR, 'assets', 'fonts'),
 

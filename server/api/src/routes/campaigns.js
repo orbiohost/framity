@@ -28,7 +28,7 @@ router.delete('/:id', limit, async (req, res) => { await deleteCampaign(req.user
 
 router.post('/:id/videos', limit, async (req, res) => {
   const c = await ownCampaign(req.user.id, req.params.id), { name, aspect } = req.body || {};
-  const doc = newProject({ name: String(name || '').trim().slice(0, 200) || 'Untitled project', aspect: ASPECTS[aspect] ? aspect : '9:16' });
+  const doc = newProject({ name: String(name || '').trim().slice(0, 200) || 'Untitled project', aspect: ASPECTS[aspect] ? aspect : '9:16', magnetic: false });
   await saveProject(req.user.id, doc.id, doc, { campaignId: c.id });
   res.status(201).json({ id: doc.id });
 });

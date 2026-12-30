@@ -925,7 +925,7 @@ function Interaction({ cssW, cssH }) {
       let dx = px - sx, dy = py - sy;
       // Shift: only along the axis moved most
       if (ev.shiftKey) Math.abs(dx) >= Math.abs(dy) ? (dy = 0) : (dx = 0);
-      const snapOn = !!S().prefs.snapping !== !!(ev.ctrlKey || ev.metaKey);
+      const snapOn = !!S().prefs.viewerSnap !== !!(ev.ctrlKey || ev.metaKey);
       if (copy && !copied) {
         copied = true;
         S().mutate((d) => {

@@ -29,6 +29,7 @@ import { AssistantPanel } from '../components/panels/LazyAssistant';
 import { TemplatesPanel } from '../components/panels/TemplatesPanel';
 import { BrandPanel } from '../components/panels/BrandPanel';
 import { RenderQueuePanel } from '../advanced/RenderQueue';
+import { WebsitePanel } from '../components/website/LazyWebsite';
 import { SegmentedControl } from '../ui-kit';
 import { CommentsPanel } from '../together/CommentsPanel';
 import { ToolsPanel } from './ToolsPanel';
@@ -92,6 +93,7 @@ export const PANELS = {
   text: { title: 'Captions', render: () => <CaptionsPanel />, near: ['effectControls'] },
   motion: { title: 'Motion graphics', render: () => <MotionPanel />, near: ['project'] },
   record: { title: 'Record', render: () => <RecordPanel />, near: ['project'] },
+  website: { title: 'Website', render: () => <WebsitePanel />, near: ['project'] },
   // only while the AI Editor is on: see withAssistant in workspaces.js
   assistant: { title: 'Assistant', render: () => <AssistantPanel />, near: ['properties', 'effects', 'project'] },
   ai: { title: 'AI tools', render: () => <AiPanel openTab={openToolPanel} />, near: ['project'] },
@@ -132,7 +134,7 @@ export const panelInMode = (id, mode) => !!PANELS[id] && (id !== 'assistant' || 
 /** The old icon rail's tools -> the panel that holds them now. */
 export const TOOL_PANEL = {
   media: 'project', audio: 'sound', text: 'libraries', stickers: 'libraries', social: 'libraries', effects: 'effects', transitions: 'transitions',
-  captions: 'text', motion: 'motion', record: 'record', assistant: 'assistant', ai: 'ai', templates: 'templates', brand: 'brand', comments: 'comments',
+  captions: 'text', motion: 'motion', record: 'record', website: 'website', assistant: 'assistant', ai: 'ai', templates: 'templates', brand: 'brand', comments: 'comments',
 };
 
 /** Open the panel that holds a tool, on its own page (Libraries has three). */
@@ -150,5 +152,5 @@ export const panelTitle = (id, mode) => {
 export const WINDOW_PANELS = [
   'project', 'source', 'program', 'timeline', 'properties', 'effectControls', 'scopes', 'mixer', 'effects', 'transitions', 'libraries', 'sound', 'text', 'motion', 'tools', 'meters', 'history', 'markers', 'comments',
   'info', 'preview', 'tracker', 'renderQueue',
-  'assistant', 'ai', 'templates', 'brand', 'record',
+  'assistant', 'ai', 'templates', 'brand', 'record', 'website',
 ];

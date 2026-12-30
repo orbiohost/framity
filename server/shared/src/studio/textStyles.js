@@ -5,7 +5,9 @@
  * Hindi fonts use only weights that ship in server/assets/fonts and load in the editor.
  */
 import { devanagariMatch, hasDevanagari } from './hindi.js';
+import { MORE_STYLE_CATEGORIES, MORE_TEXT_STYLES } from './textStylesMore.js';
 
+/** The groups of the hand-made styles below. ALL_STYLE_CATEGORIES has those of the big library too. */
 export const STYLE_CATEGORIES = ['Basic', 'Background', 'Hindi', 'Social / Hook', 'Devotional', 'Neon & glow', 'Elegant'];
 
 const dark = 'rgba(0,0,0,0.72)';
@@ -72,6 +74,12 @@ export const TEXT_STYLES = [
   S('minimal', 'Minimal', 'Elegant', 'minimal', 'minimal', 'सरल', { font: 'Inter', weight: 400, size: 70, letterSpacing: 14, anim: { in: 'letters', inDuration: 0.9 } }),
   S('display-serif', 'Display serif', 'Elegant', 'Chapter One', 'Chapter One', 'पहला अध्याय', { font: 'DM Serif Display', weight: 400, size: 100, color: '#f5f0e6', shadow: true, shadowColor: 'rgba(0,0,0,0.6)', shadowBlur: 12, anim: { in: 'wordRise', inUnit: 'word' } }),
 ];
+
+/** Every style: the hand-made ones first, then the big library (textStylesMore.js). */
+export const ALL_TEXT_STYLES = [...TEXT_STYLES, ...MORE_TEXT_STYLES];
+export const ALL_STYLE_CATEGORIES = ['Basic', ...MORE_STYLE_CATEGORIES.slice(0, 6), 'Background', 'Neon & glow', 'Elegant', ...MORE_STYLE_CATEGORIES.slice(6), 'Hindi', 'Social / Hook', 'Devotional'];
+const BY_ID = new Map(ALL_TEXT_STYLES.map((s) => [s.id, s]));
+export const textStyleOf = (id) => BY_ID.get(id) || null;
 
 /** What every style starts from, so nothing of the old look is left behind. */
 const STYLE_BASE = {

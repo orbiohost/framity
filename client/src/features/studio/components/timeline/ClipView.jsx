@@ -10,7 +10,7 @@ import { useT } from '../../i18n';
 import * as ops from '../../ops';
 import { edit, editTextOnCanvas, openEffectControls } from '../../actions';
 import { PEAKS_PER_SECOND } from '../../media';
-import { EFFECTS, TRANSITIONS, transitionWindow } from '../../engine/catalog';
+import { ALL_TRANSITIONS, EFFECTS, transitionOf, transitionWindow } from '../../engine/catalog';
 import { openMenu } from '../ui';
 import { compUses } from '@framity/shared/studio/comps';
 import { limbOf } from '@framity/shared/studio/rig';
@@ -383,7 +383,7 @@ export function TransitionBlocks({ clips, zoom, selection, locked, small }) {
   const menu = (e, b) =>
     openMenu(e, [
       // just the current transition's pack: the inspector and the Transitions panel list all of them
-      ...TRANSITIONS.filter((x) => x.cat === (TRANSITIONS.find((y) => y.id === b.type)?.cat || 'basic')).map((x) => ({ label: `${x.id === b.type ? '✓  ' : '    '}${x.name}`, onClick: () => edit.updateClip(b.clip.id, (c) => (c[key(b)] = { ...c[key(b)], type: x.id })) })),
+      ...ALL_TRANSITIONS.filter((x) => x.cat === (transitionOf(b.type)?.cat || 'basic')).map((x) => ({ label: `${x.id === b.type ? '✓  ' : '    '}${x.name}`, onClick: () => edit.updateClip(b.clip.id, (c) => (c[key(b)] = { ...c[key(b)], type: x.id })) })),
       '-',
       ...(b.kind === 'cut' ? [
         ...ALIGN_NAMES.map(([at, label]) => ({ label: `${Math.abs(b.at - at) < 0.01 ? '✓  ' : '    '}${label}`, onClick: () => edit.updateClip(b.clip.id, (c) => (c[key(b)] = { ...c[key(b)], at })) })),
@@ -396,7 +396,7 @@ export function TransitionBlocks({ clips, zoom, selection, locked, small }) {
     ]);
   // phones: a cut has its own button (CutButtons)
   return blocks.filter((b) => !PHONE_TL || b.kind !== 'cut').map((b) => {
-    const name = TRANSITIONS.find((x) => x.id === b.type)?.name || b.type;
+    const name = transitionOf(b.type)?.name || b.type;
     const w = Math.max(14, b.d * zoom);
     const on = selection.includes(b.clip.id);
     const id = `${b.clip.id}:${b.side}`;
@@ -463,7 +463,7 @@ export function CutButtons({ clips, zoom, selection }) {
   };
   return shown.map((c) => {
     const has = c.transitionIn?.type;
-    const label = has ? `${t('Transition')}: ${TRANSITIONS.find((x) => x.id === has)?.name || has}` : t('Add transition');
+    const label = has ? `${t('Transition')}: ${transitionOf(has)?.name || has}` : t('Add transition');
     return (
       <button key={c.id} type="button" className="m-cut" data-on={has ? true : undefined} aria-pressed={cutId === c.id} aria-label={label} data-no-longpress
         style={{ left: c.start * zoom }} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); open(c); }}>

@@ -189,7 +189,7 @@ export function useStudioShortcuts({ onFullscreen, onHelp, onFit }) {
           } : {}),
           // maximize / restore the panel under the pointer (docking workspace)
           Backquote: () => window.dispatchEvent(new Event('studio:maximize-panel')),
-          KeyN: () => s.setPref('snapping', !s.prefs.snapping),
+          KeyN: () => s.toggleSnapping(),
           KeyR: () => s.setPref('ripple', !s.prefs.ripple),
           KeyF: onFullscreen,
           Backslash: () => s.setPref('loop', !s.prefs.loop),

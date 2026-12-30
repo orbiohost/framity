@@ -109,7 +109,7 @@ jobs:
       - name: Syntax-check the API and shared code
         working-directory: server
         run: |
-          find api shared renderer -name '*.js' -not -path '*/node_modules/*' -print0 \
+          find api shared renderer browser -name '*.js' -not -path '*/node_modules/*' -print0 \
             | xargs -0 -n1 node --check
       # both run against an in-memory stand-in: no database, storage or paid service is reached
       - name: Test the AI assistant tools
@@ -126,6 +126,9 @@ jobs:
         working-directory: server
       - name: Test projects, styles and own skills
         run: npm run check:campaigns
+        working-directory: server
+      - name: Test that no website gets into the private network
+        run: npm run check:browser
         working-directory: server
       - name: Test the product photos of the AI Editor
         run: npm run check:ai-editor
@@ -155,7 +158,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [api, client, worker, importer, renderer]
+        image: [api, client, worker, importer, renderer, browser]
     env:
       BUILD_SHA: ${{ github.sha }}
       # docker compose wants these set; nothing is reached with them

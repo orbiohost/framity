@@ -51,6 +51,7 @@ To update after pulling new code, run `./deploy/deploy.sh` again.
 | `client` | `client/Dockerfile` | The UI. Standalone Next.js image with no secrets and no database access. |
 | `worker` | `server/worker/Dockerfile` | Sends audio to the Modal GPU engines for transcription, renders with FFmpeg + libass. Scale with `--scale worker=N`. |
 | `renderer` | `server/renderer/Dockerfile` | A Chromium that opens a project for an AI assistant while the user's editor is closed: pictures, scripts, reviews, previews. No `.env`, no secrets, not published; its browsers can only reach that one project. |
+| `browser` | `server/browser/Dockerfile` | A Chromium that opens public websites to take pictures of them, for the Website panel and AI assistants. No `.env`, no secrets, a read-only disk, a network with only the API on it; a proxy refuses every private address. |
 | `setup` | `server/api/Dockerfile` (`setup` target) | One-off: pushes the Prisma schema and seeds the built-in presets. `deploy.sh` runs it. |
 | `nginx`, `certbot` | official images | HTTPS. Only run when `COMPOSE_PROFILES="https"` is set in `.env` (`init-ssl.sh` sets it). |
 
@@ -159,6 +160,8 @@ To make it permanent, add this under `worker:` in `server/docker-compose.yml`: `
 
 **AI assistants with the editor closed:** the `renderer` needs about 50 MB when idle and 0.5 to 1 GB per open project, and gives way to the site when the CPU is busy. `RENDERER_SESSIONS` (2) and `RENDERER_MEMORY` (2g) in `.env` set how much it may take; on a 4 GB server use `1` and `1g`. A preview video takes about 3 seconds per second of video on one core. `RENDERER_URL=""` turns it off.
 
+**Websites in the Studio:** the `browser` needs about 50 MB when idle and about 0.5 GB per open website. `BROWSER_SESSIONS` (2) and `BROWSER_MEMORY` (1536m) set how much it may take; on a 4 GB server use `1` and `768m`. `BROWSER_URL=""` turns it off. `npm run check:browser` tests that no website gets into the private network.
+
 **Crash safety:**
 - When a worker is stopped (deploy, restart, scale down), it hands its current job back to the queue.
 - If a worker dies outright (out of memory, power loss), its job is picked up again after `JOB_STALE_MINUTES` with no progress.
@@ -221,7 +224,7 @@ Change the GPU type or the spend cap with `FRAMITY_GPU` / `FRAMITY_MAX_CONTAINER
 | Client build | lint, the AI tools' catalogue is up to date, `npm audit` (critical), `next build` |
 | API + worker checks | lint, the Prisma schema, `check:mcp` (AI assistant tools), `check:sharing`, `npm audit` (critical), `compileall` on the worker |
 | Leaked keys | gitleaks over the code |
-| Image (api, client, worker, importer, renderer) | every Docker image builds, the API loads and the site answers |
+| Image (api, client, worker, importer, renderer, browser) | every Docker image builds, the API loads and the site answers |
 | Deploy to VPS | only on a push to `main`, or **Actions → CI/CD → Run workflow** with "Deploy" ticked, and only if every check passes. Afterwards `/api/health` must answer with the new build |
 
 The deploy uploads the code to `/opt/framity-incoming`, then runs `server/deploy/remote-deploy.sh` on the server, which:

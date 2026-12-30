@@ -16,7 +16,7 @@ import { CAPTIONS_ID } from '../captions';
 import { MOVED_PANELS, PANELS, panelTitle } from './panels';
 import { currentLayout, resetLayout, saveLayout } from './workspaces';
 import { VerticalTip } from './WorkspacePicker';
-import { AlignViewerButton } from '../components/AlignTools';
+import { AlignHeader } from '../components/AlignTools';
 
 const MIME = 'application/x-studio-panel';
 // panels a workspace can't do without: they can be moved, not closed
@@ -265,8 +265,8 @@ function GroupView({ node, ctx }) {
         </button>
       )}
       <span className="uk-tabs-fill" />
-      {/* the viewer's Align button sits in the middle of its tab strip */}
-      {active === 'program' && <span className="dk-tabs-mid"><AlignViewerButton header /></span>}
+      {/* the viewer's align tools sit in the middle of its tab strip */}
+      {active === 'program' && <AlignHeader />}
       <PanelMenu items={menu(active)} label={`${panelTitle(active, mode)} panel menu`} />
     </div>
   );

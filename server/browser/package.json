@@ -1,0 +1,5 @@
+{
+  "name": "framity-browser",
+  "private": true,
+  "type": "module"
+}

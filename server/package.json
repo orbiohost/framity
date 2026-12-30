@@ -16,6 +16,7 @@
     "worker": "node worker/start.js",
     "importer": "node importer/start.js",
     "renderer": "node renderer/renderer.js",
+    "browser": "node browser/browser.js",
     "postinstall": "prisma generate",
     "db:push": "node api/scripts/prisma.js db push",
     "db:studio": "node api/scripts/prisma.js studio",
@@ -29,6 +30,7 @@
     "check:skills": "node api/scripts/check-skills.js",
     "check:sharing": "node api/scripts/check-sharing.js",
     "check:accounts": "node api/scripts/check-accounts.js",
+    "check:browser": "node api/scripts/check-browser.js",
     "check:campaigns": "node api/scripts/check-campaigns.js",
     "gpu:deploy": "node worker/start.js modal_cli.py deploy modal_app.py"
   },

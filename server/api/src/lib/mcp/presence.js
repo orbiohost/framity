@@ -13,6 +13,7 @@ const LABELS = {
   update_project: 'Changing the project settings',
   duplicate_project: 'Copying the project',
   add_media: 'Uploading a file',
+  capture_website: 'Opening a website',
   get_upload_link: 'Uploading a file',
   add_media_clip: 'Adding media',
   add_text: 'Adding a title',
@@ -135,6 +136,7 @@ const short = (s, n = 40) => {
 export function labelFor(tool, args = {}) {
   if (tool === 'add_text' && args.text) return `Adding "${short(args.text)}"`;
   if ((tool === 'add_media' || tool === 'get_upload_link') && typeof args.name === 'string' && args.name) return `Uploading "${short(args.name, 28)}"`;
+  if (tool === 'capture_website' && typeof args.url === 'string') return `Taking pictures of ${short(args.url.replace(/^https?:\/\/(www\.)?/i, ''), 32)}`;
   if (tool === 'run_script' && typeof args.label === 'string' && args.label) return short(args.label, 36);
   if (args.preview && tool === 'remove_words') return 'Looking for words to cut';
   if (args.preview && tool === 'remove_silence') return 'Looking for pauses';

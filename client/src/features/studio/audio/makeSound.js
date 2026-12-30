@@ -4,7 +4,7 @@
  *   { tool: 'sfx', sound } | { tool: 'music', style, bpm, seconds } | { tool: 'code', code, duration, seed, role }
  */
 import { level } from '@framity/shared/studio/loudnessMeter';
-import { SOUND_EFFECTS } from '../engine/catalog';
+import { soundOf } from '../engine/catalog';
 import { synthMusic } from '../engine/audio';
 
 export const roleOf = (made) => (made.tool === 'sfx' ? 'sfx' : made.tool === 'music' || made.tool === 'aimusic' ? 'music' : made.tool === 'voice' ? 'voice' : made.role || 'sfx');
@@ -27,6 +27,6 @@ export async function makeSound(made) {
   else throw new Error(`Unknown sound ${made.tool}`);
   const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
   const { peakAt } = level(channels, buffer.sampleRate, roleOf(made));
-  const hitAt = made.tool === 'sfx' ? SOUND_EFFECTS.find((s) => s.id === made.sound)?.hitAt : undefined;
+  const hitAt = made.tool === 'sfx' ? soundOf(made.sound)?.hitAt : undefined;
   return { buffer, peakAt: hitAt ?? peakAt };
 }

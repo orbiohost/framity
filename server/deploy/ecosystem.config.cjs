@@ -33,6 +33,14 @@ module.exports = {
       env: { NODE_ENV: 'production' },
     },
     {
+      // websites in the Studio; needs Chromium, and BROWSER_URL="http://localhost:8788" in .env
+      name: 'framity-browser',
+      cwd: serverDir,
+      script: 'browser/browser.js',
+      instances: 1,
+      env: { NODE_ENV: 'production' },
+    },
+    {
       name: 'framity-worker',
       cwd: serverDir,
       script: 'worker/venv/bin/python', // 'worker/venv/Scripts/python.exe' on Windows

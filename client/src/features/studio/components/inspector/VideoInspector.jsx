@@ -22,7 +22,7 @@ import {
 import { getRetimer } from '../../engine/retime';
 import * as ops from '../../ops';
 import { edit, mediaResolver, playback } from '../../actions';
-import { BLEND_MODES, OVERLAYS, TRANSITIONS, TRANSITION_DEFAULTS, TRANSITION_EASES, transitionColor, transitionWindow } from '../../engine/catalog';
+import { BLEND_MODES, ALL_TRANSITIONS, OVERLAYS, TRANSITION_DEFAULTS, TRANSITION_EASES, transitionColor, transitionOf, transitionWindow } from '../../engine/catalog';
 import { fillPlaceholder } from '../../templates';
 import { setFade } from '../Timeline';
 import { Dropdown, InfoTip, NumberBox, transitionOptions } from '../ui';
@@ -319,9 +319,9 @@ function TransitionEnd({ clip, side }) {
   const o = { ...TRANSITION_DEFAULTS, ...(tr || {}) };
   const maxLen = Math.max(0.2, Math.min(5, isCut ? Math.min(clip.duration, other.duration) : clip.duration / 2));
   const defColor = tr && transitionColor(tr.type);
-  const meta = tr && TRANSITIONS.find((x) => x.id === tr.type);
-  const idx = tr ? TRANSITIONS.findIndex((x) => x.id === tr.type) : -1;
-  const step = (d) => set(TRANSITIONS[(idx + d + TRANSITIONS.length) % TRANSITIONS.length].id);
+  const meta = tr && transitionOf(tr.type);
+  const idx = tr ? ALL_TRANSITIONS.findIndex((x) => x.id === tr.type) : -1;
+  const step = (d) => set(ALL_TRANSITIONS[(idx + d + ALL_TRANSITIONS.length) % ALL_TRANSITIONS.length].id);
   // play from a moment before the transition to a moment after it
   const playIt = () => {
     const cutAt = side === 'in' ? clip.start : clipEnd(clip);
@@ -385,7 +385,7 @@ function InOutCard({ clip }) {
   const cuts = !['audio', 'adjustment'].includes(clip.kind);
   const { next } = ops.neighbours(doc, clip);
   const trIn = cuts && clip.transitionIn, trOut = cuts && (next ? next.transitionIn : clip.transitionOut);
-  const name = (tr) => TRANSITIONS.find((x) => x.id === tr.type)?.name || tr.type;
+  const name = (tr) => transitionOf(tr.type)?.name || tr.type;
   const used = [(clip.fade?.in > 0 || clip.fade?.out > 0) && t('Fade'), trIn && `${t('In')}: ${name(trIn)}`, trOut && `${t('Out')}: ${name(trOut)}`].filter(Boolean);
   return (
     <Card title={t('In and out')} active={used.length > 0} summary={used.join(' · ')}>

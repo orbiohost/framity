@@ -12,6 +12,7 @@ import {
   Anchor, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter,
   AlignStartHorizontal, AlignStartVertical, AlignVerticalDistributeCenter, ChevronDown, Crosshair,
 } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { useOpenStudio as useStudio } from '../store';
 import { VISUAL_KINDS } from '../model';
@@ -19,6 +20,7 @@ import { align, distribute } from '../align';
 import { activeGuide } from '../socialGuide';
 import { toggleAnchorTool } from '../advanced/AnchorAligner';
 import { takeEscape } from '@/lib/keysFirst';
+import { portalHost } from './portalHost';
 import { openMenu } from './ui';
 
 export const ALIGNS = [
@@ -53,8 +55,8 @@ export function useAlign() {
 
 const Sep = () => <span className="st-hsep" />;
 
-function Tool({ icon: Icon, label, onClick }) {
-  return <button type="button" className="st-htool" title={label} aria-label={label} onClick={onClick}><Icon className="w-4 h-4" /></button>;
+function Tool({ icon: Icon, label, onClick, disabled }) {
+  return <button type="button" className="st-htool" title={disabled ? `${label}: select a clip first` : label} aria-label={label} disabled={disabled} onClick={onClick}><Icon className="w-4 h-4" /></button>;
 }
 
 /** The buttons in a row: six edges and centres, centre in frame, then spacing and the target when they apply. */
@@ -67,11 +69,11 @@ export function AlignButtons() {
       {ALIGNS.map(([mode, label, icon], i) => (
         <span key={mode} className="contents">
           {i === 3 && <Sep />}
-          <Tool icon={icon} label={`${label} ${toLabel}`} onClick={() => align(mode, target)} />
+          <Tool icon={icon} label={`${label} ${toLabel}`} disabled={!count} onClick={() => align(mode, target)} />
         </span>
       ))}
       <Sep />
-      <Tool icon={Crosshair} label={centreIn === 'safe' ? 'Centre in the safe area' : 'Centre in frame'} onClick={() => align('center', centreIn)} />
+      <Tool icon={Crosshair} label={centreIn === 'safe' ? 'Centre in the safe area' : 'Centre in frame'} disabled={!count} onClick={() => align('center', centreIn)} />
       {count > 2 && (
         <>
           <Sep />
@@ -158,6 +160,8 @@ export function AlignViewerButton({ header = false }) {
   useLayoutEffect(() => {
     if (!state.count) setOpen(false);
   }, [state.count]);
+  // out of the tab strip, which cuts off what hangs over it and moves what is fixed inside it
+  const inPlace = (el) => (header ? createPortal(el, portalHost(btn.current)) : el);
   return (
     <div className="st-align-vb">
       <button ref={btn} type="button" className="st-htool st-menu-btn" aria-haspopup="true" aria-expanded={open} disabled={!state.count}
@@ -165,7 +169,7 @@ export function AlignViewerButton({ header = false }) {
         onClick={() => setOpen((v) => !v)}>
         <AlignCenterVertical className="w-4 h-4" /><ChevronDown className="w-3 h-3 opacity-60" />
       </button>
-      {open && (
+      {open && inPlace((
         <div ref={pop} className="st-align-pop" data-header={header || undefined} role="toolbar" aria-label="Align"
           style={header ? { top: at?.top ?? -9999, left: at?.left ?? -9999 } : undefined}>
           <div className="st-align-pop-row"><AlignButtons /></div>
@@ -177,8 +181,37 @@ export function AlignViewerButton({ header = false }) {
             </div>
           )}
         </div>
-      )}
+      ))}
     </div>
+  );
+}
+
+/**
+ * The Program panel's tab strip: every align button in a row while the panel is wide enough for them
+ * beside its tabs, one button with a stacked panel when it is compact.
+ */
+const ROW_ROOM = 370; // the row at its longest: spacing and the target included
+export function AlignHeader() {
+  const box = useRef(null);
+  const [wide, setWide] = useState(false);
+  useLayoutEffect(() => {
+    const strip = box.current?.closest('.dk-tabs');
+    if (!strip) return undefined;
+    const fit = () => {
+      const tabs = [...strip.querySelectorAll('.dk-tab:not([data-hidden]), .dk-more')].reduce((sum, el) => sum + el.offsetWidth, 0);
+      const half = strip.clientWidth / 2; // the row sits in the middle: the same room is needed on both sides
+      setWide(2 * Math.min(half - tabs, half - 34) >= ROW_ROOM);
+    };
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(strip);
+    strip.querySelectorAll('.dk-tab').forEach((el) => watch.observe(el));
+    return () => watch.disconnect();
+  }, []);
+  return (
+    <span ref={box} className="dk-tabs-mid">
+      {wide ? <span className="st-align-inline" role="toolbar" aria-label="Align"><AlignButtons /></span> : <AlignViewerButton header />}
+    </span>
   );
 }
 

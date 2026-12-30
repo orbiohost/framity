@@ -8,6 +8,8 @@
  * and for the picture itself: rx, ry (degrees in 3D, with hinge), blur, zoomBlur, glitch, glow, wave, flash, cuts.
  * The editor's preview, the export and the assistants all use this one file.
  */
+import { MORE_MOVES } from './movesMore.js';
+
 const TAU = Math.PI * 2, { abs, cos, floor, max, min, pow, sin } = Math;
 const clamp = (v, a = 0, b = 1) => min(b, max(a, v));
 const noise = (n) => { const v = sin(n * 127.1 + 311.7) * 43758.5453; return (v - floor(v)) * 2 - 1; };
@@ -152,10 +154,12 @@ const HIT = [
   M('spotZoom', 'Spotlight zoom', (p, s) => ({ size: 1 + 0.35 * s * (p < 0.25 ? CURVES.soft(p / 0.25) : p > 0.75 ? 1 - CURVES.soft((p - 0.75) / 0.25) : 1) }), { dur: 1.6 }),
 ];
 
-/** slot -> its animations, in the order they are shown. */
+/** slot -> the 100 classics, in the order they are shown. The AI tools list these; they find the rest by words. */
 export const MOVES = { in: IN, loop: LOOP, out: OUT, hit: HIT };
+/** slot -> every animation: the classics first, then the big library (movesMore.js). */
+export const ALL_MOVES = Object.fromEntries(Object.entries(MOVES).map(([slot, list]) => [slot, [...list, ...MORE_MOVES[slot]]]));
 export const MOVE_SLOTS = [['in', 'In'], ['loop', 'Loop'], ['out', 'Out'], ['hit', 'Emphasis']];
-const BY = Object.fromEntries(Object.entries(MOVES).map(([slot, list]) => [slot, new Map(list.map((m) => [m.id, m]))]));
+const BY = Object.fromEntries(Object.entries(ALL_MOVES).map(([slot, list]) => [slot, new Map(list.map((m) => [m.id, m]))]));
 export const moveOf = (slot, id) => BY[slot]?.get(id) || null;
 
 /** Which clips can have them: everything with a picture of its own. */

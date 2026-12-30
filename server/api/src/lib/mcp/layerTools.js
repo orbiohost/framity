@@ -8,6 +8,7 @@ import { badRequest, notFound } from '../errors.js';
 import { ANIMATABLE, CORNERS, GLASS_DEFAULTS, SHAPE_OPS, canGlass, canRound, frameSize, makeClip, hasGlass, holdsValue, projectDuration, setBaseValue, shapeOperatorOf, SHAPE_OPERATORS, TEXT_NUMBERS, TEXT_PATH, valueAt } from '@framity/shared/studio/model';
 import { BLEND_MODES, SHAPES } from '@framity/shared/studio/catalog';
 import { LAYER_EFFECTS } from '@framity/shared/studio/layerCatalog';
+import { EFFECT_LOOKS, effectLookOf, lookParams } from '@framity/shared/studio/effectLooks';
 import { MATTE_MODES, MESHES, STEREO_MODES, addMask, maskShape, meshDefaults, orbitNull, removeMask, setExpression, setMatte, setParent, setShapeOp, oneColour, threeDefaults } from '@framity/shared/studio/layers';
 import { straightPath } from '@framity/shared/studio/motionPath';
 import { EXPRESSION_HELP } from '@framity/shared/studio/exprHelp';
@@ -15,7 +16,7 @@ import { EXPRESSION_PRESETS, checkExpression, exprError, exprProp, restoreExprSc
 import { setSwitch, switchOn } from '@framity/shared/studio/visibility';
 import { makesCycle } from '@framity/shared/studio/layerMath';
 import { intoBox, parsePath } from '@framity/shared/studio/svg';
-import { BASE, CLIP_CHANGES, EASE_HELP, P, PAINT, applyClipChanges, brief, clipOf, color, easeArg, easeOf, editableClip, num, obj, oneOf, paint, paintArg, placeLayer, round, soloNote, str } from './helpers.js';
+import { BASE, CLIP_CHANGES, EASE_HELP, P, PAINT, applyClipChanges, brief, clipOf, color, easeArg, easeOf, editableClip, num, obj, oneOf, paint, paintArg, placeLayer, round, soloNote, str, searchCatalog } from './helpers.js';
 import { keyTools } from './keyTools.js';
 import { anyOf } from './schema.js';
 import { LOOK_ARGS, applyLook } from './look.js';
@@ -254,6 +255,32 @@ function maskPath(d, view) {
 }
 /** What shape.path is at a keyframe: one or more outlines (an inner one is a hole). */
 const shapeOutline = (d, view) => outlineOf({ type: 'contours', rule: 'evenodd', contours: pathInBox(readSvg(() => parsePath(str(d, 'shape path', 50_000))), view) });
+
+/** Every setting of an effect at its default, with its places in this frame. */
+function defaultSettings(d, size) {
+  const params = {};
+  for (const p of d.params) {
+    if (p.type === 'point') [params[`${p.key}X`], params[`${p.key}Y`]] = pointDefault(p, size);
+    else params[p.key] = structuredClone(p.def);
+  }
+  return params;
+}
+const effectId = () => Math.random().toString(36).slice(2, 8).padEnd(6, '0');
+
+/** Put a ready-made look (effectLooks.js) on a clip: ordinary effects, with their expressions. */
+function addLook(doc, clip, look, a) {
+  if (a.settings !== undefined && Object.keys(a.settings || {}).length) throw badRequest('A look has no settings of its own: add it, then change its effects with update_layer_effect');
+  if (['audio', 'null', 'camera', 'light'].includes(clip.kind)) throw badRequest(`${look.name} can't go on a ${clip.kind} clip`);
+  if ((clip.gfx?.length || 0) + look.effects.length > MAX_EFFECTS) throw badRequest(`A clip can have ${MAX_EFFECTS} effects`);
+  const size = frameSize(doc.settings), effects = [];
+  for (const x of look.effects) {
+    const e = { id: effectId(), type: x.type, enabled: true, params: { ...defaultSettings(FX.get(x.type), size), ...lookParams(x, size) } };
+    (clip.gfx ||= []).push(e);
+    for (const [key, code] of Object.entries(x.expr || {})) (clip.expr ||= {})[`gfx.${e.id}.${key}`] = { code, on: true };
+    effects.push({ effect_id: e.id, type: e.type });
+  }
+  return { clip_id: clip.id, look: look.id, start: round(clip.start), effects };
+}
 
 // ---- expressions ------------------------------------------------------------------------------
 
@@ -606,11 +633,12 @@ export const LAYER_TOOLS = [
   {
     name: 'add_layer_effect',
     title: 'Add a layer effect',
-    description: 'Add an After Effects style effect to a clip: glow, dropShadow, stroke, curves, lumetri, keylight (green screen), turbulentDisplace, waveWarp, cornerPin, particles, echo, linearWipe, audio effects (reverb, parametricEq…) and many more. list_catalog kind "layer_effects" lists them, and with id gives the settings. Effects run in order, first to last. add_effect has the simpler one-slider effects.',
+    description: 'Add an After Effects style effect to a clip: glow, dropShadow, stroke, curves, lumetri, keylight (green screen), turbulentDisplace, waveWarp, cornerPin, particles, echo, linearWipe, audio effects (reverb, parametricEq…) and many more. list_catalog kind "layer_effects" lists them, and with id gives the settings. Effects run in order, first to last. add_effect has the simpler one-slider effects. type can also be the id of a ready-made look (more than 800: search them with list_catalog layer_effects and search), which puts its effects on together.',
     scope: 'write',
     inputSchema: obj({ ...P, ...BASE, clip_id: { type: 'string' }, type: { type: 'string' }, settings: { type: 'object' } }, ['project_id', 'clip_id', 'type']),
     apply: (doc, a) => {
       const clip = editableClip(doc, a.clip_id);
+      if (effectLookOf(a.type)) return addLook(doc, clip, effectLookOf(a.type), a);
       const d = FX.get(a.type);
       if (!d) throw badRequest(`Unknown layer effect "${String(a.type).slice(0, 40)}". list_catalog kind "layer_effects" has them`);
       if (d.puppet) throw badRequest('Puppet pins are placed by the user in the editor');
@@ -619,13 +647,9 @@ export const LAYER_TOOLS = [
       if (d.audio ? !['audio', 'video'].includes(clip.kind) : ['audio', 'null', 'camera', 'light'].includes(clip.kind)) throw badRequest(`${d.name} can't go on a ${clip.kind} clip`);
       if ((clip.gfx?.length || 0) >= MAX_EFFECTS) throw badRequest(`That clip already has ${MAX_EFFECTS} effects`);
       const size = frameSize(doc.settings);
-      const params = {};
-      for (const p of d.params) {
-        if (p.type === 'point') [params[`${p.key}X`], params[`${p.key}Y`]] = pointDefault(p, size);
-        else params[p.key] = structuredClone(p.def);
-      }
+      const params = defaultSettings(d, size);
       if (a.settings !== undefined) Object.assign(params, effectSettings(doc, clip, d, a.settings));
-      const e = { id: Math.random().toString(36).slice(2, 8).padEnd(6, '0'), type: d.type, enabled: true, params };
+      const e = { id: effectId(), type: d.type, enabled: true, params };
       (clip.gfx ||= []).push(e);
       return { clip_id: clip.id, effect_id: e.id, start: round(clip.start), settings: params, ...(d.needsWebGPU ? { note: NEEDS_GPU } : {}) };
     },
@@ -758,6 +782,11 @@ export function describeLayer(c) {
   return out;
 }
 
+let foundEffects;
+const FOUND_EFFECTS = () => (foundEffects ||= [
+  ...LAYER_EFFECTS.filter((d) => !d.puppet).map((d) => ({ id: d.type, name: d.name, category: d.group, about: LAYER_EFFECT_ABOUT[d.type] })),
+  ...EFFECT_LOOKS.map((l) => ({ id: l.id, name: l.name, category: l.cat, about: l.about, look: l.effects.map((e) => e.type).join(' + ') })),
+]);
 export const LAYER_CATALOG_KINDS = ['motion', 'maps', 'layer_effects', 'shapes', 'blend_modes', 'animation', 'expressions'];
 
 /** The part of list_catalog about layers. */
@@ -765,7 +794,9 @@ export function layerCatalog(a) {
   switch (a.kind) {
     case 'motion': return a.id ? motionInfo(a.id) : { motion: motionCatalog() };
     case 'maps': return mapCatalog();
-    case 'layer_effects': return a.id ? effectInfo(a.id) : { layer_effects: LAYER_EFFECTS.filter((d) => !d.puppet).map((d) => ({ type: d.type, name: d.name, group: d.group, about: LAYER_EFFECT_ABOUT[d.type], ...(d.needsWebGPU ? { needs_webgpu: true } : {}) })) };
+    case 'layer_effects': if (a.id) return effectInfo(a.id);
+      if (a.search) return { found: searchCatalog(FOUND_EFFECTS(), str(a.search, 'search', 200)), use: 'add_layer_effect type: the id of the effect or of the ready-made look' };
+      return { looks: 'More than 800 ready-made looks: search, with words such as "neon", "rain window", "gold text"', layer_effects: LAYER_EFFECTS.filter((d) => !d.puppet).map((d) => ({ type: d.type, name: d.name, group: d.group, about: LAYER_EFFECT_ABOUT[d.type], ...(d.needsWebGPU ? { needs_webgpu: true } : {}) })) };
     case 'shapes': return { shapes: SHAPES.map(([id, name]) => ({ id, name, about: SHAPE_ABOUT[id] })), custom: 'add_shape also takes your own path (SVG path data) or a whole svg', operators: SHAPE_OPERATORS.map((o) => o.label || o.name || o.id), operators_about: 'See `operators` of add_shape' };
     case 'blend_modes': return { blend_modes: BLEND_MODES.map(([id, name]) => ({ id, name, about: BLEND_ABOUT[id] })) };
     case 'animation': return { properties: ANIMATION_HELP, eases: EASE_HELP };

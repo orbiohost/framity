@@ -3,15 +3,17 @@
  * Properties > Animate: ready-made animations for any clip with a picture (shared/studio/moves.js). The
  * tiles move by the same maths as the canvas. Pointing at one tries it on the preview; a click keeps it.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Ban, Copy, Diamond, Play } from 'lucide-react';
-import { MOVES, MOVE_EASES, MOVE_LIMITS, MOVE_SLOTS, canMove, moveOf, moveTimes, movesAt, plainSlots, setMove } from '@framity/shared/studio/moves';
+import { ALL_MOVES, MOVE_EASES, MOVE_LIMITS, MOVE_SLOTS, canMove, moveOf, moveTimes, movesAt, plainSlots, setMove } from '@framity/shared/studio/moves';
+import { MOVE_GROUPS, groupOfMove } from '@framity/shared/studio/movesMore';
 import { movesToKeyframes } from '@framity/shared/studio/moveKeys';
 import { getPlayer } from '../../engine/player';
 import { useT } from '../../i18n';
 import { frameSize } from '../../model';
 import { findClip, localTime, projectTimeOf } from '../../scope';
 import { useOpenStudio as useStudio } from '../../store';
+import { LibraryHeart, LibraryList, remember } from '../library/LibraryList';
 import { Select } from '../ui';
 import { upd } from './common';
 import { Card, Row } from './controls';
@@ -72,36 +74,52 @@ function sample(slot, def, sec) {
   return movesAt(clip, slot === 'loop' ? sec : sec % whole);
 }
 
-function Tiles({ slot, value, text, onPick, onTry }) {
-  const t = useT(), box = useRef(null), items = useRef(new Map());
+/** One clock for every tile on screen: they are only moved while they can be seen. */
+function useTileClock(slot) {
+  const tiles = useRef(new Map()); // the moving part of a tile -> its animation
+  const seen = useRef(new Set()), io = useRef(null);
   useEffect(() => {
     if (calm()) return undefined;
-    const seen = new Set(), list = items.current;
-    const io = new IntersectionObserver((es) => es.forEach((e) => (e.isIntersecting ? seen.add(e.target.dataset.id) : seen.delete(e.target.dataset.id))));
-    for (const el of box.current.querySelectorAll('[data-id]')) io.observe(el);
+    io.current = new IntersectionObserver((es) => es.forEach((e) => (e.isIntersecting ? seen.current.add(e.target) : seen.current.delete(e.target))));
+    for (const el of tiles.current.keys()) io.current.observe(el);
+    const on = seen.current;
     let raf = 0, last = 0;
     const tick = (now) => {
       raf = requestAnimationFrame(tick);
       if (now - last < 30 || document.hidden || S().playing) return; // playback has the power to itself
       last = now;
-      for (const id of seen) { const el = list.get(id), def = moveOf(slot, id); if (el && def) dress(el, sample(slot, def, now / 1000)); }
+      for (const box of on) { const def = moveOf(slot, tiles.current.get(box)); if (def) dress(box.firstChild, sample(slot, def, now / 1000)); }
     };
     raf = requestAnimationFrame(tick);
-    return () => { cancelAnimationFrame(raf); io.disconnect(); };
+    return () => { cancelAnimationFrame(raf); io.current.disconnect(); io.current = null; on.clear(); };
   }, [slot]);
+  return useCallback((id) => (el) => {
+    if (!el) return undefined;
+    tiles.current.set(el, id);
+    io.current?.observe(el);
+    return () => { tiles.current.delete(el); seen.current.delete(el); io.current?.unobserve(el); };
+  }, []);
+}
+
+function Tiles({ slot, value, text, onPick, onTry }) {
+  const t = useT(), tileOf = useTileClock(slot);
+  const items = useMemo(() => ALL_MOVES[slot].map((m) => ({ id: m.id, name: m.name, group: groupOfMove(slot, m) })), [slot]);
   const wait = useRef(0);
   const point = (id) => (e) => { if (e.pointerType !== 'mouse') return; clearTimeout(wait.current); wait.current = setTimeout(() => onTry(id), 160); };
   const leave = () => { clearTimeout(wait.current); stop(); };
   useEffect(() => leave, []);
+  const kind = `moves.${slot}`;
+  const pick = (id) => { clearTimeout(wait.current); remember(kind, id); onPick(id); };
   return (
-    <div className="st-mv-grid" ref={box} onPointerLeave={leave} role="group" aria-label={t(MOVE_SLOTS.find(([id]) => id === slot)[1])}>
-      <button type="button" className="st-mv" aria-pressed={!value} onPointerEnter={leave} onClick={() => onPick(null)}><span className="st-mv-pic"><Ban className="w-4 h-4" /></span><i>{t('None')}</i></button>
-      {MOVES[slot].map((m) => (
-        <button key={m.id} type="button" className="st-mv" data-id={m.id} aria-pressed={value === m.id} title={t(m.name)} onPointerEnter={point(m.id)} onClick={() => { clearTimeout(wait.current); onPick(m.id); }}>
-          <span className="st-mv-pic" aria-hidden="true"><b data-pic={!text || undefined} ref={(el) => { if (el) items.current.set(m.id, el); else items.current.delete(m.id); }}>{text ? 'Aa' : ''}</b></span>
-          <i>{t(m.name)}</i>
-        </button>
-      ))}
+    <div onPointerLeave={leave} role="group" aria-label={t(MOVE_SLOTS.find(([id]) => id === slot)[1])}>
+      <LibraryList kind={kind} items={items} groups={MOVE_GROUPS[slot]} columns="st-mv-grid" placeholder="Search animations" firstOpen={value ? groupOfMove(slot, moveOf(slot, value) || {}) : null}
+        before={<button type="button" className="st-mv" aria-pressed={!value} onPointerEnter={leave} onClick={() => onPick(null)}><span className="st-mv-pic"><Ban className="w-4 h-4" /></span><i>{t('None')}</i></button>}
+        tile={(m, { key }) => (
+          <button key={key} type="button" className="st-mv" aria-pressed={value === m.id} title={t(m.name)} onPointerEnter={point(m.id)} onClick={() => pick(m.id)}>
+            <span className="st-mv-pic" ref={tileOf(m.id)}><b aria-hidden="true" data-pic={!text || undefined}>{text ? 'Aa' : ''}</b><LibraryHeart kind={kind} id={m.id} /></span>
+            <i>{t(m.name)}</i>
+          </button>
+        )} />
     </div>
   );
 }

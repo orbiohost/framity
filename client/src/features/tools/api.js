@@ -47,7 +47,7 @@ export async function studioProjects() {
 /** A new, empty Studio project on this device, shaped for the video (9:16 for a tall one). */
 export async function createStudioProject(name, { portrait = false } = {}) {
   const [{ db }, { newProject }] = await Promise.all([import('@/features/studio/db'), import('@/features/studio/model')]);
-  const doc = newProject({ name: String(name || 'Untitled project').slice(0, 80), aspect: portrait ? '9:16' : '16:9', resolution: '1080p', fps: 30 });
+  const doc = newProject({ name: String(name || 'Untitled project').slice(0, 80), aspect: portrait ? '9:16' : '16:9', resolution: '1080p', fps: 30, magnetic: false });
   await db.saveProject(doc);
   return doc;
 }

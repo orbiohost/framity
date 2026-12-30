@@ -1,0 +1,23 @@
+/* WebsitePanel.jsx */
+.ws { display: flex; flex-direction: column; height: 100%; min-height: 0; container-type: inline-size; }
+.ws-bar { display: flex; align-items: center; gap: 6px; flex-shrink: 0; padding: 8px; border-bottom: 1px solid var(--s-line); }
+.ws-bar .st-input { flex: 1; min-width: 0; }
+.ws-error { flex-shrink: 0; margin: 0; padding: 8px 12px; font-size: 12px; color: var(--s-danger); border-bottom: 1px solid var(--s-line); }
+.ws-body { position: relative; flex: 1; min-height: 0; }
+.ws-scroll { height: 100%; }
+.ws-page { position: relative; width: 100%; margin: 0 auto; cursor: pointer; user-select: none; background: #fff; }
+.ws-scroll[data-size='phone'] .ws-page { max-width: 390px; }
+.ws-scroll[data-picking] .ws-page { cursor: crosshair; touch-action: none; }
+.ws-page img { display: block; width: 100%; height: 100%; -webkit-user-drag: none; }
+.ws-area, .ws-frame { position: absolute; pointer-events: none; border: 2px solid var(--s-accent); }
+.ws-area { background: rgba(255, 107, 53, .15); }
+.ws-frame { left: 0; right: 0; }
+.ws-busy { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--s-line); background: var(--s-panel); color: var(--s-text); font-size: 12px; white-space: nowrap; }
+.ws-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; height: 100%; min-height: 140px; padding: 16px 24px; text-align: center; font-size: 12.5px; color: var(--s-dim); }
+.ws-empty p { max-width: 280px; margin: 0; }
+.ws-faint { color: var(--s-faint); font-size: 12px; }
+.ws-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex-shrink: 0; padding: 8px; border-top: 1px solid var(--s-line); }
+.ws-hint { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12px; }
+.ws-place { display: flex; align-items: center; gap: 6px; margin-left: auto; font-size: 12px; color: var(--s-dim); white-space: nowrap; }
+.ws-place input { accent-color: var(--s-accent); }
+@media (pointer: coarse) { .ws-tools .st-btn { height: 34px; } }

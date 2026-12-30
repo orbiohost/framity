@@ -267,7 +267,8 @@ export function timelineEnd(doc) {
   return Math.max(projectDuration(doc), contentEnd(doc)) + 30 > 60 ? Math.max(projectDuration(doc), contentEnd(doc)) + 30 : 60;
 }
 
-export function newProject({ name = 'Untitled project', aspect = '16:9', resolution = '1080p', fps = 30 } = {}) {
+/** magnetic: the main track closes its gaps. Projects a person starts empty have it off, made ones (AI, templates) on. */
+export function newProject({ name = 'Untitled project', aspect = '16:9', resolution = '1080p', fps = 30, magnetic = true } = {}) {
   const now = Date.now();
   const main = makeTrack('video', { name: 'Video 1', main: true });
   return {
@@ -276,7 +277,7 @@ export function newProject({ name = 'Untitled project', aspect = '16:9', resolut
     name,
     createdAt: now,
     updatedAt: now,
-    settings: { aspect, resolution, fps, background: '#000000', magnetic: true },
+    settings: { aspect, resolution, fps, background: '#000000', magnetic },
     workArea: null, // { start, end }: the part Advanced mode previews (B / N)
     // top of the list = top of the stack (drawn last)
     tracks: [makeTrack('video', { name: 'Video 3' }), makeTrack('video', { name: 'Video 2' }), main, makeTrack('audio', { name: 'Audio 1' })],

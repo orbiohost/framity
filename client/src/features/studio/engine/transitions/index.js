@@ -6,7 +6,7 @@ import { gpuDevice, onGpuChange, whenGpuReady } from '../gpu/device';
 import { isMobileDevice, perfProfile } from '../perf';
 import { WebGlTransitions } from './runWebGl';
 import { WebGpuTransitions } from './runWebGpu';
-import { DEFS } from './packs';
+import { defOf } from './packs';
 
 let gl = null, glFailed = false, webgpu = null;
 
@@ -50,7 +50,7 @@ const phone = () => isMobileDevice();
 
 /** The picture at p as { canvas, x, y }, or null while its shader is being made (or nothing can draw it). */
 export function render(type, A, B, p, W, H, o) {
-  const def = DEFS.get(type);
+  const def = defOf(type);
   if (!def) return null;
   // how many pieces and particles: fewer while a phone plays, all of them in an export of a good one
   const tier = perfProfile()?.tier;
@@ -71,12 +71,27 @@ export function render(type, A, B, p, W, H, o) {
   return state === 'ready' ? g.draw(def, A, B, p, W, H, o, small) : null;
 }
 
+/** Its shader is made (or never will be), so what is drawn now stays. Asking starts the making of it. */
+export function settled(type) {
+  const def = defOf(type), w = gpuEngine();
+  if (!def) return true;
+  const state = w ? w.state(type) : null;
+  if (state && state !== 'failed') {
+    if (state === 'new') w.build(def).then(() => onReady());
+    return state === 'ready';
+  }
+  const g = glEngine();
+  if (!g || g.state(def) !== 'building') return true;
+  poll(def);
+  return false;
+}
+
 /** Make the shaders of these types now (export): nothing falls back to a dissolve afterwards. */
 export async function prepare(types) {
   await whenGpuReady();
   const w = gpuEngine();
   for (const type of types) {
-    const def = DEFS.get(type);
+    const def = defOf(type);
     if (!def || (w && (await w.build(def)))) continue;
     glEngine()?.state(def, true);
   }

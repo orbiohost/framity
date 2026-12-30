@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from 'react';
 import {
-  ArrowDownUp, AudioLines, ChevronDown, Eye, FileAudio, Film, Folder, FolderPlus, HardDrive, Image as ImageIcon, ImagePlay, Layers2, LayoutGrid, LayoutList, Link2, List, Loader2,
+  ArrowDownUp, AudioLines, ChevronDown, Eye, FileAudio, Film, Folder, FolderPlus, Globe, HardDrive, Image as ImageIcon, ImagePlay, Layers2, LayoutGrid, LayoutList, Link2, List, Loader2,
   MoreVertical, Play, Plus, RefreshCw, Search, Sparkles, Upload, VolumeX, X,
 } from 'lucide-react';
 import { MediaPreview } from './MediaPreview';
@@ -387,6 +387,9 @@ export function MediaPanel() {
               <Link2 className="w-3.5 h-3.5" />
             </button>
           )}
+          <button type="button" className="st-media-chip !h-[30px] !px-0 w-[30px] justify-center shrink-0" onClick={() => S().showPanel('website')} title="From a website: open a page and take pictures of it" aria-label="From a website">
+            <Globe className="w-3.5 h-3.5" />
+          </button>
           <label className="st-media-search">
             <Search className="w-3.5 h-3.5 shrink-0" />
             <input placeholder={`${t('Search')}…`} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={t('Search')} />

@@ -10,9 +10,9 @@
  * moment: try it on the preview without changing the project. Drag a tile onto a clip in the
  * timeline. ☆ keeps it under Favourites.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AudioLines, Blend, Check, ChevronDown, ChevronRight, Clapperboard, Droplet, Flame, KeyRound, Layers, LayoutGrid, List, Palette, Shapes, Sparkles, SlidersHorizontal, Star, Sun, Trash2, Tv, Waves, Wind, X,
+  AudioLines, Blend, Check, ChevronDown, ChevronRight, Clapperboard, Droplet, Flame, KeyRound, Layers, LayoutGrid, List, Palette, Shapes, Sparkles, SlidersHorizontal, Star, Sun, Trash2, Tv, Wand2, Waves, Wind, X,
 } from 'lucide-react';
 import { useOpenStudio as useStudio } from '../../store';
 import { openEffectControls } from '../../actions';
@@ -31,6 +31,7 @@ import { applyItem, applyToAdjustment, libraryGroups, libraryItems, targetsFor, 
 const S = () => useStudio.getState();
 const HOVER_TRY_MS = 250;
 const NONE = [];
+const FIRST = 40; // tiles a group shows before "Show more"
 
 // the small list's icon: what kind of effect it is
 const CAT_ICON = {
@@ -53,6 +54,7 @@ export function EffectsLibrary({ popover = false, ids = null, path: fixedPath = 
   const view = useStudio((s) => s.prefs.fxView);
   const opened = useStudio((s) => s.prefs.fxOpen);
   const [query, setQuery] = useState('');
+  const [more, setMore] = useState({}); // group -> how many of its tiles are shown
   const [needClip, setNeedClip] = useState(null); // an item clicked with no clip to put it on
   const openPath = useStudio((s) => s.compPath);
   const path = fixedPath || openPath;
@@ -137,7 +139,10 @@ export function EffectsLibrary({ popover = false, ids = null, path: fixedPath = 
       <div className="fxl-bar">
         <LibrarySearch
           value={query}
-          onChange={setQuery}
+          onChange={(v) => {
+            setQuery(v);
+            setMore({});
+          }}
           placeholder={t('Search effects')}
           inputProps={{
             autoFocus: popover,
@@ -170,11 +175,14 @@ export function EffectsLibrary({ popover = false, ids = null, path: fixedPath = 
 
       <div className="fxl-body">
         {!groups.length && <p className="fxl-empty">{`${t('Nothing matches')} “${query.trim()}”.`}</p>}
-        {groups.map((g) => {
+        {groups.map((g, gi) => {
           // a search shows what it found, whatever was open before
           const on = searching || !!opened[g.id];
+          const shown = more[g.id] || FIRST;
           return (
-            <section key={g.id} className="fxl-group" data-cat={g.id}>
+            <Fragment key={g.id}>
+            {g.looks && !groups[gi - 1]?.looks && <p className="st-acc-part">{t('Ready-made looks')}</p>}
+            <section className="fxl-group" data-cat={g.id}>
               <button type="button" className="fxl-head" aria-expanded={on} disabled={searching} onClick={(e) => toggle(g.id, e)} title={searching ? undefined : t('Ctrl + click: open or close every category')}>
                 {on ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
                 <span className="truncate">{t(g.label)}</span>
@@ -182,7 +190,7 @@ export function EffectsLibrary({ popover = false, ids = null, path: fixedPath = 
               </button>
               {on && (
                 <div className={view === 'list' ? 'fxl-list' : 'st-fx-grid'}>
-                  {g.items.map((item) => {
+                  {g.items.slice(0, shown).map((item) => {
                     // the same effect can be in Recent and in its category: only the one under the pointer plays
                     const at = `${g.id}/${item.key}`;
                     return (
@@ -197,6 +205,9 @@ export function EffectsLibrary({ popover = false, ids = null, path: fixedPath = 
                   })}
                 </div>
               )}
+              {on && g.items.length > shown && (
+                <button type="button" className="st-btn sm fxl-more" onClick={() => setMore({ ...more, [g.id]: shown + 60 })}>{t('Show more')} ({g.items.length - shown})</button>
+              )}
               {on && advanced && g.id === 'Presets' && !searching && (
                 <>
                   <button type="button" className="st-fx-adjust" onClick={() => savePreset()}>
@@ -210,6 +221,7 @@ export function EffectsLibrary({ popover = false, ids = null, path: fixedPath = 
                 </>
               )}
             </section>
+            </Fragment>
           );
         })}
       </div>
@@ -225,7 +237,7 @@ function Tile({ item, small, fav, applied, hovered, onHover, onPick }) {
     e.stopPropagation();
     S().setPref('fxPresets', (S().prefs.fxPresets || []).filter((x) => x.name !== item.id));
   };
-  const Icon = CAT_ICON[item.cat] || Sparkles;
+  const Icon = CAT_ICON[item.cat] || (item.kind === 'look' ? Wand2 : Sparkles);
   const star = (
     <span role="button" tabIndex={-1} className={`fxl-star ${fav ? 'on' : ''}`} title={fav ? t('Remove from favourites') : t('Add to favourites')} aria-label={fav ? t('Remove from favourites') : t('Add to favourites')}
       onClick={(e) => {
@@ -241,7 +253,7 @@ function Tile({ item, small, fav, applied, hovered, onHover, onPick }) {
       type="button"
       className={small ? 'fxl-row' : 'st-fx'}
       aria-pressed={applied}
-      title={`${item.name}: ${t('click to add')}${item.kind === 'overlay' || item.kind === 'preset' ? '' : `, ${t('or drag onto a clip')}`}`}
+      title={`${item.name}${item.about ? ` (${item.about})` : ''}: ${t('click to add')}${item.kind === 'overlay' || item.kind === 'preset' ? '' : `, ${t('or drag onto a clip')}`}`}
       draggable={item.kind !== 'overlay' && item.kind !== 'preset'}
       onDragStart={(e) => e.dataTransfer.setData(EFFECT_MIME, item.key)}
       onClick={onPick}
@@ -287,7 +299,7 @@ function Thumb({ kind, id, playing }) {
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof IntersectionObserver === 'undefined') return setVisible(true);
-    const io = new IntersectionObserver(([e]) => setVisible(e.isIntersecting), { rootMargin: '120px' });
+    const io = new IntersectionObserver((list) => setVisible(list.at(-1).isIntersecting), { rootMargin: '120px' });
     io.observe(el);
     return () => io.disconnect();
   }, []);

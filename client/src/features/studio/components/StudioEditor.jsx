@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
-  MessageCircle, Orbit, MoreHorizontal, ArrowLeft, AudioLines, ChevronDown, ChevronRight, PanelBottom, PanelLeft, PanelRight, Search, Settings2, Bot, Captions, CheckCircle2, CircleDot, Download, Film, LayoutTemplate,
+  MessageCircle, Orbit, MoreHorizontal, ArrowLeft, AudioLines, ChevronDown, ChevronRight, PanelBottom, PanelLeft, PanelRight, Search, Settings2, Bot, Captions, CheckCircle2, CircleDot, Download, Film, Globe, LayoutTemplate,
   Cloud, CloudOff, CloudUpload, HardDrive, Layers3, AlertTriangle, Copy, Loader2, Lock, LockOpen, Maximize2, RotateCcw, Minimize2, Palette, Redo2, Scissors, SlidersHorizontal, Trash2, Smile, ThumbsUp, Sparkles, Type, Undo2, X, ArrowRightLeft, Rows2, GanttChartSquare,
   WandSparkles,
 } from 'lucide-react';
@@ -46,6 +46,7 @@ import { EffectsPanel, StickersPanel, TextPanel, TransitionsPanel } from './pane
 import { CaptionsPanel } from './panels/CaptionsPanel';
 import { MotionPanel } from './panels/MotionPanels';
 import { RecordPanel } from './panels/RecordPanel';
+import { WebsitePanel } from './website/LazyWebsite';
 import { AiPanel } from './panels/LazyAiPanel';
 import { SocialPanel } from './panels/SocialPanel';
 import { AssistantPanel, useAssistantOn } from './panels/LazyAssistant';
@@ -95,6 +96,7 @@ const ALL_TOOLS = [
   ['captions', 'Captions', Captions],
   ['motion', 'Motion', Orbit],
   ['record', 'Record', CircleDot],
+  ['website', 'Website', Globe],
   ['assistant', 'Assistant', WandSparkles],
   ['ai', 'AI tools', Bot],
   ['templates', 'Templates', LayoutTemplate],
@@ -964,6 +966,7 @@ function Workspace() {
     captions: <CaptionsPanel />,
     motion: <MotionPanel />,
     record: <RecordPanel />,
+    website: <WebsitePanel />,
     assistant: <AssistantPanel />,
     ai: <AiPanel openTab={setTool} />,
     templates: <TemplatesPanel />,

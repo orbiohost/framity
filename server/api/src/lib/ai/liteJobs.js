@@ -4,6 +4,7 @@
 // is still seen may never be called hidden. Only shown with the skill that needs them (assistant.js: liteList).
 import { DRAW_TOOL, drawScene } from './drawScene.js';
 import { Unclear, pick, round } from './lite.js';
+import { contentEnd, frameSize } from '@framity/shared/studio/model';
 
 const str = (description) => ({ type: 'string', description });
 const CLIPS = (description) => ({ type: 'array', items: { type: 'string' }, description });
@@ -15,7 +16,9 @@ export const JOB_TOOLS = [
   T('template_words', 'The words of the template just added, all in one call.', { words: { type: 'array', items: { type: 'string' }, description: 'One for each line, in the same order. "" takes a line out' } }, ['words']),
   T('mix_sound', 'Voice clear, music quiet under it and quieter still while someone speaks.', { voice: CLIPS('Clips in which someone speaks: a voice, or a video of a person talking'), music: CLIPS('The music clips'), music_level: { type: 'number', description: '0.1 to 1, only when the user said how loud' } }, ['voice', 'music']),
 ];
-export const JOB_NAMES = new Set([DRAW_TOOL, ...JOB_TOOLS].map((t) => t.name));
+/** Only shown when the user names a website. */
+export const SITE_TOOL = T('show_website', 'Opens a public website and takes pictures of it. make_video true: also puts them on the timeline on a phone or in a browser window, with the website\'s own headings.', { url: str('The website the user named'), make_video: { type: 'boolean', description: 'true when they want a video, promo or scenes; false when they only want pictures' }, size: { type: 'string', enum: ['computer', 'phone'], description: 'Only when the user said so' }, pictures: { type: 'number', description: '1 to 8, only when the user said how many' } }, ['url', 'make_video']);
+export const JOB_NAMES = new Set([DRAW_TOOL, SITE_TOOL, ...JOB_TOOLS].map((t) => t.name));
 
 /** An edit that did not work; what it had done is taken back. */
 class Failed extends Error {}
@@ -26,7 +29,7 @@ const edits = (list) => ['batch_edit', { edits: list.map(([tool, args]) => ({ to
  * ctx: { stage, names, comp, memo (kept for the whole request), run(tool, args) -> { failed, text, data }, back(changed) }.
  * Resolves to a text for the model. Throws Unclear when nothing was done and it should ask differently.
  */
-export const runJob = (name, a, ctx) => ({ draw_scene: drawScene, hide_face: hideFace, use_template: useTemplate, template_words: templateWords, mix_sound: mixSound }[name](a || {}, ctx));
+export const runJob = (name, a, ctx) => ({ draw_scene: drawScene, hide_face: hideFace, use_template: useTemplate, template_words: templateWords, mix_sound: mixSound, show_website: showWebsite }[name](a || {}, ctx));
 
 // ---- a face ----
 
@@ -125,6 +128,58 @@ async function templateWords(a, ctx) {
   if (gone.length) { const r = await ctx.run('delete_clips', { comp_id, clip_ids: gone }); if (r.failed) return { failed: true, text: r.text }; }
   memo.todo = '';
   return `The words are in.${gone.length ? ` ${gone.length} line${gone.length === 1 ? ' was' : 's were'} taken out.` : ''} The template is finished.`;
+}
+
+// ---- a website ----
+
+const dark = (hex) => { const n = parseInt(String(hex).slice(1), 16); return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 < 140; };
+/** Words in at most `rows` lines of about `most` letters; what is too much ends with a dot dot dot. */
+function inLines(text, most, rows) {
+  const lines = [''];
+  for (const w of String(text).replace(/\s+/g, ' ').trim().split(' ')) {
+    if (!lines.at(-1) || `${lines.at(-1)} ${w}`.length <= most) lines.push(`${lines.pop()} ${w}`.trim());
+    else if (lines.length < rows) lines.push(w);
+    else { lines.push(`${lines.pop()}…`); break; }
+  }
+  return lines.join('\n');
+}
+const EACH = 3.2; // seconds a part of the website stays
+async function showWebsite(a, ctx) {
+  const { stage } = ctx, video = a.make_video === true || a.make_video === 'true';
+  if (video && stage.comp) throw new Unclear('A composition is open, and this goes on the main timeline. Nothing was changed: ask the user to close it first.');
+  const before = ctx.mark(), most = Math.min(8, Math.max(1, Math.round(Number(a.pictures)) || 5));
+  const got = await ctx.run('capture_website', { url: String(a.url || ''), most, ...(['computer', 'phone'].includes(a.size) ? { size: a.size } : {}) });
+  if (got.failed || !got.data?.pictures?.length) return { failed: true, text: `${got.text.replace(/^Error: /, '').slice(0, 300)} Nothing was changed. Start your answer with CANNOT and say why.` };
+  const { pictures, look = {}, size, title, site } = got.data, n = pictures.length, name = site || new URL(got.data.url).hostname.replace(/^www\./, '');
+  const facts = `${n} picture${n === 1 ? '' : 's'} of "${name}" (${pictures.map((p) => `"${p.shows}"`).join(', ')}) ${n === 1 ? 'is' : 'are'} in Media.`;
+  if (!video) return `${facts} Not on the timeline. Finished: say it in one sentence.`;
+  const { width, height } = frameSize(stage.doc.settings || {}), tall = height > width, start = round(contentEnd(stage.doc)), total = round(n * EACH);
+  const paper = /^#[0-9a-f]{6}$/i.test(look.background) ? look.background : '#ffffff', ink = dark(paper) ? '#ffffff' : '#111318', phone = size === 'phone';
+  // the paper of the website behind it all, a little off so that its pages stand out
+  const back = must(await ctx.run('add_layer', { kind: 'solid', start, duration: total, fill: dark(paper) ? '#15171d' : '#eceef3' }));
+  const rows = []; // (all screens on one track, all titles on the one above)
+  const part = (p, i) => {
+    const at = { start: round(start + i * EACH), duration: EACH }, words = inLines(p.shows || (i ? name : title || name), tall ? 14 : 38, tall ? 3 : 2);
+    return [
+      ['add_device_mockup', { media_id: p.media_id, device: phone ? 'phone' : 'browser', url: name, ...(rows[0] ? { track_id: rows[0] } : {}), size: phone ? (tall ? 0.58 : 0.68) : 0.72, transform: { x: 0, y: tall ? 0.15 : 0.1 }, ...at }],
+      ['add_text', { text: words, ...(rows[1] ? { track_id: rows[1] } : {}), style: { color: dark(paper) ? ink : '#111318', size: tall ? 58 : 64, align: 'center' }, transform: { x: 0, y: tall ? -0.26 : -0.38 }, animation: { in: 'slideUp' }, ...at }],
+    ];
+  };
+  let put = await ctx.run(...edits(part(pictures[0], 0)));
+  const made = put.failed ? [] : put.data.results;
+  if (!put.failed && n > 1) {
+    rows.push(...made.map((r) => r.track_id));
+    put = await ctx.run(...edits(pictures.slice(1).flatMap((p, i) => part(p, i + 1))));
+    if (!put.failed) made.push(...put.data.results);
+  }
+  if (put.failed) {
+    await ctx.run('delete_clips', { clip_ids: [back.clip_id, ...made.map((r) => r.clip_id)] });
+    ctx.back(before);
+    return { failed: true, text: `${facts} They could not be put on the timeline: ${put.text.slice(0, 200)} Tell the user the pictures are in Media.` };
+  }
+  const screens = made.map((r) => r.clip_id).filter((_, i) => i % 2 === 0);
+  await ctx.run('animate_clips', { clip_ids: screens, in: 'fadeUp', loop: 'float' });
+  return `${facts} They are on the timeline from ${start} to ${round(start + total)} s, each ${EACH} s on a ${phone ? 'phone' : 'browser window'} with the heading of that part. There is no music: say that you can add some. Finished, unless the user asked for more.`;
 }
 
 // ---- the sound ----

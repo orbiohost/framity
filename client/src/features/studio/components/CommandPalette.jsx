@@ -8,7 +8,7 @@ import { useTogether } from '../together/store';
 import { useBack } from '../mobile/back';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRightLeft, AudioLines, Bot, Camera, Captions, CircleDot, Clapperboard, Copy, CornerDownLeft, Download, Film, Flag, Keyboard,
+  ArrowRightLeft, AudioLines, Bot, Camera, Captions, CircleDot, Clapperboard, Copy, CornerDownLeft, Download, Film, Globe, Flag, Keyboard,
   LayoutPanelLeft, LayoutTemplate, Layers, Magnet, Maximize, Moon, PanelBottom, PanelLeft, PanelRight, Play, Plus, Redo2, Repeat, Scissors, Search,
   Settings2, Smile, ThumbsUp, Snowflake, Sparkles, Trash2, Type, Undo2, Upload, ZoomIn, ZoomOut, Ratio, Languages, HelpCircle, SkipBack,
   Bone, MessageCircle, Mic, Music2, Orbit, Pencil, PersonStanding, RefreshCw, Smartphone, UserPlus } from 'lucide-react';
@@ -40,7 +40,7 @@ export function buildCommands({ setTool, openModal, startTour, router, docked, p
   const tools = [
     ['media', 'Media', Film], ['audio', 'Sound: voice, music, effects', AudioLines], ['text', 'Text', Type], ['stickers', 'Stickers', Smile], ['social', 'Social: subscribe, follow, comments', ThumbsUp],
     ['effects', 'Effects & filters', Sparkles], ['transitions', 'Transitions', ArrowRightLeft], ['captions', 'Captions', Captions],
-    ['record', 'Record screen / webcam', CircleDot], ...(S().assistantOn ? [['assistant', 'Assistant: say what should change', Sparkles]] : []), ['ai', 'AI tools', Bot], ['templates', 'Templates', LayoutTemplate],
+    ['record', 'Record screen / webcam', CircleDot], ['website', 'Website: pictures of any public page', Globe], ...(S().assistantOn ? [['assistant', 'Assistant: say what should change', Sparkles]] : []), ['ai', 'AI tools', Bot], ['templates', 'Templates', LayoutTemplate],
   ];
   const showPanel = (key) => S().setPref(key, true);
   return [
@@ -80,7 +80,7 @@ export function buildCommands({ setTool, openModal, startTour, router, docked, p
     { group: 'Timeline', label: 'Fit timeline to window', icon: ZoomOut, keys: 'Shift+Z', run: () => window.dispatchEvent(new Event('studio:fit-timeline')) },
     { group: 'Timeline', label: 'Zoom in', icon: ZoomIn, keys: '+', run: () => S().setZoom(S().zoom * 1.25) },
     { group: 'Timeline', label: 'Zoom out', icon: ZoomOut, keys: '-', run: () => S().setZoom(S().zoom / 1.25) },
-    { group: 'Timeline', label: 'Snapping on / off', icon: Magnet, keys: 'N', run: () => S().setPref('snapping', !S().prefs.snapping) },
+    { group: 'Timeline', label: 'Snapping on / off', icon: Magnet, keys: 'N', run: () => S().toggleSnapping() },
     { group: 'Timeline', label: 'Ripple editing on / off', icon: ArrowRightLeft, keys: 'R', run: () => S().setPref('ripple', !S().prefs.ripple) },
     { group: 'Timeline', label: 'CTI snap to frames on / off', icon: Film, run: () => S().setPref('ctiSnap', !S().prefs.ctiSnap) },
     { group: 'Timeline', label: 'Sound while dragging the playhead on / off', icon: AudioLines, run: () => S().setPref('scrubAudio', !S().prefs.scrubAudio) },

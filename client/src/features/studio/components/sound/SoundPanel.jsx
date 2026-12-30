@@ -14,7 +14,7 @@ import {
 import { useOpenStudio as useStudio } from '../../store';
 import { projectDuration } from '../../model';
 import { addMedia, addSounds, importFiles, remakeSound, runTask } from '../../actions';
-import { MUSIC, MUSIC_ABOUT, POPULAR_SOUNDS, PRODUCT_SOUNDS, SOUND_CATEGORIES, SOUND_EFFECTS } from '../../engine/catalog';
+import { ALL_SOUNDS, ALL_SOUND_CATEGORIES, MUSIC, MUSIC_ABOUT, POPULAR_SOUNDS, PRODUCT_SOUNDS, soundOf } from '../../engine/catalog';
 import { timelineSegments } from '../../captions';
 import { findClip } from '../../scope';
 import { useT } from '../../i18n';
@@ -425,15 +425,18 @@ function duckAll() {
 
 // ---- effects ---------------------------------------------------------------------------------
 
-const byId = new Map(SOUND_EFFECTS.map((s) => [s.id, s]));
-const pickSounds = (ids) => ids.map((id) => byId.get(id)).filter(Boolean);
+const pickSounds = (ids) => ids.map(soundOf).filter(Boolean);
+const BY_CATEGORY = new Map(ALL_SOUND_CATEGORIES.map(([id]) => [id, ALL_SOUNDS.filter((s) => s.cat === id)]));
+const FIRST = 30, MORE = 60; // sounds a group shows before "Show more"
 
 /** Groups that open and close; while searching, everything that fits is open. */
 function EffectsPage() {
   const t = useT();
   const { peak } = useSound((s) => s.effects);
   const favs = useStudio((s) => s.prefs.sfxFavs);
+  const recent = useStudio((s) => s.prefs.sfxRecent);
   const opened = useStudio((s) => s.prefs.sfxOpen);
+  const [more, setMore] = useState({}); // group -> how many it shows
   const [query, setQuery] = useState('');
   const [busy, run] = useBusy();
   const playing = usePreviewKey();
@@ -442,9 +445,10 @@ function EffectsPage() {
 
   const groups = [
     { id: 'favs', name: t('Favourites'), sounds: pickSounds(favs) },
+    { id: 'recent', name: t('Recent'), sounds: pickSounds(recent) },
     { id: 'popular', name: t('Popular'), sounds: pickSounds(POPULAR_SOUNDS) },
     { id: 'product', name: t('For app & product videos'), sounds: pickSounds(PRODUCT_SOUNDS) },
-    ...SOUND_CATEGORIES.map(([id, name]) => ({ id, name: t(name), en: name, real: true, sounds: SOUND_EFFECTS.filter((s) => s.cat === id) })),
+    ...ALL_SOUND_CATEGORIES.map(([id, name]) => ({ id, name: t(name), en: name, real: true, sounds: BY_CATEGORY.get(id) })),
   ];
   // the own categories only: a sound is shown once
   const shown = searching
@@ -459,13 +463,14 @@ function EffectsPage() {
   const add = ({ id, name }) => run(`add:${id}`, async () => {
     const recipe = { tool: 'sfx', sound: id };
     const { buffer, peakAt } = await made(recipe);
+    S().setPref('sfxRecent', [id, ...recent.filter((x) => x !== id)].slice(0, 12));
     await deliver({ buffer, name, role: 'sfx', made: recipe, start: S().time - (peak ? peakAt : 0) });
   });
 
   return (
     <div className="st-scroll sp-page">
       <div className="sp-find">
-        <LibrarySearch value={query} onChange={setQuery} placeholder={`${t('Search sounds')} (${SOUND_EFFECTS.length})`} label={t('Search sounds')} hint={t('Click a sound to add it at the playhead.')} />
+        <LibrarySearch value={query} onChange={(v) => { setQuery(v); setMore({}); }} placeholder={`${t('Search sounds')} (${ALL_SOUNDS.length.toLocaleString()})`} label={t('Search sounds')} hint={t('Click a sound to add it at the playhead.')} />
         <Toggle label={t('Put the loudest moment on the playhead')} hint={t('So a hit lands exactly on a cut')} checked={peak} onChange={(on) => setSound('effects', { peak: on })} />
       </div>
       <div className="sp-groups">
@@ -480,7 +485,7 @@ function EffectsPage() {
               </button>
               {on && (
                 <div className="sp-effects">
-                  {g.sounds.map((s) => {
+                  {g.sounds.slice(0, more[g.id] || FIRST).map((s) => {
                     const fav = favs.includes(s.id);
                     return (
                       <div key={s.id} className="sp-effect">
@@ -498,6 +503,7 @@ function EffectsPage() {
                   })}
                 </div>
               )}
+              {on && g.sounds.length > (more[g.id] || FIRST) && <button type="button" className="st-btn sm fxl-more" onClick={() => setMore({ ...more, [g.id]: (more[g.id] || FIRST) + MORE })}>{t('Show more')} ({g.sounds.length - (more[g.id] || FIRST)})</button>}
             </div>
           );
         })}

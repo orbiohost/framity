@@ -1,16 +1,15 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Ban, ChevronRight, Clock, Flag, Flame, Heart, Info, Sparkles, Trash2, Hash, Layers, LayoutTemplate, Lightbulb, Loader2, PawPrint, Pizza, Plane, Plus, Search, Smile, Star, Trophy, Upload, Users, X } from 'lucide-react';
 import { useOpenStudio as useStudio } from '../../store';
 import { clipEnd, formatTime, makeClip } from '../../model';
 import * as ops from '../../ops';
 import { addClip, addClips, addMedia, addSounds, importFiles } from '../../actions';
-import { EMOJIS, SOUND_EFFECTS, STICKER_ANIMS, TEXT_ANIMS, TRANSITIONS, TRANSITION_CATEGORIES, transitionSound, transitionWindow } from '../../engine/catalog';
-import { isGpuTransition, onTransitionReady } from '../../engine/gpuTransitions';
+import { EMOJIS, STICKER_ANIMS, TEXT_ANIMS, ALL_TRANSITIONS, ALL_TRANSITION_CATEGORIES, TRANSITION_CATEGORIES, soundOf, transitionOf, transitionSound, transitionWindow } from '../../engine/catalog';
+import { onTransitionReady, transitionSettled } from '../../engine/gpuTransitions';
 import { TemplateStage, TextSample } from '../TextPreview';
-import { TextStyleGrid } from '../TextStyles';
-import { STYLE_CATEGORIES, TEXT_STYLES } from '../../textStyles';
+import { TextStyleLibrary } from '../TextStyles';
 import { EffectsLibrary } from '../effects/EffectsLibrary';
 import { EMOJI_GROUPS, SKIN_TONES, loadEmojiData, recentEmoji, rememberEmoji, twemojiFallbackUrl, twemojiUrl, withSkin } from '../../emoji';
 import { TITLE_TEMPLATES } from '../../templates';
@@ -60,9 +59,8 @@ const TEXT_OPEN_KEY = 'capflow:studio:textOpen';
 export function TextPanel() {
   const t = useT();
   const [phase, setPhase] = useState('in');
-  const [query, setQuery] = useState('');
   const [open, setOpen] = useState(() => {
-    try { return JSON.parse(localStorage.getItem(TEXT_OPEN_KEY)) || { Basic: true }; } catch { return { Basic: true }; }
+    try { return JSON.parse(localStorage.getItem(TEXT_OPEN_KEY)) || {}; } catch { return {}; }
   });
   const toggle = (id) => {
     const next = { ...open, [id]: !open[id] };
@@ -92,67 +90,69 @@ export function TextPanel() {
     S().notify(`${id === 'none' ? 'Removed' : 'Applied'} ${phase} animation${n > 1 ? ` on ${n} texts` : ''}`);
   };
 
-  const q = query.trim().toLowerCase();
-  const hit = (...words) => !q || words.some((w) => w && String(w).toLowerCase().includes(q));
-  const styles = STYLE_CATEGORIES.map((c) => [c, TEXT_STYLES.filter((s) => s.category === c && hit(s.name, c, t(c), s.text, s.sampleEn, s.sampleHi))]).filter(([, list]) => list.length);
-  const titles = TITLE_TEMPLATES.filter((tpl) => hit(tpl.name, 'Title templates', t('Title templates')));
-  const anims = ANIM_GROUPS.find((g) => g[0] === phase)[2].filter(([id, label]) => (q ? id !== 'none' : true) && hit(label, 'Animations', t('Animations')));
-  // while searching, a phase with no match still has to offer the others
-  const animHits = ANIM_GROUPS.some((g) => g[2].some(([id, label]) => id !== 'none' && hit(label, 'Animations', t('Animations'))));
-  const section = (id, title, count, body, icon) => (
-    <AccSection key={id} title={title} icon={icon} count={count} open={!!q || !!open[id]} pinned={!!q} onToggle={() => toggle(id)}>{body}</AccSection>
-  );
+  // title templates and letter animations, below the styles and found by the same words
+  const below = (words, noStyle) => {
+    const q = words.toLowerCase();
+    const hit = (...names) => !q || names.some((w) => w && String(w).toLowerCase().includes(q));
+    const titles = TITLE_TEMPLATES.filter((tpl) => hit(tpl.name, 'Title templates', t('Title templates')));
+    const anims = ANIM_GROUPS.find((g) => g[0] === phase)[2].filter(([id, label]) => (q ? id !== 'none' : true) && hit(label, 'Animations', t('Animations')));
+    // while searching, a phase with no match still has to offer the others
+    const animHits = ANIM_GROUPS.some((g) => g[2].some(([id, label]) => id !== 'none' && hit(label, 'Animations', t('Animations'))));
+    const section = (id, title, count, body, icon) => (
+      <AccSection key={id} title={title} icon={icon} count={count} open={!!q || !!open[id]} pinned={!!q} onToggle={() => toggle(id)}>{body}</AccSection>
+    );
+
+    return (
+      <>
+        {titles.length > 0 && section('templates', t('Title templates'), titles.length, (
+          <>
+            <div className="st-tpv-grid lg">
+              {titles.map((tpl) => <TemplateTile key={tpl.id} tpl={tpl} />)}
+            </div>
+            <p className="st-acc-note">{t('Each one adds a group that moves together. Ungroup with Ctrl+Shift+G to edit the parts.')}</p>
+          </>
+        ), <LayoutTemplate className="w-3.5 h-3.5" />)}
+
+        {animHits && section('animations', t('Animations'), ANIM_GROUPS.reduce((n, g) => n + g[2].filter(([id, label]) => id !== 'none' && hit(label, 'Animations', t('Animations'))).length, 0), (
+          <>
+            <div className="st-seg w-full !flex mb-2" role="tablist">
+              {ANIM_GROUPS.map(([id, label]) => (
+                <button key={id} type="button" role="tab" aria-pressed={phase === id} className="flex-1 !h-7 !text-[12px]" onClick={() => setPhase(id)}>{label}</button>
+              ))}
+            </div>
+            <div className="st-tpv-grid sm">
+              {anims.map(([id, label]) => (
+                <button key={id} type="button" className="st-tpv" aria-pressed={hasText && current === id} onClick={() => applyAnim(id)} title={hasText ? label : `${label}: add new text with it`}>
+                  <span className="st-tpv-frame">
+                    {id === 'none' ? (
+                      <Ban className="w-4 h-4" style={{ color: 'var(--s-faint)' }} />
+                    ) : (
+                      <TextSample content="Text" text={{ font: 'Montserrat', weight: 800, color: '#fff', shadow: true, shadowBlur: 6 }} anim={{ [phase]: id }} phase={phase} fontSize={15} />
+                    )}
+                  </span>
+                  <span className="st-tpv-name text-center">{label}</span>
+                </button>
+              ))}
+            </div>
+            {!anims.length && <p className="st-acc-note">{t('No match here. Try the other tabs.')}</p>}
+          </>
+        ), <Sparkles className="w-3.5 h-3.5" />)}
+
+        {noStyle && !titles.length && !animHits && q && <p className="st-txt-none">{t('Nothing found for')} “{words}”</p>}
+      </>
+    );
+  };
 
   return (
-    <div className="st-scroll h-full">
-      <div className="st-txt-bar">
-        <LibrarySearch value={query} onChange={setQuery} placeholder={t('Search text styles')}
-          right={<Btn variant="primary" className="shrink-0 !h-[30px]" onClick={() => addClip('text', newTextFields())} title={t('Add plain text at the playhead')}><Plus className="w-3.5 h-3.5" />{t('Add text')}</Btn>} />
-        {selected > 0 && (
+    <div className="st-scroll h-full st-txt">
+      <TextStyleLibrary after={below}
+        right={<Btn variant="primary" className="shrink-0 !h-[30px]" onClick={() => addClip('text', newTextFields())} title={t('Add plain text at the playhead')}><Plus className="w-3.5 h-3.5" />{t('Add text')}</Btn>}
+        note={selected > 0 && (
           <div className="lib-selected">
             <Layers className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">{selected > 1 ? `${selected} ${t('texts selected: a style or animation changes them')}` : t('Text selected: a style or animation changes it')}</span>
           </div>
-        )}
-      </div>
-
-      {styles.map(([cat, list]) => section(cat, t(cat), list.length, <TextStyleGrid list={list} />))}
-
-      {titles.length > 0 && section('templates', t('Title templates'), titles.length, (
-        <>
-          <div className="st-tpv-grid lg">
-            {titles.map((tpl) => <TemplateTile key={tpl.id} tpl={tpl} />)}
-          </div>
-          <p className="st-acc-note">{t('Each one adds a group that moves together. Ungroup with Ctrl+Shift+G to edit the parts.')}</p>
-        </>
-      ), <LayoutTemplate className="w-3.5 h-3.5" />)}
-
-      {animHits && section('animations', t('Animations'), ANIM_GROUPS.reduce((n, g) => n + g[2].filter(([id, label]) => id !== 'none' && hit(label, 'Animations', t('Animations'))).length, 0), (
-        <>
-          <div className="st-seg w-full !flex mb-2" role="tablist">
-            {ANIM_GROUPS.map(([id, label]) => (
-              <button key={id} type="button" role="tab" aria-pressed={phase === id} className="flex-1 !h-7 !text-[12px]" onClick={() => setPhase(id)}>{label}</button>
-            ))}
-          </div>
-          <div className="st-tpv-grid sm">
-            {anims.map(([id, label]) => (
-              <button key={id} type="button" className="st-tpv" aria-pressed={hasText && current === id} onClick={() => applyAnim(id)} title={hasText ? label : `${label}: add new text with it`}>
-                <span className="st-tpv-frame">
-                  {id === 'none' ? (
-                    <Ban className="w-4 h-4" style={{ color: 'var(--s-faint)' }} />
-                  ) : (
-                    <TextSample content="Text" text={{ font: 'Montserrat', weight: 800, color: '#fff', shadow: true, shadowBlur: 6 }} anim={{ [phase]: id }} phase={phase} fontSize={15} />
-                  )}
-                </span>
-                <span className="st-tpv-name text-center">{label}</span>
-              </button>
-            ))}
-          </div>
-          {!anims.length && <p className="st-acc-note">{t('No match here. Try the other tabs.')}</p>}
-        </>
-      ), <Sparkles className="w-3.5 h-3.5" />)}
-
-      {!styles.length && !titles.length && !animHits && <p className="st-txt-none">{t('Nothing found for')} “{query.trim()}”</p>}
+        )} />
     </div>
   );
 }
@@ -340,7 +340,7 @@ async function putTransitionSound(type, at) {
   const recipe = { tool: 'sfx', sound };
   const { buffer, peakAt } = await makeSound(recipe);
   if (S().doc?.id !== doc.id) return;
-  const [id] = await addSounds([{ buffer, name: SOUND_EFFECTS.find((s) => s.id === sound)?.name || sound, role: 'sfx', made: recipe, start: at - peakAt }]);
+  const [id] = await addSounds([{ buffer, name: soundOf(sound)?.name || sound, role: 'sfx', made: recipe, start: at - peakAt }]);
   if (id) cutSounds.set(place, id);
   // the cut stays picked, so the next click still works on it
   S().select(selection);
@@ -348,8 +348,9 @@ async function putTransitionSound(type, at) {
 }
 
 const NEW_PACK = 'trend27';
-const packName = Object.fromEntries(TRANSITION_CATEGORIES);
-const transitionById = new Map(TRANSITIONS.map((tr) => [tr.id, tr]));
+const packName = Object.fromEntries(ALL_TRANSITION_CATEGORIES);
+const FIRST_MORE = ALL_TRANSITION_CATEGORIES[TRANSITION_CATEGORIES.length][0];
+const FOUND_STEP = 60; // tiles shown for a search, and added by "Show more"
 
 export function TransitionsPanel() {
   const t = useT();
@@ -365,6 +366,7 @@ export function TransitionsPanel() {
     playCut(cut.id);
   };
   const [query, setQuery] = useState('');
+  const [found, setFound] = useState(FOUND_STEP);
   const [hovered, setHovered] = useState(null);
   const favs = useStudio((s) => s.prefs.trFavs);
   const recent = useStudio((s) => s.prefs.trRecent);
@@ -398,13 +400,13 @@ export function TransitionsPanel() {
   };
   // every transition is listed once, in its own pack; popular ones carry a flame badge instead of
   // being repeated in a separate "Trending" pack
-  const own = (id, name, ids) => [id, name, ids.map((x) => transitionById.get(x)).filter(Boolean)];
-  const groups = [
-    ...(q ? [] : [own('favs', 'Favourites', favs), own('recent', 'Recent', recent)]),
-    ...TRANSITION_CATEGORIES.map(([id, name]) => [id, name, TRANSITIONS.filter((tr) => tr.cat === id)]),
-  ]
-    .map(([id, name, list]) => [id, name, list.filter(match)])
-    .filter((g) => g[2].length);
+  const own = (id, name, ids) => [id, name, ids.map(transitionOf).filter(Boolean)];
+  // [id, name, the ones shown, how many there are]
+  const hits = q ? ALL_TRANSITIONS.filter(match) : [];
+  const groups = (q ? [['found', 'Found', hits.slice(0, found), hits.length]] : [
+    own('favs', 'Favourites', favs), own('recent', 'Recent', recent),
+    ...ALL_TRANSITION_CATEGORIES.map(([id, name]) => [id, name, ALL_TRANSITIONS.filter((tr) => tr.cat === id)]),
+  ]).filter((g) => g[2].length);
 
   /** Selected clip: the end nearest the playhead. Nothing selected: the clip edge nearest the playhead. */
   const apply = (type) => {
@@ -437,7 +439,7 @@ export function TransitionsPanel() {
     s.select([target.id]);
     const clip = s.doc.clips.find((c) => c.id === target.id);
     if (withSound) addTransitionSound(type, target.side === 'in' ? clip.start : clipEnd(clip));
-    s.notify(`${TRANSITIONS.find((x) => x.id === type)?.name || 'Transition'} added at the ${what} ${target.side === 'in' ? 'start' : 'end'}`);
+    s.notify(`${transitionOf(type)?.name || 'Transition'} added at the ${what} ${target.side === 'in' ? 'start' : 'end'}`);
   };
   const heart = (id) => S().setPref('trFavs', favs.includes(id) ? favs.filter((x) => x !== id) : [...favs, id]);
   const makeDefault = (tr) => {
@@ -456,7 +458,7 @@ export function TransitionsPanel() {
         )}
         <div className="st-sticker-search">
           <Search className="w-3.5 h-3.5 shrink-0" />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`${t('Search transitions')} (${TRANSITIONS.length})`} aria-label={t('Search transitions')} />
+          <input value={query} onChange={(e) => (setQuery(e.target.value), setFound(FOUND_STEP))} placeholder={`${t('Search transitions')} (${ALL_TRANSITIONS.length})`} aria-label={t('Search transitions')} />
           {query && <button type="button" title="Clear" onClick={() => setQuery('')}><X className="w-3.5 h-3.5" /></button>}
         </div>
         <div className="st-tr-defaults">
@@ -475,7 +477,7 @@ export function TransitionsPanel() {
         </div>
         <Toggle label={t('Add a matching sound')} hint={t('Its loudest moment lands on the cut')} checked={withSound} onChange={(on) => S().setPref('trSound', on)} />
         <div className="flex gap-1 mt-2">
-          <Btn size="sm" className="flex-1" onClick={() => S().commit((d) => ops.transitionAll(d, onCut?.type || def.type, duration))} title={`Put ${onCut ? 'this' : 'the default'} transition (${TRANSITIONS.find((x) => x.id === (onCut?.type || def.type))?.name}) on every cut`}>
+          <Btn size="sm" className="flex-1" onClick={() => S().commit((d) => ops.transitionAll(d, onCut?.type || def.type, duration))} title={`Put ${onCut ? 'this' : 'the default'} transition (${transitionOf(onCut?.type || def.type)?.name}) on every cut`}>
             <Sparkles className="w-3.5 h-3.5" />{t('Apply to all cuts')}
           </Btn>
           {!cut && <Btn size="sm" variant="ghost" title="Remove every transition" onClick={() => S().commit((d) => d.clips.forEach((c) => ((c.transitionIn = null), (c.transitionOut = null))))}>
@@ -484,10 +486,12 @@ export function TransitionsPanel() {
         </div>
       </div>
 
-      {groups.map(([id, name, list]) => {
+      {groups.map(([id, name, list, total = list.length]) => {
         const isOpen = q ? true : !!open[id];
         return (
-          <AccSection key={id} title={t(name)} icon={id === NEW_PACK && <Flame className="w-3.5 h-3.5" style={{ color: '#ff9f0a' }} />} count={list.length} open={isOpen} pinned={!!q} onToggle={() => toggle(id)}>
+          <Fragment key={id}>
+          {id === FIRST_MORE && <p className="st-acc-part">{t('Shapes and camera moves')}</p>}
+          <AccSection title={t(name)} icon={id === NEW_PACK && <Flame className="w-3.5 h-3.5" style={{ color: '#ff9f0a' }} />} count={total} open={isOpen} pinned={!!q} onToggle={() => toggle(id)}>
             <div className="st-fx-grid st-tr-grid">
               {list.map((tr) => (
                 <button
@@ -540,7 +544,9 @@ export function TransitionsPanel() {
                 </button>
               ))}
             </div>
+            {total > list.length && <button type="button" className="lbx-more" onClick={() => setFound((n) => n + FOUND_STEP)}>{t('Show more')} ({total - list.length})</button>}
           </AccSection>
+          </Fragment>
         );
       })}
       {!groups.length && <p className="st-label px-4 py-8 text-center">{t('No transition found. Try a word like glass, particles or wipe.')}</p>}
@@ -577,13 +583,44 @@ function transitionFrames() {
   return trFrames;
 }
 
+// Tiles are drawn one a frame, and only two wait for their shader at a time: building a whole
+// category at once would hold the graphics card, and the preview, for a second or two.
+const waitingTiles = new Set(), buildingTiles = new Set();
+let tileFrame = 0;
+function nextTile() {
+  tileFrame = 0;
+  const [tile] = waitingTiles;
+  if (!tile || buildingTiles.size >= 2) return;
+  waitingTiles.delete(tile);
+  tile.draw();
+  if (!transitionSettled(tile.id)) buildingTiles.add(tile);
+  if (waitingTiles.size) tileFrame = requestAnimationFrame(nextTile);
+}
+onTransitionReady(() => {
+  for (const tile of buildingTiles) if (transitionSettled(tile.id)) {
+    buildingTiles.delete(tile);
+    if (!tile.gone) waitingTiles.add(tile);
+  }
+  if (waitingTiles.size) tileFrame ||= requestAnimationFrame(nextTile);
+});
+/** draw() as soon as there is room, and once more when the shader of `id` is there. Returns cancel(). */
+function drawTile(id, draw) {
+  const tile = { id, draw };
+  waitingTiles.add(tile);
+  tileFrame ||= requestAnimationFrame(nextTile);
+  return () => {
+    tile.gone = true;
+    waitingTiles.delete(tile);
+  };
+}
+
 /** Halfway through the transition when still; plays A → B on a loop while hovered. Drawn once it is on screen. */
 function TransitionThumb({ id, playing }) {
   const ref = useRef(null);
   const [seen, setSeen] = useState(false);
   useEffect(() => {
-    const watch = new IntersectionObserver(([e]) => {
-      if (!e.isIntersecting) return;
+    const watch = new IntersectionObserver((list) => {
+      if (!list.some((e) => e.isIntersecting)) return; // several reports can come at once, the newest last
       watch.disconnect();
       setSeen(true);
     }, { rootMargin: '120px' });
@@ -594,7 +631,7 @@ function TransitionThumb({ id, playing }) {
     if (!seen) return;
     let raf = 0;
     let alive = true;
-    let off = null;
+    let cancel = null;
     const [A, B] = transitionFrames();
     import('../../engine/draw').then(({ drawTransition }) => {
       const ctx = ref.current?.getContext('2d');
@@ -604,9 +641,13 @@ function TransitionThumb({ id, playing }) {
         drawTransition(ctx, id, A, B, p, 160, 90);
       };
       if (!playing) {
-        // its shader may still be on the way
-        if (isGpuTransition(id)) off = onTransitionReady(() => frame(0.45));
-        return frame(0.45);
+        // a plain blend until its turn comes
+        ctx.drawImage(A, 0, 0);
+        ctx.globalAlpha = 0.45;
+        ctx.drawImage(B, 0, 0);
+        ctx.globalAlpha = 1;
+        cancel = drawTile(id, () => frame(0.45));
+        return;
       }
       const t0 = performance.now();
       const tick = (now) => {
@@ -619,7 +660,7 @@ function TransitionThumb({ id, playing }) {
     });
     return () => {
       alive = false;
-      off?.();
+      cancel?.();
       cancelAnimationFrame(raf);
     };
   }, [id, playing, seen]);

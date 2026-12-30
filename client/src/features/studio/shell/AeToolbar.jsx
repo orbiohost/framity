@@ -77,7 +77,7 @@ export function AeToolbar() {
   const camMode = useStudio((s) => (s.canvasTool?.type === 'camera3d' ? s.canvasTool.mode : null));
   const shapeNow = useStudio((s) => (s.canvasTool?.type === 'shapeDraw' ? s.canvasTool.shape : null));
   const threeD = useStudio(has3D);
-  const snapping = useStudio((s) => !!s.prefs.snapping);
+  const snapping = useStudio((s) => !!s.prefs.viewerSnap);
   // drawing a mask: fill and stroke don't apply, the pen's mask options take their place
   const penMask = useStudio((s) => s.canvasTool?.type === 'pen' && s.canvasTool.mode === 'layerMask');
   // fill / stroke: the selected shape layer's, else the style the next shape is drawn with
@@ -140,7 +140,7 @@ export function AeToolbar() {
       <span className="flex-1" />
       <div className="ae-tools-group">
         <Tooltip label={snapping ? 'Snapping on: layers snap to the frame centre in the viewer, and to edits in the timeline (Ctrl while dragging: off for that drag)' : 'Snapping off (Ctrl while dragging: on for that drag)'} side="bottom">
-          <button type="button" className="uk-tool ae-tools-snap" aria-pressed={snapping} aria-label="Snapping" onClick={() => S().setPref('snapping', !snapping)}>
+          <button type="button" className="uk-tool ae-tools-snap" aria-pressed={snapping} aria-label="Snapping" onClick={() => S().setPref('viewerSnap', !snapping)}>
             <Magnet className="uk-icon" strokeWidth={1.5} />
             <span>Snapping</span>
           </button>

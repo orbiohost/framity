@@ -2,7 +2,12 @@
  * The built-in sound effects: what the Sound panel lists and what AI assistants choose from.
  * How each one is made is in sfxSounds.js (the same ids). They are calculated, so no files are
  * shipped and nobody else has a right to them.
+ *
+ * SOUND_EFFECTS: the hundred everybody uses (an assistant knows them by heart). MORE_SOUNDS: the big
+ * library (sfxFamilies.js), found by searching. ALL_SOUNDS: both.
  */
+import { FAMILY_CATEGORIES, MORE_SOUNDS } from './sfxFamilies.js';
+
 export const SOUND_CATEGORIES = [
   ['whoosh', 'Whooshes'], ['hit', 'Hits & impacts'], ['riser', 'Risers & build-ups'], ['ui', 'App & interface'], ['alert', 'Success & alerts'],
   ['typing', 'Typing & writing'], ['pop', 'Pops & cartoon'], ['magic', 'Shine & reveal'], ['tech', 'Tech & glitch'], ['real', 'Everyday'],
@@ -138,6 +143,12 @@ const FROM_START = new Set(['boom', 'cinematicHit', 'braam', 'bell', 'message', 
 
 /** hitAt: the moment to put on a cut, where it is not simply the loudest one. */
 export const SOUND_EFFECTS = SOUND_CATEGORIES.flatMap(([cat]) => LIST[cat].map(([id, name, seconds, about]) => ({ id, name, cat, seconds, about, ...(FROM_START.has(id) ? { hitAt: 0 } : {}) })));
+
+export { MORE_SOUNDS };
+export const ALL_SOUNDS = [...SOUND_EFFECTS, ...MORE_SOUNDS];
+export const ALL_SOUND_CATEGORIES = [...SOUND_CATEGORIES, ...FAMILY_CATEGORIES];
+const byId = new Map(ALL_SOUNDS.map((s) => [s.id, s]));
+export const soundOf = (id) => byId.get(id);
 
 /** What a product or app video needs most, in the order of such a video. */
 export const PRODUCT_SOUNDS = ['whooshSoft', 'pop', 'mouseClick', 'tap', 'typing', 'enterKey', 'toggleOn', 'select', 'open', 'swipe', 'refresh', 'dataStream', 'scan', 'notification', 'message', 'success', 'payment', 'zoomIn', 'riserTone', 'reveal', 'logoSting'];

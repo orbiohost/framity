@@ -7,6 +7,7 @@
  *        'gfx'     an Advanced effect (clip.gfx, every parameter)       key 'gfx:<type>'
  *        'filter'  a colour look (clip.color.filter)                    key 'filter:<id>'
  *        'overlay' a clip on an overlay track                           key 'overlay:<id>'
+ *        'look'    a ready-made look (shared effectLooks.js)           key 'look:<id>'
  *        'preset'  an Advanced effect preset (several gfx effects)      key 'preset:<name>'
  */
 import { soloTest } from '../../engine/visibility';
@@ -16,8 +17,10 @@ import { makeClip, uid } from '../../model';
 import * as ops from '../../ops';
 import { EFFECTS, EFFECT_CATEGORIES, FILTERS, OVERLAYS, effectDefaults } from '../../engine/catalog';
 import { GFX, GFX_BY_TYPE, isPictureFx } from '../../engine/gfx/effects';
+import { EFFECT_LOOKS, LOOK_CATEGORIES, effectLookOf } from '@framity/shared/studio/effectLooks';
+import { ART_GFX } from '../../engine/gfx/effectsArt';
 import { addEffect, commitComp, compAt, effectFits } from '../../advanced/comp';
-import { BEHAVIOURS, BUILT_IN_PRESETS, applyPreset } from '../../advanced/presets';
+import { BEHAVIOURS, BUILT_IN_PRESETS, applyLook, applyPreset } from '../../advanced/presets';
 
 const S = () => useStudio.getState();
 
@@ -30,6 +33,7 @@ export const BASIC_GFX = [
   'brightnessContrast', 'exposure', 'hueSaturation', 'vibrance', 'tint', 'blackWhite', 'threshold',
   'turbulentDisplace', 'echo', 'offset', 'cornerPin', 'radialWipe', 'venetianBlinds', 'fill', 'gradientRamp',
   'innerShadow', 'innerGlow', 'bevel', 'motionTile', 'roughenEdges', 'progressiveBlur', 'lightBeam',
+  ...ART_GFX.map((d) => d.type),
 ];
 
 /** Friendlier names for a few Advanced effects in the Basic list. */
@@ -47,6 +51,8 @@ const GFX_CAT = {
   'Color Correction': 'Color', Channel: 'Color', 'Noise & Grain': 'Retro', Transition: 'Motion', Time: 'Motion', Keying: 'Matte', Matte: 'Matte', Audio: 'Audio',
 };
 
+const LOOK_ITEMS = EFFECT_LOOKS.map((l) => ({ key: `look:${l.id}`, kind: 'look', id: l.id, name: l.name, cat: l.cat, about: l.about }));
+
 /** Every item, for Basic or Advanced. `withOverlays`: the panel (a popover for one clip has none). */
 export function libraryItems(advanced, { withOverlays = true, presets = [] } = {}) {
   const hiddenBasic = new Set(advanced ? DOUBLES.map(([b]) => b) : []);
@@ -54,6 +60,7 @@ export function libraryItems(advanced, { withOverlays = true, presets = [] } = {
   const gfx = advanced ? GFX : BASIC_GFX.map((t) => GFX_BY_TYPE[t]).filter(Boolean);
   for (const d of gfx) out.push({ key: `gfx:${d.type}`, kind: 'gfx', id: d.type, name: (!advanced && BASIC_NAMES[d.type]) || shownName(d.name), cat: d.cat || GFX_CAT[d.group] || 'Stylize', hot: !!d.hot, audio: !!d.audio, pro: !advanced });
   for (const f of FILTERS) out.push({ key: `filter:${f.id}`, kind: 'filter', id: f.id, name: f.name, cat: 'Filters' });
+  out.push(...LOOK_ITEMS);
   if (withOverlays) for (const o of OVERLAYS) out.push({ key: `overlay:${o.id}`, kind: 'overlay', id: o.id, name: o.name, cat: 'Overlays', blend: o.blend });
   if (advanced) for (const p of [...presets.map((x) => ({ ...x, mine: true })), ...BUILT_IN_PRESETS, ...BEHAVIOURS]) out.push({ key: `preset:${p.name}`, kind: 'preset', id: p.name, name: p.name, cat: p.group === 'Behaviours' ? 'Behaviours' : 'Presets', preset: p, mine: !!p.mine });
   return out;
@@ -63,7 +70,9 @@ export function libraryItems(advanced, { withOverlays = true, presets = [] } = {
 export const LIBRARY_CATEGORIES = [
   ...EFFECT_CATEGORIES,
   ['Matte', 'Keying & matte'], ['Audio', 'Audio'], ['Presets', 'Presets'], ['Behaviours', 'Behaviours'], ['Filters', 'Filters'], ['Overlays', 'Overlays'],
+  ...LOOK_CATEGORIES,
 ];
+const LOOK_CATS = new Set(LOOK_CATEGORIES.map(([id]) => id));
 
 /**
  * The library's groups: [{ id, label, items }]. Favourites, Recent and Trending come first; a
@@ -73,10 +82,16 @@ export function libraryGroups(items, query, { favs = [], recent = [] } = {}) {
   const q = query.trim().toLowerCase();
   // "color" finds "Colour" too
   const one = (s) => s.toLowerCase().replace(/colour/g, 'color');
+  // every word has to be in the name, the category or what it is good for
+  const words = one(q).split(/\s+/).filter(Boolean);
+  const fits = (i) => {
+    const all = one(`${i.name} ${i.cat} ${i.about || ''}`);
+    return words.every((w) => all.includes(w));
+  };
   const picked = (keys) => keys.map((k) => items.find((i) => i.key === k)).filter(Boolean);
   const cats = LIBRARY_CATEGORIES.map(([id, label]) => {
     const all = items.filter((i) => i.cat === id);
-    return { id, label, items: q && !one(label).includes(one(q)) ? all.filter((i) => one(i.name).includes(one(q))) : all };
+    return { id, label, items: q && !one(label).includes(one(q)) ? all.filter(fits) : all, looks: LOOK_CATS.has(id) };
   });
   const own = q ? [] : [
     { id: 'fav', label: 'Favourites', items: picked(favs) },
@@ -103,7 +118,6 @@ function remember(key) {
 const fitsClip = (item, c) => {
   if (!c) return false;
   if (item.kind === 'gfx') return effectFits(c, item.id);
-  if (item.kind === 'preset') return c.kind !== 'audio';
   return c.kind !== 'audio';
 };
 
@@ -154,6 +168,10 @@ export function putOn(c, item, cd) {
     c.color = { ...c.color, filter: item.id, filterIntensity: 1 };
     return 'filter';
   }
+  if (item.kind === 'look') {
+    const from = c.gfx?.length || 0;
+    return applyLook(cd, [c.id], effectLookOf(item.id)) ? `gfx:${c.gfx[from].id}` : null;
+  }
   if (item.kind === 'preset') return applyPreset(cd, [c.id], item.preset) ? 'preset' : null;
   return null;
 }
@@ -203,6 +221,7 @@ export function applyItem(item, { ids: given, path = S().compPath } = {}) {
       if (!r) continue;
       if (r.startsWith?.('existing:')) existing = [id, `fx:${r.slice(9)}`];
       else if (item.kind === 'effect') added.push([id, `fx:${r}`]);
+      else if (item.kind === 'look') added.push([id, r]);
       else if (item.kind === 'gfx') added.push([id, `gfx:${r}`]);
       else added.push([id, null]);
     }
@@ -246,6 +265,7 @@ export function itemByKey(key) {
     const d = GFX_BY_TYPE[id];
     return d && { key: `gfx:${id}`, kind, id, name: d.name, cat: GFX_CAT[d.group] || 'Stylize', audio: !!d.audio };
   }
+  if (kind === 'look') return LOOK_ITEMS.find((l) => l.id === id) || null;
   if (kind === 'filter') {
     const f = FILTERS.find((x) => x.id === id);
     return f && { key: `filter:${id}`, kind, id, name: f.name, cat: 'Filters' };

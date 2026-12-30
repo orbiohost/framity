@@ -18,6 +18,7 @@ import { SHADER_SLOTS, applyShaderSource, parseShaderParams } from '@framity/sha
 import { MORE_COST, MORE_GFX } from './effectsMore';
 import { PRO_COST, PRO_GFX } from './effectsPro';
 import { REST_COST, REST_GFX } from './effectsRest';
+import { ART_COST, ART_GFX } from './effectsArt';
 import { gridKey, gridSize } from './warps';
 import { H, V, aval, ang, blurPass, boxPass, chk, col, colorFx, grad, num, pct, pt, sel, shader, warpFx } from './fxKit';
 
@@ -821,7 +822,7 @@ void main() {
 ];
 
 // phase 4 effects (gfx/effectsMore.js)
-GFX.push(...MORE_GFX, ...PRO_GFX, ...REST_GFX);
+GFX.push(...MORE_GFX, ...PRO_GFX, ...REST_GFX, ...ART_GFX);
 
 // ---- Custom Shader: the user's own WGSL (WebGPU only; on WebGL the layer passes through) ----
 GFX.push({
@@ -872,6 +873,7 @@ const COST = {
   ...MORE_COST,
   ...PRO_COST,
   ...REST_COST,
+  ...ART_COST,
 };
 export const fxCost = (type) => COST[type] ?? 4;
 /** A layer's effects that together cost no more than this always run at the frame's own size. */

@@ -136,6 +136,7 @@ export function ProjectSettings() {
           onChange={(v) => set((d) => (d.settings.magnetic = v))}
         />
         <SettingRow title="Snapping" hint="Clips snap to the playhead, other clips and markers (N)." checked={prefs.snapping} onChange={(v) => S().setPref('snapping', v)} />
+        <SettingRow title="Snapping in the preview" hint="A dragged layer sticks to the middle, the edges and other layers. Hold Ctrl for the opposite." checked={prefs.viewerSnap} onChange={(v) => S().setPref('viewerSnap', v)} />
         <SettingRow title="Ripple editing" hint="Trimming or deleting moves later clips to close the gap (R)." checked={prefs.ripple} onChange={(v) => S().setPref('ripple', v)} />
       </Card>
 

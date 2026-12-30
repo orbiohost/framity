@@ -4,7 +4,8 @@
  * in the studio preferences (prefs.fxPresets).
  */
 import { GFX_BY_TYPE, makeEffect } from '../engine/gfx/effects';
-import { effectFits } from './comp';
+import { lookParams } from '@framity/shared/studio/effectLooks';
+import { compSize, effectFits } from './comp';
 
 const fx = (type, params = {}, expr) => ({ type, params, ...(expr ? { expr } : {}) });
 
@@ -112,6 +113,16 @@ export function applyPreset(cd, ids, preset) {
     if (any) applied++;
   }
   return applied;
+}
+
+/** Put a look of the big library (effectLooks.js) on the layers: ordinary effects, with its places in this frame. */
+export function applyLook(cd, ids, look, size = compSize(cd)) {
+  const effects = look.effects.map((e) => {
+    // places the look leaves alone keep their spot too: defaults are for a 1920 x 1080 frame
+    const own = (GFX_BY_TYPE[e.type]?.params || []).filter((p) => p.type === 'point').map((p) => [p.key, [p.def[0] / 1920, p.def[1] / 1080]]);
+    return { ...e, params: lookParams({ ...e, points: { ...Object.fromEntries(own), ...e.points } }, size) };
+  });
+  return applyPreset(cd, ids, { effects });
 }
 
 /** A layer's effect stack as a preset. */

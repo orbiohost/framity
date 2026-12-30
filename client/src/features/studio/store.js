@@ -190,8 +190,10 @@ export const useStudio = create((set, get) => ({
     grid: false,
     alignFolded: readPref('alignFolded', false), // the floating align bar shows as one button
     loop: false,
-    snapping: true,
+    snapping: readPref('snapping', false), // clips stick to edges and the playhead while dragged (N, the magnet)
+    viewerSnap: readPref('viewerSnap', true), // the viewer: a dragged layer sticks to the middle, the edges and other layers
     ripple: false,
+    ideasOff: readPref('ideasOff', []), // the Assistant's suggestions the user closed: 'project:idea'
     // proxy playback (light copies): 'auto' | true | false. Auto plays every proxy there is and makes
     // them where they help: weak devices, files too heavy for this one, videos that fell behind.
     // (files the browser can't play use their proxy whatever this says)
@@ -267,7 +269,9 @@ export const useStudio = create((set, get) => ({
     fxView: readPref('fxView', 'grid'), // 'grid' (thumbnails) | 'list' (icon and name)
     fxOpen: readPref('fxOpen', { recent: true, Trending: true }), // its open groups
     sfxFavs: readPref('sfxFavs', []), // the sound effects library: starred ones, and its open groups
+    sfxRecent: readPref('sfxRecent', []),
     sfxOpen: readPref('sfxOpen', { popular: true, product: true }),
+    libs: readPref('libs', {}), // the big libraries (LibraryList.jsx): { moves.in: { favs, recent, open }, ... }
     trFavs: readPref('trFavs', []), // transitions: starred ones, the last ones used, and whether a sound comes with them
     trRecent: readPref('trRecent', []),
     trSound: readPref('trSound', false),
@@ -282,7 +286,13 @@ export const useStudio = create((set, get) => ({
   setPref: (key, value) => {
     set((s) => ({ prefs: { ...s.prefs, [key]: value } }));
     if (key === 'proxies') writePref('proxiesV2', value);
-    else if (['quality', 'pausedQuality', 'hqPlayback', 'previewFps', 'lang', 'theme', 'uiScale', 'leftWidth', 'rightWidth', 'timelineHeight', 'toured', 'showLeft', 'showRight', 'showTimeline', 'defaultTransition', 'timeUnit', 'ctiSnap', 'scrubAudio', 'monitorVolume', 'monitorMuted', 'viewerBg', 'trackSize', 'layoutUnlocked', 'mTimelineH', 'landSideW', 'landSplit', 'landSplitOn', 'kfLinked', 'easePresets', 'editorMode', 'assistantMode', 'compOutlineW', 'fxPresets', 'mogrts', 'scripts', 'workspaces', 'dock', 'editWorkspace', 'verticalTipSeen', 'verticalTipSeenAdvanced', 'ecOpen', 'ecLanes', 'fxFavs', 'fxRecent', 'fxView', 'fxOpen', 'sfxFavs', 'sfxOpen', 'trFavs', 'trRecent', 'trSound', 'kfShow', 'curveBox', 'alignFolded', 'viewCount', 'views3d', 'shortcuts'].includes(key)) writePref(key, value);
+    else if (['quality', 'pausedQuality', 'hqPlayback', 'previewFps', 'lang', 'theme', 'uiScale', 'leftWidth', 'rightWidth', 'timelineHeight', 'toured', 'showLeft', 'showRight', 'showTimeline', 'defaultTransition', 'timeUnit', 'ctiSnap', 'scrubAudio', 'monitorVolume', 'monitorMuted', 'viewerBg', 'trackSize', 'layoutUnlocked', 'mTimelineH', 'landSideW', 'landSplit', 'landSplitOn', 'kfLinked', 'easePresets', 'editorMode', 'assistantMode', 'compOutlineW', 'fxPresets', 'mogrts', 'scripts', 'workspaces', 'dock', 'editWorkspace', 'verticalTipSeen', 'verticalTipSeenAdvanced', 'ecOpen', 'ecLanes', 'fxFavs', 'fxRecent', 'fxView', 'fxOpen', 'sfxFavs', 'sfxOpen', 'trFavs', 'trRecent', 'trSound', 'kfShow', 'curveBox', 'alignFolded', 'viewCount', 'views3d', 'shortcuts', 'snapping', 'sfxRecent', 'viewerSnap', 'ideasOff', 'libs'].includes(key)) writePref(key, value);
+  },
+
+  /** N: snapping in the timeline, or in the viewer where that is what the toolbar's magnet is about (Advanced). */
+  toggleSnapping: () => {
+    const key = get().prefs.editorMode === 'advanced' ? 'viewerSnap' : 'snapping';
+    get().setPref(key, !get().prefs[key]);
   },
 
   load: (doc) => (held = [], linkComps(doc), set({ doc, past: [], future: [], dirty: false, viewOnly: false, selection: [], time: 0, playing: false, savedAt: doc.updatedAt, compPath: [], curves: null, kfOpen: {} })),

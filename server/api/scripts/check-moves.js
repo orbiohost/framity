@@ -1,22 +1,51 @@
-/* The 100 ready-made animations (shared/studio/moves.js): every one starts and ends where it should. npm run check:moves */
+/* The ready-made animations (shared/studio/moves.js, movesMore.js): every one starts and ends where it should. npm run check:moves */
 import assert from 'node:assert/strict';
 import { animatedState, makeClip, newProject } from '@framity/shared/studio/model';
 import { splitAt } from '@framity/shared/studio/ops';
-import { MOVES, cleanMove, movesAt, plainSlots, setMove } from '@framity/shared/studio/moves';
+import { ALL_MOVES, MOVES, cleanMove, movesAt, plainSlots, setMove } from '@framity/shared/studio/moves';
+import { MOVE_GROUPS, groupOfMove } from '@framity/shared/studio/movesMore';
 import { movesToKeyframes } from '@framity/shared/studio/moveKeys';
 
 const addText = (doc, start, duration) => { const c = makeClip('text', { start, duration, trackId: doc.tracks[0].id }); doc.clips.push(c); return c; };
 let bad = 0;
 const check = (name, fn) => { try { fn(); console.log('ok   ', name); } catch (e) { bad++; console.log('BAD  ', name, '\n     ', e.message); } };
-const still = (v) => !v || (Math.abs(v.x) < 1e-3 && Math.abs(v.y) < 1e-3 && Math.abs(v.sx - 1) < 0.02 && Math.abs(v.sy - 1) < 0.02 && Math.abs(((v.r % 360) + 360) % 360) < 0.5 && v.o > 0.999 && !v.blur && !v.cuts && !v.flash && Math.abs(v.rx || 0) < 0.5 && Math.abs(v.ry || 0) < 0.5);
+const still = (v) => !v || (Math.abs(v.x) < 1e-3 && Math.abs(v.y) < 1e-3 && Math.abs(v.sx - 1) < 0.02 && Math.abs(v.sy - 1) < 0.02 && Math.abs(((v.r % 360) + 360) % 360) < 0.5 && v.o > 0.999 && !v.blur && !v.wave && !v.glow && !v.glitch && !v.zoomBlur && !v.cuts && !v.flash && Math.abs(v.rx || 0) < 0.5 && Math.abs(v.ry || 0) < 0.5);
 const clip = (moves, duration = 4) => ({ id: 'c', kind: 'text', duration, moves });
 
 check('40 in, 25 loop, 25 out, 10 emphasis, no name twice', () => {
   assert.deepEqual(Object.values(MOVES).map((l) => l.length), [40, 25, 25, 10]);
   for (const l of Object.values(MOVES)) assert.equal(new Set(l.map((m) => m.id)).size, l.length);
 });
+check('the big library: over 1,000 more, ids and names once, each in a group', () => {
+  assert.ok(Object.values(ALL_MOVES).flat().length >= 1100);
+  for (const [slot, l] of Object.entries(ALL_MOVES)) {
+    for (const k of ['id', 'name']) { const seen = new Set(); for (const m of l) { assert.ok(!seen.has(m[k]), `${slot}: ${m[k]} twice`); seen.add(m[k]); } }
+    const groups = new Set(MOVE_GROUPS[slot].map(([id]) => id));
+    for (const m of l) assert.ok(groups.has(groupOfMove(slot, m)), `${slot} ${m.id}: no group`);
+  }
+});
+check('no two look the same', () => {
+  const CUTS = ['left', 'right', 'up', 'down', 'splitX', 'splitY', 'circle', 'blindsX', 'blindsY'], N = 24, lim = (x, a) => Math.max(-a, Math.min(a, x || 0));
+  for (const [slot, l] of Object.entries(ALL_MOVES)) {
+    const seen = l.map((m) => {
+      const dur = m.whole ? 4 : m.dur, D = slot === 'loop' ? (m.whole ? 4 : 1e4) : dur + 1, out = [];
+      for (let i = 0; i < N; i++) {
+        const p = (i + 0.5) / N, v = movesAt(clip({ [slot]: { id: m.id } }, D), slot === 'out' ? D - dur + p * dur : p * (slot === 'loop' && !m.whole ? dur * 2 : dur));
+        out.push(v.x * 3, v.y * 3, Math.log(Math.max(0.05, Math.abs(v.sx))) * 1.5, Math.log(Math.max(0.05, Math.abs(v.sy))) * 1.5, lim(v.r, 400) / 60, lim(v.rx, 400) / 45, lim(v.ry, 400) / 45, (v.blur || 0) / 20, (v.zoomBlur || 0) / 25, (v.glitch || 0) / 40, (v.flash || 0) * 2, v.glow || 0, (v.wave || 0) / 8, v.o - 1, v.hx || 0, v.hy || 0);
+        for (const c of CUTS) { const cut = v.cuts?.find((x) => x[0] === c); out.push(cut ? 1 - cut[1] : 0); }
+      }
+      return out;
+    });
+    const size = seen.map((v) => (slot === 'in' || slot === 'out' ? 1 : Math.hypot(...v) / Math.sqrt(N))), speed = l.map((m) => Math.log(m.whole ? 4 : m.dur) * (slot === 'loop' ? 6 : 2));
+    for (let i = 0; i < l.length; i++) for (let j = 0; j < i; j++) {
+      let sum = (speed[i] - speed[j]) ** 2;
+      for (let k = 0; k < seen[i].length; k++) sum += (seen[i][k] - seen[j][k]) ** 2;
+      assert.ok(Math.sqrt(sum / N) / Math.max(size[i], size[j]) > 0.1, `${slot}: ${l[j].id} and ${l[i].id} look the same`);
+    }
+  }
+});
 check('coming in: away at first, there afterwards', () => {
-  for (const m of MOVES.in) {
+  for (const m of ALL_MOVES.in) {
     assert.ok(!still(movesAt(clip({ in: { id: m.id } }), 0.0)), `${m.id} is there at once`);
     assert.ok(still(movesAt(clip({ in: { id: m.id } }), m.dur + 0.001)), `${m.id} is not in its place afterwards`);
     assert.equal(movesAt(clip({ in: { id: m.id, delay: 1 } }), 0.5).o, 0, `${m.id} shows before its delay is over`);
@@ -25,7 +54,7 @@ check('coming in: away at first, there afterwards', () => {
   }
 });
 check('leaving: there at first, gone at the end', () => {
-  for (const m of MOVES.out) {
+  for (const m of ALL_MOVES.out) {
     assert.ok(still(movesAt(clip({ out: { id: m.id } }), 4 - m.dur - 0.01)), `${m.id} starts too early`);
     const v = movesAt(clip({ out: { id: m.id } }), 4 - m.dur * 0.02);
     assert.ok(v.o < 0.2 || Math.min(v.sx, v.sy) < 0.12 || Math.abs(v.x) > 0.6 || Math.abs(v.y) > 0.6 || v.cuts || Math.abs(v.rx || v.ry || 0) > 80, `${m.id} is still there`);
@@ -33,12 +62,12 @@ check('leaving: there at first, gone at the end', () => {
   }
 });
 check('loops go on and never lose the clip; moments end', () => {
-  for (const m of MOVES.loop) {
+  for (const m of ALL_MOVES.loop) {
     const seen = new Set();
     for (let t = 0; t < 4; t += 0.037) { const v = movesAt(clip({ loop: { id: m.id } }), t); for (const x of Object.values(v)) assert.ok(typeof x !== 'number' || Number.isFinite(x), m.id); seen.add(JSON.stringify(v)); }
     assert.ok(seen.size > 1, `${m.id} does nothing`);
   }
-  for (const m of MOVES.hit) {
+  for (const m of ALL_MOVES.hit) {
     assert.ok(still(movesAt(clip({ hit: { id: m.id, delay: 1 } }), 0.9)) && still(movesAt(clip({ hit: { id: m.id, delay: 1 } }), 1 + m.dur + 0.01)), m.id);
     assert.ok(!still(movesAt(clip({ hit: { id: m.id, delay: 1 } }), 1 + m.dur * 0.3)), `${m.id} does nothing`);
     assert.ok(!still(movesAt(clip({ hit: { id: m.id, delay: 1, every: 0.5 } }), 1 + m.dur * 1.3 + 0.5)), `${m.id} does not come again`);

@@ -2,7 +2,7 @@
 // A browser makes the sound (the user's editor, or the hidden one on the server), sends it here
 // (sounds.js), and it becomes media of the project, placed in the same edit: one undo per call.
 import { AI_MUSIC_STYLES, LYRICS_LANGUAGES } from '@framity/shared/studio/aiMusic';
-import { MUSIC, MUSIC_ABOUT, SOUND_CATEGORIES, SOUND_EFFECTS } from '@framity/shared/studio/catalog';
+import { ALL_SOUNDS, ALL_SOUND_CATEGORIES, MUSIC, MUSIC_ABOUT, SOUND_CATEGORIES, SOUND_EFFECTS, soundOf } from '@framity/shared/studio/catalog';
 import { KIT_EXAMPLE, KIT_HELP, MAX_CODE_SOUND, MAX_SOUND_CODE } from '@framity/shared/studio/soundKit';
 import { projectDuration, uid } from '@framity/shared/studio/model';
 import * as ops from '@framity/shared/studio/ops';
@@ -10,7 +10,7 @@ import { HttpError, badRequest } from '../errors.js';
 import { hit } from '../rate-limit.js';
 import { loadProject } from '../studioProjects.js';
 import { ask } from './editorLink.js';
-import { P, num, obj, oneOf, projectId, round, str } from './helpers.js';
+import { P, num, obj, oneOf, projectId, round, searchCatalog, str } from './helpers.js';
 import { storeMany, withRoom } from './mediaTools.js';
 import { startWork } from './serverWork.js';
 import { expectSounds } from './sounds.js';
@@ -19,8 +19,13 @@ const PER_HOUR = 60;
 const MAKE_MS = 4 * 60_000;
 const MAX_SECONDS = 180;
 export const LATEST = 6 * 3600;
-const SFX_IDS = SOUND_EFFECTS.map((s) => s.id), MUSIC_IDS = MUSIC.map(([id]) => id);
+const MUSIC_IDS = MUSIC.map(([id]) => id);
 const SFX_BY_KIND = SOUND_CATEGORIES.map(([cat, name]) => `${name}: ${SOUND_EFFECTS.filter((s) => s.cat === cat).map((s) => s.id).join(', ')}`).join('. ');
+function soundId(id, where) {
+  if (typeof id === 'string' && soundOf(id)) return id;
+  const near = searchCatalog(ALL_SOUNDS, String(id ?? '').replace(/([a-z])([A-Z])/g, '$1 $2').slice(0, 80), 5).map((s) => s.id);
+  throw badRequest(`${where}: there is no sound "${String(id ?? '').slice(0, 60)}". ${near.length ? `Near it: ${near.join(', ')}` : 'list_catalog kind "sound_effects" with search finds them'}`);
+}
 const ROLES = ['sfx', 'music', 'ambience'];
 
 /** Put a sound on an audio track that is free at that time. `prefer`: the track of the sound before it. */
@@ -70,12 +75,12 @@ export const SOUND_TOOLS = [
   {
     name: 'add_sfx',
     title: 'Add sound effects',
-    description: `Sound effects at exact times, for cuts, transitions, titles that land, icons that pop in, clicks and reveals. Send all of them in one call (one undo). align "peak" puts the loudest moment on the time, so a riser ends or a boom hits exactly on a cut. list_catalog kind "sound_effects" says what each suits. ${SFX_BY_KIND}. For a sound that is not in the list use generate_sound; for a file from the internet add_media.`,
+    description: `Sound effects at exact times, for cuts, transitions, titles that land, icons that pop in, clicks and reveals. Send all of them in one call (one undo). align "peak" puts the loudest moment on the time, so a riser ends or a boom hits exactly on a cut. list_catalog kind "sound_effects" says what each suits. ${SFX_BY_KIND}. More than 2,000 others (footsteps, rain, engines, drums, retro games, alarms, chords…): list_catalog kind "sound_effects" with search gives their ids. For a sound that is not there use generate_sound; for a file from the internet add_media.`,
     scope: 'write',
     inputSchema: obj({
       ...P,
       sounds: { type: 'array', minItems: 1, maxItems: 40, items: { type: 'object', properties: {
-        sound: { type: 'string', enum: SFX_IDS }, time: { type: 'number', minimum: 0, description: 'Timeline seconds' },
+        sound: { type: 'string', description: 'The id of a sound: one of the list above, or found with list_catalog sound_effects and search' }, time: { type: 'number', minimum: 0, description: 'Timeline seconds' },
         align: { type: 'string', enum: ['start', 'peak'], description: 'What is on that time: the start of the sound (default) or its loudest moment' }, volume: VOLUME,
       }, required: ['sound', 'time'], additionalProperties: false } },
     }, ['project_id', 'sounds']),
@@ -84,12 +89,12 @@ export const SOUND_TOOLS = [
       if (!Array.isArray(a.sounds) || !a.sounds.length) throw badRequest('sounds must list at least one: [{ "sound": "whoosh", "time": 2 }]');
       if (a.sounds.length > 40) throw badRequest('At most 40 sounds per call');
       const wanted = a.sounds.map((s, i) => ({
-        sound: oneOf(s?.sound, SFX_IDS, `sounds[${i}].sound`), time: num(s.time, `sounds[${i}].time`, { min: 0, max: LATEST }),
+        sound: soundId(s?.sound, `sounds[${i}].sound`), time: num(s.time, `sounds[${i}].time`, { min: 0, max: LATEST }),
         align: s.align === undefined ? 'start' : oneOf(s.align, ['start', 'peak'], `sounds[${i}].align`), volume: volumeOf(s),
       }));
       await loadProject(user.id, id); // it exists, before anything is made
       const kinds = [...new Set(wanted.map((s) => s.sound))]; // the same sound twice is made and stored once
-      const list = kinds.map((sound) => ({ name: SOUND_EFFECTS.find((s) => s.id === sound).name, made: { tool: 'sfx', sound } }));
+      const list = kinds.map((sound) => ({ name: soundOf(sound).name, made: { tool: 'sfx', sound } }));
       return make(user, id, list, (doc, media, peaks) => {
         let prefer;
         const sounds = wanted.map((s) => {
@@ -170,7 +175,8 @@ ${KIT_EXAMPLE}`,
 ];
 
 /** The part of list_catalog about sound. */
+const KIND = new Map(ALL_SOUND_CATEGORIES);
 export const soundCatalog = {
-  sound_effects: () => ({ sound_effects: SOUND_EFFECTS.map(({ id, cat, seconds, about }) => ({ id, category: SOUND_CATEGORIES.find(([c]) => c === cat)[1], seconds, about })), use: 'add_sfx' }),
+  sound_effects: (words) => ({ ...(words ? {} : { more: 'More than 2,000 others: search, with words such as "footsteps gravel", "rain", "old phone"' }), sound_effects: (words ? searchCatalog(ALL_SOUNDS.map((s) => ({ ...s, category: KIND.get(s.cat) })), words) : SOUND_EFFECTS).map(({ id, name, cat, seconds, about }) => ({ id, ...(words ? { name } : {}), category: KIND.get(cat), seconds, about })), use: 'add_sfx' }),
   music_styles: () => ({ music_styles: MUSIC.map(([id, name, bpm]) => ({ id, name, bpm, about: MUSIC_ABOUT[id] })), use: 'add_music', with_ai: { styles: AI_MUSIC_STYLES.map(([id, name, about]) => ({ id, name, about })), sings_in: LYRICS_LANGUAGES.map(([id]) => id), credits: '1 for every 3 seconds', use: 'add_ai_music' } }),
 };

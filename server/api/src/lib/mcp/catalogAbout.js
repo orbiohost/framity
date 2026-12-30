@@ -699,6 +699,42 @@ flangeChorus: a wide, swirling sound
 modulator: a trembling or metallic sound, robots
 tone: a plain tone, beeps
 customShader: your own code (set_custom_shader)
+crossHatch: pen lines crossing in the shadows, a drawn picture
+engraving: wavy lines as on bank notes and old books
+stipple: a picture made of ink dots
+risograph: two ink colours printed slightly apart, posters
+waterColor: watercolour paint on paper
+blueprint: a technical drawing on grid paper
+contourLines: lines of equal brightness, as on a map
+paperCut: layers of cut paper with shadows
+stainedGlass: a church window, colour pieces with lead between
+lowPoly: triangles of flat colour
+hexTiles: a honeycomb of tiles
+toyBricks: built from toy bricks
+crossStitch: embroidered with little crosses
+ledWall: a big screen of lamps, stadium, message board
+flutedGlass: ribbed glass that bends the picture, modern backgrounds
+crystalFacets: broken crystal or ice in front of the picture
+rainGlass: drops running down a window
+underwater: light and waves under water
+liquidChrome: flowing liquid metal
+oilSlick: rainbow colours as on a soap bubble
+hologram: a see-through projected picture with lines, science fiction
+xRay: glowing bones-like picture in one colour
+bokehLights: soft round lights, hearts or stars out of focus
+sparkles: twinkling stars on the bright parts, jewellery, magic
+discoLights: coloured club lights moving over the picture
+aurora: northern lights
+fogDrift: fog, smoke or coloured powder drifting by
+fireRise: flames from below, with sparks
+speedLines: comic lines towards the middle, impact, speed
+starFlight: flying through stars
+confetti: falling paper, petals or leaves, parties and weddings
+codeRain: falling green characters, computers and hackers
+synthGrid: a neon floor grid, eighties
+sliceShift: strips of the picture pushed sideways, glitch
+endlessZoom: the picture inside itself, forever
+shapeFrame: the picture cut to a circle, heart, star, torn paper, film strip or stamp, with a border
 `);
 
 export const SHAPE_ABOUT = lines(`

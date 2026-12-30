@@ -15,7 +15,9 @@ import { drawLensFlare, drawOverlay } from '../engine/draw';
 import { getPlayer } from '../engine/player';
 import { perfProfile } from '../engine/perf';
 import { useStudio } from '../store';
-import { DEFAULT_COLOR } from '../model';
+import { effectLookOf } from '@framity/shared/studio/effectLooks';
+import { applyLook } from '../advanced/presets';
+import { DEFAULT_COLOR, makeClip, valueAt } from '../model';
 import { GL_EFFECTS, effectDefaults } from '../engine/catalog';
 
 export const THUMB_W = 160;
@@ -104,7 +106,7 @@ export function onBaseChange(fn) {
 }
 
 /**
- * Draw one preview: kind is 'effect' | 'filter' | 'overlay'; t is the animation time.
+ * Draw one preview: kind is 'effect' | 'gfx' | 'look' | 'filter' | 'overlay'; t is the animation time.
  * Returns false when the effect's shaders are still being built (phones): ask again in a moment.
  */
 export function renderThumb(ctx, kind, id, t) {
@@ -119,6 +121,8 @@ export function renderThumb(ctx, kind, id, t) {
     else ctx.drawImage(base, 0, 0);
   } else if (kind === 'gfx') {
     done = drawGfx(ctx, id, t) !== false;
+  } else if (kind === 'look') {
+    done = drawLook(ctx, id, t) !== false;
   } else if (kind === 'overlay') {
     ctx.drawImage(base, 0, 0);
     drawOverlay(ctx, id, t, W, H);
@@ -168,6 +172,67 @@ function drawGfx(ctx, type, t) {
   } catch {
     ctx.drawImage(base, 0, 0);
   }
+}
+
+// looks made for cut-out things (words, stickers, shapes) are shown on a word
+const ON_WORDS = new Set(['Text fills', 'Outline & shadow']);
+let word;
+function wordPicture() {
+  if (word) return word;
+  word = document.createElement('canvas');
+  word.width = THUMB_W;
+  word.height = THUMB_H;
+  const g = word.getContext('2d');
+  g.font = '900 54px Inter, system-ui, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = '#ff9d5c';
+  g.fillText('Abc', THUMB_W / 2, THUMB_H / 2 + 3);
+  return word;
+}
+
+// a look as a clip, so its expressions are worked out as on the timeline
+const lookClips = new Map();
+function lookClip(id) {
+  if (!lookClips.has(id)) {
+    const clip = makeClip('image', { start: 0, duration: 600 });
+    applyLook({ clips: [clip] }, [clip.id], effectLookOf(id), { width: 1920, height: 1080 });
+    lookClips.set(id, clip);
+  }
+  return lookClips.get(id);
+}
+
+function drawLook(ctx, id, t) {
+  const look = effectLookOf(id), words = look && ON_WORDS.has(look.cat);
+  if (words) {
+    ctx.fillStyle = '#4a5263';
+    ctx.fillRect(0, 0, THUMB_W, THUMB_H);
+  }
+  const still = words ? wordPicture() : base;
+  if (!phone()) thumbGfx ||= createGfxEngine();
+  const engine = look && (phone() ? gfxEngine() : thumbGfx());
+  if (!engine) return ctx.drawImage(still, 0, 0);
+  const clip = lookClip(id), info = { time: t, unit: THUMB_H / 1080, depth: 8 };
+  // effects that look at other moments (echo, stop motion) have nothing to show on one picture
+  const stack = (clip.gfx || []).map((e) => ({ e, def: GFX_BY_TYPE[e.type] })).filter(({ def }) => def && (def.draw || def.passes || def.mesh) && !def.time && !def.near);
+  if (phone() && stack.some(({ def }) => !def.draw && !engine.ready(def))) return false;
+  let cur = still;
+  try {
+    for (const { e, def } of stack) {
+      const values = Object.fromEntries(Object.entries(e.params).map(([k, v]) => [k, typeof v === 'number' ? valueAt(clip, `gfx.${e.id}.${k}`, t) : v]));
+      const next = document.createElement('canvas');
+      next.width = THUMB_W;
+      next.height = THUMB_H;
+      const g = next.getContext('2d');
+      g.drawImage(def.draw ? cur : engine.run(cur, [{ def, values }], info), 0, 0, THUMB_W, THUMB_H);
+      if (def.draw) def.draw(g, values, info);
+      cur = next;
+    }
+    ctx.drawImage(cur, 0, 0);
+  } catch {
+    ctx.drawImage(still, 0, 0);
+  }
+  return true;
 }
 
 /* ---- one thumbnail per idle moment -------------------------------------------------------- */

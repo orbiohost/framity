@@ -60,7 +60,7 @@ export const COMMANDS = [
   ['zoomIn', 'Zoom in', 'Timeline', ['='], () => S().setZoom(S().zoom * 1.25)],
   ['zoomOut', 'Zoom out', 'Timeline', ['-'], () => S().setZoom(S().zoom / 1.25)],
   ['fit', 'Fit timeline to window', 'Timeline', ['Shift+Z'], send('studio:fit-timeline')],
-  ['snapping', 'Snapping on / off', 'Timeline', ['N'], () => S().setPref('snapping', !S().prefs.snapping), 'basic'],
+  ['snapping', 'Snapping on / off', 'Timeline', ['N'], () => S().toggleSnapping(), 'basic'],
   ['rippleMode', 'Ripple editing on / off', 'Timeline', ['R'], () => S().setPref('ripple', !S().prefs.ripple), 'basic'],
   ['kfShow', 'Keyframes: off / selected clip / all clips', 'Timeline', ['Alt+K'], () => cycleKeyframeView(), 'basic'],
 

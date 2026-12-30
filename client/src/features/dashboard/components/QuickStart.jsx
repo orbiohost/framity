@@ -84,7 +84,7 @@ export function QuickStart({ onUpload }) {
     if (creating) return;
     setCreating(f.aspect);
     try {
-      const doc = newProject({ name: `${f.label} edit`, aspect: f.aspect, resolution: '1080p', fps: 30 });
+      const doc = newProject({ name: `${f.label} edit`, aspect: f.aspect, resolution: '1080p', fps: 30, magnetic: false });
       await db.saveProject(doc);
       router.push(`/studio/${doc.id}`);
     } catch {

@@ -25,7 +25,7 @@ export function CreateMenu({ collapsed, onPick }) {
     setBusy(true);
     try {
       const [{ db }, { newProject }] = await Promise.all([import('@/features/studio/db'), import('@/features/studio/model')]);
-      const doc = newProject({ name: 'New video', aspect: '9:16', resolution: '1080p', fps: 30 });
+      const doc = newProject({ name: 'New video', aspect: '9:16', resolution: '1080p', fps: 30, magnetic: false });
       await db.saveProject(doc);
       onPick?.();
       router.push(`/studio/${doc.id}`);

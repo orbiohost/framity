@@ -1,0 +1,23 @@
+/* LibraryList.jsx: search, favourites, recent and folding groups */
+.lbx { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.lbx .lib-row { margin-bottom: 4px; }
+.lbx-group { min-width: 0; }
+.lbx-head { display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; padding: 0 6px 0 2px; border-radius: 6px; font-size: 12px; font-weight: 600; text-align: left; color: var(--s-dim); }
+.lbx-head:hover:not(:disabled), .lbx-head[aria-expanded='true'] { color: var(--s-text); }
+.lbx-head:hover:not(:disabled) { background: var(--s-hover); }
+.lbx-head:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--s-accent); }
+.lbx-chev { flex-shrink: 0; transition: transform .15s; }
+.lbx-head[aria-expanded='true'] .lbx-chev { transform: rotate(90deg); }
+.lbx-count { margin-left: auto; font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; color: var(--s-faint); }
+.lbx-group > .st-mv-grid, .lbx-group > .st-tpv-grid { padding: 4px 0 8px; }
+/* the Text panel: the list is the whole panel, and its search stays in reach */
+.st-txt > .lbx { padding: 0 10px 10px; }
+.st-txt > .lbx > .lib-row { position: sticky; top: 0; z-index: 5; margin: 0 -10px; padding: 10px; background: var(--s-panel); }
+.st-txt .st-acc { margin: 0 -10px; }
+.st-tpv-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.lbx-more { width: 100%; margin-bottom: 8px; }
+.lbx-none { padding: 14px 4px; font-size: 12px; text-align: center; color: var(--s-faint); }
+.lbx-heart { position: absolute; top: 3px; right: 3px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; color: #fff; background: rgba(0, 0, 0, .5); opacity: 0; transition: opacity .12s; z-index: 1; }
+:hover > .lbx-heart, .lbx-heart[data-on] { opacity: 1; }
+.lbx-heart[data-on] { color: #ff5c7a; }
+@media (pointer: coarse) { .lbx-heart { opacity: .8; width: 28px; height: 28px; } .lbx-head { height: 38px; } }
