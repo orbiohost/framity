@@ -22,50 +22,27 @@ function useReducedMotion() {
   return reduced;
 }
 
-// The admin's clip (Admin -> Customization), filling the phone screen, with sound.
-// Browsers refuse autoplay with sound until the visitor has interacted with the page, so we try
-// with sound, fall back to muted, and switch the sound on at the first click / tap / key press.
-// A speaker button lets the visitor toggle it, and the clip pauses while the hero is off-screen.
+// The admin's clip (Admin -> Customization), filling the phone screen. It starts silent; only the
+// speaker button turns the sound on. It plays while it can be seen and stops when the visitor scrolls
+// on, changes tab or leaves the page (a video taken off the page would go on playing by itself).
 function HeroClip({ src, poster, onFail }) {
   const ref = useRef(null);
-  const [muted, setMuted] = useState(false);
-  const userMuted = useRef(false); // the visitor pressed mute: don't auto-unmute again
+  const [muted, setMuted] = useState(true);
 
   useEffect(() => {
     const v = ref.current;
     if (!v) return undefined;
-    userMuted.current = false;
-
-    const unmuteOnGesture = () => {
-      removeGestureListeners();
-      if (userMuted.current) return;
-      v.muted = false;
-      setMuted(false);
-      v.play().catch(() => {});
-    };
-    const events = ['pointerdown', 'keydown', 'touchend'];
-    const removeGestureListeners = () => events.forEach((e) => document.removeEventListener(e, unmuteOnGesture, true));
-
-    v.muted = false;
-    setMuted(false);
-    v.play().catch(() => {
-      // blocked with sound: play muted for now and unmute on the first interaction
+    let seen = false;
+    const update = () => { if (seen && !document.hidden) v.play().catch(() => {}); else v.pause(); };
+    const io = new IntersectionObserver((list) => { seen = list.at(-1).isIntersecting; update(); }, { threshold: 0.25 });
+    io.observe(v);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      io.disconnect();
+      document.removeEventListener('visibilitychange', update);
+      v.pause();
       v.muted = true;
       setMuted(true);
-      v.play().catch(() => {});
-      events.forEach((e) => document.addEventListener(e, unmuteOnGesture, true));
-    });
-
-    // pause (and silence) while scrolled out of view, resume when back
-    const io = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) v.play().catch(() => {});
-      else v.pause();
-    }, { threshold: 0.25 });
-    io.observe(v);
-
-    return () => {
-      removeGestureListeners();
-      io.disconnect();
     };
   }, [src]);
 
@@ -73,11 +50,9 @@ function HeroClip({ src, poster, onFail }) {
     e.stopPropagation();
     const v = ref.current;
     if (!v) return;
-    const next = !v.muted;
-    v.muted = next;
-    userMuted.current = next;
-    setMuted(next);
-    if (!next) v.play().catch(() => {});
+    v.muted = !muted;
+    setMuted(!muted);
+    if (muted) v.play().catch(() => {});
   };
 
   return (
@@ -87,6 +62,7 @@ function HeroClip({ src, poster, onFail }) {
         key={src}
         src={src}
         poster={poster || undefined}
+        muted={muted}
         loop
         playsInline
         preload="auto"

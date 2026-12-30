@@ -83,7 +83,7 @@ export default function AdminWebsitePage() {
             <div className="space-y-4">
               <Field
                 label="Video link"
-                hint="A direct link to an MP4 or WebM file (R2, Cloudinary, your CDN). YouTube and Instagram page links won't play. Vertical 9:16 clips fit best; it loops, muted until the visitor first taps. Leave empty to show only the animated captions."
+                hint="A direct link to an MP4 or WebM file (R2, Cloudinary, your CDN). YouTube and Instagram page links won't play. Vertical 9:16 clips fit best; it loops without sound, and the visitor can turn the sound on with the speaker button. Leave empty to show only the animated captions."
               >
                 <Input value={site.hero.videoUrl} onChange={set('hero', 'videoUrl')} placeholder="https://…/demo-clip.mp4" />
               </Field>
