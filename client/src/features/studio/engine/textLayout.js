@@ -18,35 +18,65 @@ if (typeof document !== 'undefined' && document.fonts?.addEventListener) {
 }
 
 /**
- * One closed outline per run of non-empty lines, hugging every line's own width.
- * lines: [{ x, w, top, bottom }] (text extents); pad: { top, right, bottom, left }; r: corner radius.
+ * One side of a run of lines, top to bottom: [{ x, t, b }]. Every line's box has its padding above
+ * and below too; where two boxes overlap, the one that sticks out more shows.
+ * out: 1 (right side) or -1 (left side).
  */
-export function fusedOutlines(lines, pad, r) {
+function sideOf(rs, key, out, small) {
+  const ys = [...new Set(rs.flatMap((q) => [q.t, q.b]))].sort((a, b) => a - b);
+  const far = (list) => list.reduce((x, q) => (q[key] * out > x * out ? q[key] : x), list[0][key]);
+  const near = (list) => list.reduce((x, q) => (q[key] * out < x * out ? q[key] : x), list[0][key]);
+  const segs = [];
+  const put = (x, t, b) => {
+    const last = segs[segs.length - 1];
+    if (last && last.x === x) last.b = b;
+    else segs.push({ x, t, b });
+  };
+  for (let i = 1; i < ys.length; i++) {
+    const [t, b] = [ys[i - 1], ys[i]], mid = (t + b) / 2;
+    const here = rs.filter((q) => q.t < mid && q.b > mid);
+    // room between two paragraphs: the shorter line's width joins them
+    const next = here.length ? -1 : rs.findIndex((q) => q.t >= mid);
+    put(here.length ? far(here) : near([rs[next - 1], rs[next]]), t, b);
+  }
+  // a slit between two longer lines looks like a glitch: close it
+  for (let i = segs.length - 2; i > 0; i--) {
+    const [up, q, down] = [segs[i - 1], segs[i], segs[i + 1]];
+    if (!up || !down || q.b - q.t >= small || up.x * out < q.x * out || down.x * out < q.x * out) continue;
+    q.x = near([{ [key]: up.x }, { [key]: down.x }]);
+    if (q.x === down.x) { q.b = down.b; segs.splice(i + 1, 1); }
+    if (q.x === up.x) { up.b = q.b; segs.splice(i, 1); }
+  }
+  return segs;
+}
+
+/**
+ * One closed outline per run of non-empty lines, hugging every line's own width.
+ * lines: [{ x, w, top, bottom }] (text extents); pad: { top, right, bottom, left }; r: corner radius;
+ * lineH: the height of a line of text.
+ */
+export function fusedOutlines(lines, pad, r, lineH) {
   const runs = [];
   let run = null;
   for (const l of lines) {
     if (!(l.w > 0)) { run = null; continue; }
     if (!run) runs.push((run = []));
-    run.push({ l: l.x - pad.left, r: l.x + l.w + pad.right, t: l.top, b: l.bottom });
+    run.push({ l: l.x - pad.left, r: l.x + l.w + pad.right, t: l.top - pad.top, b: l.bottom + pad.bottom });
   }
+  // steps this small look like a glitch: the shorter line gets the longer one's width. (Never more
+  // than a part of the line height: with big round corners every line became as wide as the widest)
+  const step = Math.min(Math.max(2 * r, lineH * 0.1), lineH * 0.3);
   return runs.map((rs) => {
-    rs[0].t -= pad.top;
-    rs[rs.length - 1].b += pad.bottom;
-    // steps too small for two corners look like a glitch: widen the shorter line to match
     for (let pass = 0; pass < rs.length; pass++) for (let i = 1; i < rs.length; i++) {
       const a = rs[i - 1], c = rs[i];
-      if (a.r !== c.r && Math.abs(a.r - c.r) < 2 * r) a.r = c.r = Math.max(a.r, c.r);
-      if (a.l !== c.l && Math.abs(a.l - c.l) < 2 * r) a.l = c.l = Math.min(a.l, c.l);
+      if (a.r !== c.r && Math.abs(a.r - c.r) < step) a.r = c.r = Math.max(a.r, c.r);
+      if (a.l !== c.l && Math.abs(a.l - c.l) < step) a.l = c.l = Math.min(a.l, c.l);
     }
-    const p = [];
-    const add = (x, y) => { // skip points on a straight edge
-      const n = p.length;
-      if (n > 1 && p[n - 1][0] === x && p[n - 2][0] === x) p[n - 1] = [x, y];
-      else p.push([x, y]);
-    };
-    for (const q of rs) { add(q.r, q.t); add(q.r, q.b); }
-    for (const q of [...rs].reverse()) { add(q.l, q.b); add(q.l, q.t); }
-    return p;
+    const right = sideOf(rs, 'r', 1, lineH * 0.3), left = sideOf(rs, 'l', -1, lineH * 0.3);
+    return [
+      ...right.flatMap((q) => [[q.x, q.t], [q.x, q.b]]),
+      ...left.reverse().flatMap((q) => [[q.x, q.b], [q.x, q.t]]),
+    ];
   });
 }
 

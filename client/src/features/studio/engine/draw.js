@@ -782,6 +782,7 @@ function bgPieces(ctx, s, L, { px, X, Y, grow, visible }) {
   // (a line's extent includes the room for its indent / list marker)
   const lineW = (li) => {
     const lead = L.leads[li];
+    if (!L.lines[li].trim() && !L.markers?.[li]) return 0; // only spaces: nothing to put a background behind
     if (!visible) return L.widths[li] + lead;
     const u = units[li], k = visible[li];
     if (k <= 0) return 0;
@@ -801,8 +802,8 @@ function bgPieces(ctx, s, L, { px, X, Y, grow, visible }) {
   const barTop = (li) => (li === 0 ? lines[li].top - P.top : lines[li].top + gap / 2);
   const barBottom = (li) => (li === n - 1 ? lines[li].bottom + P.bottom : lines[li].bottom - gap / 2);
   const rects = [];
-  // fit: the shape runs on through paragraph spacing (each line reaches down to the next)
-  if (mode === 'fit') return { outlines: fusedOutlines(lines.map((q, li) => (li < n - 1 && lines[li + 1].w > 0 ? { ...q, bottom: lines[li + 1].top } : q)), P, (s.bgRadius ?? 12) * px), lines };
+  // fit: one shape around all lines, each with its own width and padding
+  if (mode === 'fit') return { outlines: fusedOutlines(lines, P, (s.bgRadius ?? 12) * px, L.lineH), lines };
   if (mode === 'bars') {
     lines.forEach((q, li) => q.w > 0 && rects.push({ x: q.x - P.left, y: barTop(li), w: q.w + P.left + P.right, h: barBottom(li) - barTop(li) }));
   } else if (mode === 'underline') {
