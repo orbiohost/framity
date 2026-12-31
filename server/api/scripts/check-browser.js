@@ -60,6 +60,8 @@ await check('addresses: private ones are never public, and names that lead there
   assert.ok((await dns.lookup('localhost')).address);
   await assert.rejects(new Promise((resolve, reject) => { lookupPublic(() => new Error('refused'))('localhost', {}, (e, a) => (e ? reject(e) : resolve(a))); }), /refused/);
 });
+// (the first page after Chrome starts can take longer than the time limit on a busy machine)
+await call('/open', { owner: 'a', url: at('/two'), size: 'computer' });
 await check('a page opens: one picture of all of it, without the cookie box', async () => {
   const v = await call('/open', { owner: 'a', url: at('/'), size: 'computer' });
   assert.deepEqual([v.status, v.title, v.width, v.height, v.screen], [200, 'Test shop', 1440, 3000, 900]);

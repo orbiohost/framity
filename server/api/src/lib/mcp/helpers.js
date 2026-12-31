@@ -199,7 +199,7 @@ export function applyClipChanges(doc, clip, a, { fresh = false } = {}) {
   if (a.reverse !== undefined) {
     if (!['video', 'audio'].includes(clip.kind)) throw badRequest('reverse is for video and audio clips');
     if (clip.keyframes?.remap?.length) throw badRequest('This clip has time remapping: play it backwards with keyframe_assistant time_reverse on the property "remap"');
-    clip.reverse = !!a.reverse;
+    ops.setReverse(doc, [clip.id], !!a.reverse);
   }
   if (a.source_in !== undefined) clip.in = num(a.source_in, 'source_in', { min: 0 });
 }

@@ -10,8 +10,15 @@ import { compBox, fitFrame } from './comps.js';
 import { hasHandle } from './motionPath.js';
 import { moveOf } from './moves.js';
 import { setParent } from './layers.js';
+import { keepLinked, partnerOf, placesOf } from './links.js';
 
 const EPS = 1e-4;
+/** Close the gaps of a magnetic track; sounds linked to its clips go along. */
+export function packTrack(doc, trackId) {
+  const was = placesOf(doc);
+  compactTrack(doc, trackId);
+  keepLinked(doc, was);
+}
 const byId = (doc, id) => doc.clips.find((c) => c.id === id);
 
 /**
@@ -175,7 +182,7 @@ export function replaceSource(doc, clipId, media, oldMedia = null) {
     if (fits + EPS < clip.duration) {
       clip.duration = Math.max(0.1, fits);
       const track = trackOf(doc, clip.trackId);
-      if (track?.main && doc.settings?.magnetic) compactTrack(doc, track.id);
+      if (track?.main && doc.settings?.magnetic) packTrack(doc, track.id);
     }
   }
   return true;
@@ -206,6 +213,7 @@ export function remakeSound(doc, clipId, media) {
  * `start` and the track is closed up; elsewhere it goes on the requested track if there is room.
  */
 export function placeClip(doc, clip, { trackId, start = 0 } = {}) {
+  const was = placesOf(doc);
   let track = trackId && trackOf(doc, trackId);
   if (track && !fitsTrack(clip.kind, track)) track = null;
   const type = track?.type || trackTypeFor(clip.kind);
@@ -223,6 +231,7 @@ export function placeClip(doc, clip, { trackId, start = 0 } = {}) {
     clip.start = insertAt < siblings.length ? siblings[insertAt].start - EPS : clipEnd(siblings[siblings.length - 1] || { start: 0, duration: 0 });
     doc.clips.push(clip);
     compactInOrder(doc, track.id, clip.id, insertAt);
+    keepLinked(doc, was);
     return clip;
   }
 
@@ -253,14 +262,18 @@ export function addMediaToTimeline(doc, media, opts = {}) {
  * clips overlapping others on a normal track move to a free track of the same type.
  */
 export function settleClips(doc, ids, orig = {}) {
+  const was = placesOf(doc);
   const moved = ids.map((id) => byId(doc, id)).filter(Boolean);
+  const onMagnet = (c) => doc.settings.magnetic && trackOf(doc, c?.trackId)?.main;
   const touched = new Set([...moved.map((c) => c.trackId), ...Object.values(orig).map((o) => o.trackId).filter(Boolean)]);
   // clips moved together don't push each other off a track, but one that has to change track must
   // not land on another moved clip (ignoring all of them here put two clips on top of each other)
   const waiting = new Set(moved.map((c) => c.id));
   for (const clip of moved) {
     const track = trackOf(doc, clip.trackId);
-    if (!(track?.main && doc.settings.magnetic) && overlaps(doc, clip.trackId, clip.start, clipEnd(clip), [...waiting])) {
+    // (a sound whose picture lands on the magnetic track goes where that one ends up)
+    const waits = clip.kind === 'audio' && was && onMagnet(partnerOf(doc.clips, clip));
+    if (!waits && !(track?.main && doc.settings.magnetic) && overlaps(doc, clip.trackId, clip.start, clipEnd(clip), [...waiting])) {
       clip.trackId = trackWithRoom(doc, track?.type || trackTypeFor(clip.kind), clip.start, clipEnd(clip), clip.trackId, [clip.id]).id;
     }
     waiting.delete(clip.id);
@@ -288,12 +301,14 @@ export function settleClips(doc, ids, orig = {}) {
       t += c.duration;
     }
   }
+  keepLinked(doc, was, ids);
 }
 
 /** Trim one edge to `time` (timeline seconds). Ripple shifts the clips after it on the same track. */
 export function trimClip(doc, id, edge, time, mediaOf, ripple = false) {
   const clip = byId(doc, id);
   if (!clip) return;
+  const was = placesOf(doc);
   const media = mediaOf(clip.mediaId);
   const oldEnd = clipEnd(clip);
   const min = 0.05;
@@ -317,6 +332,7 @@ export function trimClip(doc, id, edge, time, mediaOf, ripple = false) {
   }
   const track = trackOf(doc, clip.trackId);
   if (track?.main && doc.settings.magnetic) compactTrack(doc, clip.trackId);
+  keepLinked(doc, was);
 }
 
 /** Move every clip on `trackId` starting at/after `from` by `delta`. */
@@ -467,12 +483,14 @@ export function deleteClips(doc, ids, ripple = false, at = null) {
   letGo(doc, set, at);
   const removed = doc.clips.filter((c) => set.has(c.id));
   doc.clips = doc.clips.filter((c) => !set.has(c.id));
+  const was = placesOf(doc);
   const tracks = new Set(removed.map((c) => c.trackId));
   if (ripple) {
     // close each removed range on its own track, latest first
     for (const c of removed.sort((a, b) => b.start - a.start)) shiftAfter(doc, c.trackId, clipEnd(c) - 1e-3, -c.duration);
   }
   for (const id of tracks) if (trackOf(doc, id)?.main && doc.settings.magnetic) compactTrack(doc, id);
+  keepLinked(doc, was);
 }
 
 /** Copied layers keep their links to each other (parent, matte, a limb's controller). `ids`: old id -> new id, `on`: the layers to relink. */
@@ -592,11 +610,14 @@ export function makeCompound(doc, ids, name, opts = {}) {
   const tracks = doc.tracks.filter((t) => trackIds.includes(t.id)).map((t) => ({ ...t, main: false }));
   // links to layers left outside the new composition can't follow along
   const inside = new Set(ids);
+  // clips linked to each other in there (a picture and its sound) stay linked
+  const groups = {};
+  for (const c of clips) if (c.groupId) (groups[c.groupId] ||= { n: 0, id: uid('g_') }).n++;
   const nested = {
     duration: end - start,
     tracks,
     clips: clips.map((c) => ({
-      ...structuredClone(c), start: c.start - start, groupId: null,
+      ...structuredClone(c), start: c.start - start, groupId: groups[c.groupId]?.n > 1 ? groups[c.groupId].id : null,
       parentId: inside.has(c.parentId) ? c.parentId : null,
       matte: c.matte && inside.has(c.matte.id) ? c.matte : null,
       ...(c.ik ? { ik: inside.has(c.ik.target) && inside.has(c.parentId) ? c.ik : null } : {}),
@@ -604,7 +625,7 @@ export function makeCompound(doc, ids, name, opts = {}) {
   };
   const onMain = clips.some((c) => trackOf(doc, c.trackId)?.main);
   doc.clips = doc.clips.filter((c) => !ids.includes(c.id));
-  if (onMain && doc.settings.magnetic) compactTrack(doc, mainTrack(doc).id);
+  if (onMain && doc.settings.magnetic) packTrack(doc, mainTrack(doc).id);
   const frame = fitFrame(opts.frame, opts.ref);
   if (frame) Object.assign(nested, { frame, ref: { w: opts.ref.w, h: opts.ref.h } });
   const compound = makeClip('compound', { name: name || 'Pre-comp', duration: end - start, nested, box: compBox(nested) });
@@ -623,7 +644,7 @@ export function breakCompound(doc, id) {
   if (!compound?.nested) return [];
   doc.clips = doc.clips.filter((c) => c.id !== id);
   const ids = [];
-  const trackMap = {};
+  const trackMap = {}, groupMap = {};
   // only what the clip was showing comes out (a clip played at another speed gives all of it)
   const plain = !fitsComp(compound) && (compound.speed || 1) === 1 && !compound.reverse && !compound.freeze && !compound.ramp && !compound.keyframes?.remap?.length;
   const from = plain ? compound.in || 0 : 0;
@@ -633,6 +654,8 @@ export function breakCompound(doc, id) {
     const c = structuredClone(clip);
     c.id = uid('c_');
     c.start = Math.max(0, compound.start + clip.start - from);
+    // (a copy of the pre-comp has the same links inside: they must not join once both are broken up)
+    if (c.groupId) c.groupId = groupMap[c.groupId] ||= uid('g_');
     const existing = trackMap[clip.trackId];
     const track = existing && !overlaps(doc, existing, c.start, clipEnd(c)) ? trackOf(doc, existing) : trackWithRoom(doc, t?.type || trackTypeFor(c.kind), c.start, clipEnd(c));
     trackMap[clip.trackId] = track.id;
@@ -658,15 +681,20 @@ export function freezeFrame(doc, id, time, length = 2) {
   const clip = byId(doc, id);
   if (!clip || clip.kind !== 'video' || time <= clip.start || time >= clipEnd(clip)) return null;
   const at = sourceTimeAt(clip, time - clip.start);
-  const [rightId] = splitAt(doc, time, [id]);
+  // its linked sound is cut there too, and its second half waits as the picture's does
+  const sound = doc.settings?.linkedSelection === false ? null : partnerOf(doc.clips, clip);
+  const rightId = splitAt(doc, time, sound ? [id, sound.id] : [id]).find((x) => byId(doc, x)?.kind === 'video');
   if (!rightId) return null; // (a locked track, or right next to the clip's edge)
   const right = byId(doc, rightId);
+  const was = placesOf(doc);
   shiftAfter(doc, clip.trackId, time - 1e-3, length);
+  keepLinked(doc, was);
   const freeze = structuredClone(right);
   freeze.id = uid('c_');
   freeze.start = time;
   freeze.duration = length;
   freeze.freeze = true;
+  freeze.groupId = null;
   freeze.ramp = null;
   // what was animated stands still where it was at this moment
   for (const [key, frames] of Object.entries(right.keyframes || {})) if (key !== 'remap' && frames.length) setBaseValue(freeze, key, frames[0].v);
@@ -898,14 +926,33 @@ export function pasteKeyframes(doc, id, keyframes, offset = 0) {
 }
 
 export function setSpeed(doc, id, speed, mediaOf) {
-  const clip = propClip(doc, id);
+  const clip = leadOf(doc, id);
   if (!clip) return;
+  const was = placesOf(doc);
   const srcLen = sourceLength(clip);
   clip.speed = Math.max(0.1, Math.min(100, speed));
   if (!clip.freeze) clip.duration = Math.max(0.05, durationForSource(clip, srcLen));
   const max = maxDurationFor(clip, mediaOf(clip.mediaId));
   clip.duration = Math.min(clip.duration, max);
   makeRoom(doc, clip);
+  keepLinked(doc, was);
+}
+
+/** The clip whose speed changes: for a sound linked to its picture, the picture (the sound follows it). */
+function leadOf(doc, id) {
+  const clip = propClip(doc, id);
+  const v = clip?.kind === 'audio' && doc.settings?.linkedSelection !== false && partnerOf(doc.clips, clip);
+  return v && !v.locked && !trackOf(doc, v.trackId)?.locked ? v : clip;
+}
+
+/** Play clips backwards (or forwards again), linked sounds too. */
+export function setReverse(doc, ids, on) {
+  const was = placesOf(doc);
+  for (const id of ids) {
+    const clip = leadOf(doc, id);
+    if (clip) clip.reverse = !!on;
+  }
+  keepLinked(doc, was);
 }
 
 /** A clip got longer: the ones after it on its track move along instead of lying under it. */
@@ -917,12 +964,14 @@ function makeRoom(doc, clip) {
 }
 
 export function setRamp(doc, id, ramp) {
-  const clip = propClip(doc, id);
+  const clip = leadOf(doc, id);
   if (!clip) return;
+  const was = placesOf(doc);
   const srcLen = sourceLength(clip);
   clip.ramp = ramp;
   clip.duration = Math.max(0.05, durationForSource(clip, srcLen));
   makeRoom(doc, clip);
+  keepLinked(doc, was);
 }
 
 /** Remove time ranges [start, end) (timeline seconds) from every unlocked track, closing the gaps. */
@@ -963,7 +1012,7 @@ export function cutRanges(doc, ranges) {
     }
     shiftSubtitles(doc, a, b);
   }
-  for (const t of doc.tracks) if (t.main && doc.settings.magnetic) compactTrack(doc, t.id);
+  for (const t of doc.tracks) if (t.main && doc.settings.magnetic) packTrack(doc, t.id);
 }
 
 /**

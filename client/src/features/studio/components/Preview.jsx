@@ -18,7 +18,7 @@ import { outwards } from '@framity/shared/studio/maskShape';
 import { limbOf } from '@framity/shared/studio/rig';
 import { findItem, itemSpace, itemsAt, movedItems } from '@framity/shared/studio/shapeItems';
 import { anchorToSpot, entryBounds, hasAnchor, snapSpot, writeAnchor } from '../advanced/anchor';
-import { capShift, fontString } from '../engine/draw';
+import { capShift, drawnSize, fontString } from '../engine/draw';
 import { hasDevanagari } from '../engine/textLayout';
 import { DEFAULT_LIST, LIST_ICONS, listMarkers, listOn, markerWidth } from '../engine/textList';
 import { markEmpty, readLines, writeLines } from './textEditDom';
@@ -2299,13 +2299,14 @@ function TextEditBox({ entry, clip, k, unit, onDone }) {
   const s = { ...clip.text, content: wordsAt(clip, lt) };
   const scale = Math.abs(entry.sx ?? 1) || 1;
   const f = unit * scale * k; // design units -> px in this box
-  const px = Math.max(6, s.size * f);
+  const drawn = drawnSize(s);
+  const px = Math.max(6, drawn.size * f);
   // the same nudge the canvas gives all-caps text, so the words don't jump when typing ends
   measureCtx ||= document.createElement('canvas').getContext('2d');
   measureCtx.font = fontString(s, px);
   const capDy = capShift(measureCtx, s, s.uppercase ? s.content.toUpperCase() : s.content);
   const w = Math.max(40, Math.abs(entry.x1 - entry.x0) * scale * k);
-  const h = Math.max(px * (s.lineHeight || 1.15), Math.abs(entry.y1 - entry.y0) * Math.abs(entry.sy ?? 1) * k);
+  const h = Math.max(px * drawn.lineHeight, Math.abs(entry.y1 - entry.y0) * Math.abs(entry.sy ?? 1) * k);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -2359,7 +2360,7 @@ function TextEditBox({ entry, clip, k, unit, onDone }) {
         left: entry.cx * k, top: entry.cy * k, width: w + px * 0.6, minHeight: h + px * 0.3,
         transform: `translate(-50%, -50%) rotate(${entry.rot || 0}rad) translateY(${capDy}px)`,
         // (the line height inside the font: set apart, a change of font would put it back to normal)
-        font: fontString(s, px).replace('px ', `px/${s.lineHeight || 1.15} `), letterSpacing: `${hasDevanagari(s.content) ? 0 : (s.letterSpacing || 0) * f}px`, wordSpacing: `${(s.wordSpacing || 0) * f}px`,
+        font: fontString(s, px).replace('px ', `px/${drawn.lineHeight} `), letterSpacing: `${hasDevanagari(s.content) ? 0 : (s.letterSpacing || 0) * f}px`, wordSpacing: `${(s.wordSpacing || 0) * f}px`,
         textAlign: alignSide(s.align), textTransform: s.uppercase ? 'uppercase' : 'none', color: paintColor(s.color, '#ffffff'),
         ...editLayoutVars(s, f, px),
       }}

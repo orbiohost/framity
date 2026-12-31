@@ -5,6 +5,7 @@
 import { useOpenStudio as useStudio } from '../store';
 import * as ops from '../ops';
 import { clipEnd } from '../model';
+import { keepLinked, partnerOf, placesOf } from '@framity/shared/studio/links';
 
 const S = () => useStudio.getState();
 
@@ -33,18 +34,25 @@ export function sourceEdit(media, marks, how = 'insert') {
     const clip = clipFor(media, marks);
     const onTrack = () => d.clips.filter((c) => c.trackId === track.id).map((c) => c.id);
     const magnetic = track.main && d.settings.magnetic;
+    // (no ids would mean every clip under the playhead, also on the other tracks)
+    const cutAt = (time, ids) => ids.length && ops.splitAt(d, time, ids);
     if (how === 'overwrite') {
       const end = t + clip.duration;
-      ops.splitAt(d, t, onTrack());
-      ops.splitAt(d, end, onTrack());
+      cutAt(t, onTrack());
+      cutAt(end, onTrack());
+      ops.letGo(d, new Set(d.clips.filter((c) => c.trackId === track.id && c.start >= t - 1e-3 && clipEnd(c) <= end + 1e-3).map((c) => c.id)), t);
       d.clips = d.clips.filter((c) => !(c.trackId === track.id && c.start >= t - 1e-3 && clipEnd(c) <= end + 1e-3));
       if (magnetic) {
         // the magnetic track closed the hole: open it again by inserting at the cut
         return ops.placeClip(d, clip, { start: t, trackId: track.id }).id;
       }
     } else {
-      ops.splitAt(d, t, onTrack());
+      // the linked sound of the clip under the playhead is cut with it, and goes along
+      const cut = d.settings.linkedSelection === false ? [] : d.clips.filter((c) => c.trackId === track.id && c.start < t && clipEnd(c) > t).map((c) => partnerOf(d.clips, c)?.id).filter(Boolean);
+      cutAt(t, [...onTrack(), ...cut]);
+      const was = placesOf(d);
       if (!magnetic) ops.shiftAfter(d, track.id, t - 1e-3, clip.duration);
+      keepLinked(d, was);
     }
     return ops.placeClip(d, clip, { start: t, trackId: track.id }).id;
   });

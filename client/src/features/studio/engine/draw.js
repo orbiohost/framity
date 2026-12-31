@@ -454,6 +454,19 @@ function boxLayout(ctx, s, content, px, dev) {
   return { size, ...P, areaW: innerW, areaH: innerH, pad, box: { w: bw * px, h: boxH }, clip: fit === 'none' };
 }
 
+/** The font size (design units) and line height a text is drawn with: a shrink-to-fit box may draw smaller. */
+export function drawnSize(s) {
+  const content = s.uppercase ? s.content.toUpperCase() : s.content;
+  const dev = hasDevanagari(content);
+  if (!s.box || (s.boxFit || 'shrink') !== 'shrink') return { size: s.size, lineHeight: lineHeightOf(s, dev) };
+  const ctx = document.createElement('canvas').getContext('2d');
+  s = withRuns(s, content);
+  setSpacing(ctx, s, dev, 1);
+  const { size } = layoutText(ctx, s, content, 1, dev);
+  resetSpacing(ctx);
+  return { size, lineHeight: lineHeightOf(s, dev) };
+}
+
 /*
  * Layouts are cached: measuring text is the slow part of drawing it, and the answer only changes
  * with the text, its font and size, or when a font finishes loading (fontEpoch).
@@ -650,7 +663,8 @@ export function drawText(ctx, s, t, dur, px, opts = {}) {
 
   const bgMode = s.bgMode || 'block';
   const bgAnim = s.bgAnim && s.bgAnim !== 'none' ? s.bgAnim : null;
-  if (s.background && bgMode === 'block' && !bgAnim) {
+  // (words on a path have no lines to hug: the box around them all, in every style)
+  if (s.background && ((bgMode === 'block' && !bgAnim) || along)) {
     ctx.fillStyle = canvasPaint(ctx, s.bgColor, -box.w / 2, -box.h / 2, box.w, box.h);
     roundRect(ctx, -box.w / 2, -box.h / 2, box.w, box.h, s.bgRadius * px);
     ctx.fill();

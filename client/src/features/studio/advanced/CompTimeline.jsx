@@ -993,7 +993,7 @@ export function CompTimeline({ mobile = false } = {}) {
       ['video', 'image', 'gif', 'audio', 'placeholder'].includes(clip.kind) && ids.length === 1 && { label: 'Replace layer source…', shortcut: 'Alt+drag', onClick: () => edit.replaceMediaPick(clip.id) },
       ['video', 'audio'].includes(clip.kind) && !clip.keyframes?.remap?.length && {
         label: `${clip.reverse ? '✓  ' : ''}Time-Reverse Layer`,
-        onClick: () => commitComp(path, (cd) => cd.clips.filter((c) => ids.includes(c.id) && ['video', 'audio'].includes(c.kind)).forEach((c) => (c.reverse = !clip.reverse))),
+        onClick: () => commitComp(path, (cd) => ops.setReverse(cd, cd.clips.filter((c) => ids.includes(c.id) && ['video', 'audio'].includes(c.kind)).map((c) => c.id), !clip.reverse)),
       },
       clip.keyframes?.remap?.length > 1 && { label: 'Time-Reverse Layer (its time remap)', onClick: () => commitComp(path, (cd) => timeReverse(cd, clip.id, { remap: [] })) },
       ['video', 'audio', 'gif', 'compound'].includes(clip.kind) && {

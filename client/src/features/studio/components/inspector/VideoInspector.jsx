@@ -877,11 +877,11 @@ export function VideoSpeedTab({ clip }) {
   const before = useRef(null);
   const retime = (fn, key) => {
     const now = performance.now();
-    if (!key || before.current?.key !== key || now - before.current.at > 1200) before.current = { key, starts: new Map(S().doc.clips.filter((c) => c.trackId === clip.trackId && c.id !== clip.id).map((c) => [c.id, c.start])) };
+    if (!key || before.current?.key !== key || now - before.current.at > 1200) before.current = { key, starts: new Map(S().doc.clips.filter((c) => c.id !== clip.id).map((c) => [c.id, [c.start, c.trackId]])) };
     before.current.at = now;
     const { starts } = before.current;
     S().commit((d) => {
-      for (const c of d.clips) if (starts.has(c.id)) c.start = starts.get(c.id);
+      for (const c of d.clips) if (starts.has(c.id)) [c.start, c.trackId] = starts.get(c.id);
       fn(d);
     }, key);
   };
@@ -937,7 +937,7 @@ export function VideoSpeedTab({ clip }) {
               </span>
             </div>
             <div className="relative pt-1 pb-4">
-              <input type="range" className="st-range w-full" min={-1} max={2} step={0.001} value={Math.log10(clip.speed)} onChange={(e) => setSpeed(Math.round(Math.pow(10, Number(e.target.value)) * 100) / 100)} onDoubleClick={() => setSpeed(1)} />
+              <input type="range" aria-label="Clip speed" className="st-range w-full" min={-1} max={2} step={0.001} value={Math.log10(clip.speed)} onChange={(e) => setSpeed(Math.round(Math.pow(10, Number(e.target.value)) * 100) / 100)} onDoubleClick={() => setSpeed(1)} />
               {MARKS.map((m) => (
                 <button key={m} type="button" onClick={() => setSpeed(m)} className="absolute text-[11px] -translate-x-1/2 tabular-nums" style={{ left: `${markPos(m)}%`, top: 20, color: clip.speed === m ? 'var(--s-accent-text)' : 'var(--s-faint)' }}>
                   {m}x
@@ -952,7 +952,7 @@ export function VideoSpeedTab({ clip }) {
           <div className="st-card">
             <div className="flex items-center gap-2 px-3 h-10">
               <span className="flex-1 text-[12px] font-semibold">Reverse</span>
-              <Switch label="Reverse" checked={clip.reverse} onChange={(v) => upd(clip, (c) => (c.reverse = v))} />
+              <Switch label="Reverse" checked={clip.reverse} onChange={(v) => S().commit((d) => ops.setReverse(d, [clip.id], v))} />
             </div>
             {clip.kind === 'video' && (
               <div className="flex items-center gap-2 px-3 h-10 border-t" style={{ borderColor: 'var(--s-line)' }}>

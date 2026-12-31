@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { db } from './db';
-import { compactTrack, timelineEnd } from './model';
+import { timelineEnd } from './model';
+import { packTrack } from './ops';
 import { perfProfile } from './engine/perf';
 import { deepEqual, partialDraft, shareRefs, timingOf } from './docRefs';
 import { findClipDeep } from '@framity/shared/studio/ops';
@@ -395,7 +396,7 @@ export const useStudio = create((set, get) => ({
       draft = structuredClone(doc);
       result = fn(draft);
       // the magnetic main track never has gaps or overlaps, whatever the edit did
-      if (draft.settings?.magnetic) for (const t of draft.tracks) if (t.main) compactTrack(draft, t.id);
+      if (draft.settings?.magnetic) for (const t of draft.tracks) if (t.main) packTrack(draft, t.id);
       reflow?.(draft, doc);
       shareRefs(doc, draft);
     }
