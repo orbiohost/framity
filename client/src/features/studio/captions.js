@@ -21,6 +21,7 @@
  */
 import { DEFAULT_STYLE, findTemplate, groupingOptions, regroupSegments, withoutFraming } from '@framity/shared';
 import { lineSpeaker, speakerPalette } from '@framity/shared/studio/speakers';
+import { sourceTimeAt } from '@framity/shared/studio/model';
 import { TRANSCRIPT_KEYS, hasAnyCaptions, mediaClips, throughClip, timelineWords } from '@framity/shared/studio/transcript';
 
 // what is said and when: shared with the API
@@ -102,9 +103,9 @@ export function sourceToTimeline(doc, src) {
   const cap = doc.captions;
   if (!cap?.mediaId) return src;
   let best = null;
-  for (const { clip, offset } of mediaClips(doc.clips, cap.mediaId)) {
+  for (const { clip, offset, from, to } of mediaClips(doc.clips, cap.mediaId)) {
     const t = throughClip(clip, offset, src);
-    if (t !== null && (best === null || t < best)) best = t;
+    if (t !== null && t >= from - 1e-3 && t <= to + 1e-3 && (best === null || t < best)) best = t;
   }
   return best;
 }
@@ -113,13 +114,7 @@ export function sourceToTimeline(doc, src) {
 export function timelineToSource(doc, t) {
   const cap = doc.captions;
   if (!cap?.mediaId) return t;
-  for (const { clip, offset } of mediaClips(doc.clips, cap.mediaId)) {
-    const start = offset + clip.start;
-    if (t >= start && t < start + clip.duration && !clip.ramp) {
-      const local = t - start;
-      return clip.reverse ? clip.in + (clip.duration - local) * clip.speed : clip.in + local * clip.speed;
-    }
-  }
+  for (const { clip, offset, from, to } of mediaClips(doc.clips, cap.mediaId)) if (t >= from && t < to) return sourceTimeAt(clip, t - offset - clip.start);
   return null;
 }
 

@@ -71,24 +71,9 @@ function trimTo(cd, comp, c, edge, time) {
   const min = 1 / 30;
   const end = clipEnd(c);
   if (edge === 'start') {
-    let start = Math.max(0, Math.min(time, end - min));
-    const sourced = ['video', 'audio', 'compound', 'code'].includes(c.kind) && !c.freeze;
-    if (c.kind === 'code') c.code = { ...c.code, len: ops.sceneLength(c) };
-    if (sourced && start < c.start) {
-      const room = c.reverse ? (media ? media.duration - c.in - sourceLength(c) : Infinity) : c.in;
-      start = Math.max(start, c.start - Math.max(0, room) / c.speed);
-    }
-    if (sourced && !c.reverse) c.in = Math.max(0, c.in + (start - c.start) * c.speed);
-    // keyframes are stored from the layer's in point: shift them back so the animation stays
-    // where it was in the comp, as trimming does in After Effects
-    const shift = start - c.start;
-    if (shift) for (const frames of Object.values(c.keyframes || {})) for (const f of frames) f.t -= shift;
-    if (shift) ops.shiftPaint(c, -shift);
-    if (shift && c.markers) c.markers = c.markers.map((m) => ({ ...m, t: m.t - shift }));
-    c.duration = end - start;
-    c.start = start;
+    ops.trimStart(c, Math.max(0, Math.min(time, end - min)), media);
   } else {
-    c.duration = Math.max(min, Math.min(ops.maxDurationFor(c, media), time - c.start));
+    ops.trimEnd(c, Math.max(min, Math.min(ops.maxDurationFor(c, media), time - c.start)));
   }
 }
 

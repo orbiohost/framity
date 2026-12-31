@@ -3,8 +3,8 @@
  * document and records undo history around each call), so they stay simple and testable.
  */
 import {
-  clipEnd, clipsOnTrack, compactTrack, durationForSource, fitsComp, fitsTrack, groupOf, linkedOf, MAIN_KINDS, mainTrack, makeClip, makeTrack,
-  joinScale, keyOnPath, newEase, rawValueAt, scaleSplit, setBaseValue, sourceLength, sourceTimeAt, splitScale, trackKind, trackTypeFor, uid, valueAt,
+  clipEnd, clipsOnTrack, compactTrack, cutEase, cutRamp, durationForSource, fitsComp, fitsTrack, groupOf, linkedOf, MAIN_KINDS, mainTrack, makeClip, makeTrack,
+  joinScale, keyOnPath, newEase, rampAt, rampPoints, rawValueAt, scaleSplit, setBaseValue, sourceLength, sourceTimeAt, splitScale, trackKind, trackTypeFor, uid, valueAt,
 } from './model.js';
 import { compBox, fitFrame } from './comps.js';
 import { hasHandle } from './motionPath.js';
@@ -40,7 +40,49 @@ export const sceneLength = (clip) => clip.code?.len || (clip.in || 0) + clip.dur
 export function maxDurationFor(clip, media) {
   if (!media || !['video', 'audio'].includes(clip.kind) || clip.freeze) return Infinity;
   const available = clip.reverse ? clip.in + sourceLength(clip) : media.duration - clip.in;
+  // a speed curve isn't stretched: past its end the clip goes on at the speed it has there
+  if (clip.ramp && !clip.keyframes?.remap?.length) return Math.max(0.05, clip.duration + (available - sourceLength(clip)) / edgeRate(clip, 1));
   return durationForSource(clip, Math.max(0.05, available));
+}
+
+/** Source seconds per second at the start (0) or end (1) of a clip. */
+const edgeRate = (clip, u) => (clip.speed || 1) * (rampPoints(clip) ? rampAt(rampPoints(clip), u) : 1);
+
+const SOURCED = ['video', 'audio', 'compound', 'code'];
+const timed = (clip) => SOURCED.includes(clip.kind) && !clip.freeze;
+
+/**
+ * Move a clip's start to `start`, its end stays: picture, speed curve, keyframes, paint and markers
+ * stay where they are on the timeline. It goes no further back than the source has footage.
+ */
+export function trimStart(clip, start, media) {
+  const end = clipEnd(clip), remap = !!clip.keyframes?.remap?.length;
+  if (clip.kind === 'code') clip.code = { ...clip.code, len: sceneLength(clip) };
+  if (timed(clip) && start < clip.start) {
+    const room = clip.reverse ? (media ? media.duration - clip.in - sourceLength(clip) : Infinity) : clip.in;
+    start = Math.max(start, clip.start - Math.max(0, room) / edgeRate(clip, 0));
+  }
+  const shift = start - clip.start;
+  if (!shift) return;
+  if (timed(clip) && !clip.reverse) {
+    const by = remap || !clip.ramp ? shift * clip.speed : shift < 0 ? shift * edgeRate(clip, 0) : sourceTimeAt(clip, shift) - clip.in;
+    clip.in = Math.max(0, clip.in + by);
+  }
+  cutRamp(clip, shift / clip.duration, 1);
+  for (const frames of Object.values(clip.keyframes || {})) for (const f of frames) f.t -= shift;
+  shiftPaint(clip, -shift);
+  if (clip.markers) clip.markers = clip.markers.map((m) => ({ ...m, t: m.t - shift }));
+  clip.start = start;
+  clip.duration = end - start;
+}
+
+/** Give a clip another length, its start stays: what it already shows doesn't change. */
+export function trimEnd(clip, duration) {
+  const before = sourceLength(clip);
+  cutRamp(clip, 0, duration / clip.duration);
+  clip.duration = duration;
+  // reversed: it plays from the end of its source range, so the range gives or takes at its beginning
+  if (clip.reverse && timed(clip) && !clip.keyframes?.remap?.length) clip.in = Math.max(0, clip.in + before - sourceLength(clip));
 }
 
 export function overlaps(doc, trackId, start, end, ignore = []) {
@@ -262,31 +304,14 @@ export function trimClip(doc, id, edge, time, mediaOf, ripple = false) {
   const nextStart = Math.min(Infinity, ...others.filter((c) => c.start >= oldEnd - EPS).map((c) => c.start));
   if (edge === 'start') {
     // clamp first, then move the source in-point by exactly what the edge moved, so picture and edge stay in sync
-    let newStart = Math.max(prevEnd, Math.min(time, oldEnd - min));
-    const sourced = ['video', 'audio', 'compound', 'code'].includes(clip.kind) && !clip.freeze;
-    if (clip.kind === 'code') clip.code = { ...clip.code, len: sceneLength(clip) };
-    if (sourced && newStart < clip.start) {
-      // extending: no further back than the source has footage
-      const room = clip.reverse ? (media ? media.duration - clip.in - sourceLength(clip) : Infinity) : clip.in;
-      newStart = Math.max(newStart, clip.start - Math.max(0, room) / clip.speed);
-    }
-    if (sourced && !clip.reverse) clip.in = Math.max(0, clip.in + (newStart - clip.start) * clip.speed);
-    // keyframes, paint and markers are stored from the clip's start: they stay on their picture
-    const shift = newStart - clip.start;
-    if (shift) {
-      for (const frames of Object.values(clip.keyframes || {})) for (const f of frames) f.t -= shift;
-      shiftPaint(clip, -shift);
-      if (clip.markers) clip.markers = clip.markers.map((m) => ({ ...m, t: m.t - shift }));
-    }
-    clip.start = newStart;
-    clip.duration = oldEnd - newStart;
+    trimStart(clip, Math.max(prevEnd, Math.min(time, oldEnd - min)), media);
     // start trims never move the later clips; the magnetic track is re-packed below
   } else {
     // ripple pushes the later clips along, so only a plain trim stops at the next clip
     const max = Math.min(maxDurationFor(clip, media), ripple ? Infinity : nextStart - clip.start);
     const duration = Math.max(min, Math.min(max, time - clip.start));
     const delta = duration - clip.duration;
-    clip.duration = duration;
+    trimEnd(clip, duration);
     if (ripple) shiftAfter(doc, clip.trackId, oldEnd - 1e-3, delta, id);
   }
   const track = trackOf(doc, clip.trackId);
@@ -299,11 +324,14 @@ export function shiftAfter(doc, trackId, from, delta, exceptId) {
   for (const c of doc.clips) if (c.trackId === trackId && c.id !== exceptId && c.start >= from) c.start = Math.max(0, c.start + delta);
 }
 
+/** A cut this close to a clip's edge isn't made: it would leave a sliver. */
+export const CUT_EDGE = 0.02;
+
 /** Cut clips at `time`. With no ids, every unlocked clip under the playhead is cut. */
 export function splitAt(doc, time, ids) {
   const locked = new Set(doc.tracks.filter((t) => t.locked).map((t) => t.id));
   const targets = doc.clips.filter(
-    (c) => (!ids?.length || ids.includes(c.id)) && !locked.has(c.trackId) && c.start + 0.02 < time && clipEnd(c) - 0.02 > time,
+    (c) => (!ids?.length || ids.includes(c.id)) && !locked.has(c.trackId) && c.start + CUT_EDGE < time && clipEnd(c) - CUT_EDGE > time,
   );
   const created = [];
   for (const clip of targets) {
@@ -320,28 +348,30 @@ export function splitAt(doc, time, ids) {
     }
     // a code scene: both halves go on playing the scene at the length it had
     if (clip.kind === 'code') clip.code = right.code = { ...clip.code, len: sceneLength(clip) };
-    if (['video', 'audio', 'compound', 'code'].includes(clip.kind) && !clip.freeze && !clip.ramp) {
-      if (clip.reverse) {
-        // reversed: the left part plays the end of the source range
-        const len = sourceLength(clip);
-        const leftLen = local * clip.speed;
-        right.in = clip.in;
-        clip.in = clip.in + (len - leftLen);
-      } else right.in = clip.in + local * clip.speed;
-    } else if (clip.ramp) {
-      right.ramp = null;
-      right.in = valueSource(clip, local);
-      clip.ramp = null;
-    }
+    if (timed(clip) && !clip.keyframes?.remap?.length && !clip.whole) {
+      const at = clip.ramp || clip.reverse ? sourceTimeAt(clip, local) : clip.in + local * clip.speed;
+      // reversed: the left part plays the end of the source range
+      if (clip.reverse) clip.in = at;
+      else right.in = at;
+    } else if (clip.whole) right.in = clip.in + local;
+    // each half keeps its part of a speed curve
+    cutRamp(right, local / clip.duration, 1);
+    cutRamp(clip, 0, local / clip.duration);
     // keyframes are split between the halves
     const kfLeft = {};
     const kfRight = {};
     keyOnPath(clip, 'x', local, 'linear'); // a cut through a curved path keeps its line
     for (const [key, frames] of Object.entries(clip.keyframes || {})) {
       const v = valueAt(clip, key, local);
-      const on = frames.find((f) => hasHandle(f) && Math.abs(f.t - local) < 1e-4);
-      kfLeft[key] = [...frames.filter((f) => f.t < local && f !== on), { t: local, v, ease: 'linear', ...(on ? { si: on.si, asp: on.asp } : {}) }];
-      kfRight[key] = [{ t: 0, v, ease: on?.ease ?? 'linear', ...(on ? { so: on.so, asp: on.asp } : {}) }, ...frames.filter((f) => f.t > local && f !== on).map((f) => ({ ...f, t: f.t - local }))];
+      const here = frames.find((f) => Math.abs(f.t - local) < 1e-4);
+      const on = here && hasHandle(here) ? here : null;
+      const before = frames.filter((f) => f.t < local && f !== here), after = frames.filter((f) => f.t > local && f !== here).map((f) => ({ ...f, t: f.t - local }));
+      // cut in the middle of a move: each half goes on easing as the whole did
+      const from = before[before.length - 1], to = after[0];
+      const parts = !here && from && to && !from.rove && !to.rove ? cutEase(from.ease, (local - from.t) / (to.t + local - from.t)) : null;
+      if (parts) before[before.length - 1] = { ...from, ease: parts[0] };
+      kfLeft[key] = [...before, { t: local, v, ease: 'linear', ...(on ? { si: on.si, asp: on.asp } : {}) }];
+      kfRight[key] = [{ t: 0, v, ease: here?.ease ?? parts?.[1] ?? 'linear', ...(on ? { so: on.so, asp: on.asp } : {}) }, ...after];
     }
     clip.keyframes = kfLeft;
     right.keyframes = kfRight;
@@ -390,12 +420,6 @@ const setMoves = (clip, moves) => {
 /** Paint strokes appear at a time of their own in the layer: move them when its in point moves. */
 export function shiftPaint(clip, dt) {
   if (clip.paint?.strokes) clip.paint = { ...clip.paint, strokes: clip.paint.strokes.map((s) => ({ ...s, t0: (s.t0 || 0) + dt })) };
-}
-
-function valueSource(clip, local) {
-  // source time at a local position for ramped clips (sourceTimeAt without importing a cycle)
-  const ratio = local / clip.duration;
-  return clip.in + sourceLength(clip) * ratio;
 }
 
 export function deleteClips(doc, ids, ripple = false) {
@@ -867,9 +891,16 @@ export function cutRanges(doc, ranges) {
     if (b - a < 0.02) continue;
     splitAt(doc, a);
     splitAt(doc, b);
-    const inside = doc.clips.filter((c) => !locked.has(c.trackId) && c.start >= a - 1e-3 && clipEnd(c) <= b + 1e-3).map((c) => c.id);
+    // (an edge next to a or b wasn't cut there: it counts as on it)
+    const near = CUT_EDGE + 1e-3;
+    const inside = doc.clips.filter((c) => !locked.has(c.trackId) && c.start >= a - near && clipEnd(c) <= b + near).map((c) => c.id);
     doc.clips = doc.clips.filter((c) => !inside.includes(c.id));
-    for (const c of doc.clips) if (!locked.has(c.trackId) && c.start >= b - 1e-3) c.start = Math.max(0, c.start - (b - a));
+    for (const c of doc.clips) if (!locked.has(c.trackId) && c.start < a - near && clipEnd(c) > a && clipEnd(c) <= a + near) trimEnd(c, a - c.start);
+    for (const c of doc.clips) {
+      if (locked.has(c.trackId) || c.start < b - near) continue;
+      if (c.start < b) trimStart(c, b);
+      c.start = Math.max(0, c.start - (b - a));
+    }
     for (const m of doc.markers) if (m.time >= b) m.time -= b - a;
     shiftSubtitles(doc, a, b);
   }

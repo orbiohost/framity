@@ -446,6 +446,74 @@ function curveAt(points, u) {
   return Math.pow(10, y);
 }
 
+/** A Bezier (x0..y3 as in curveSegment) cut at x: the control points of its two parts. */
+function cutBezier([x0, y0, x1, y1, x2, y2, x3, y3], x) {
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 40; i++) {
+    const t = (lo + hi) / 2;
+    if (bez(x0, x1, x2, x3, t) < x) lo = t;
+    else hi = t;
+  }
+  const t = (lo + hi) / 2, mix = (a, b) => a + (b - a) * t;
+  const ax = mix(x0, x1), ay = mix(y0, y1), bx = mix(x1, x2), by = mix(y1, y2), cx = mix(x2, x3), cy = mix(y2, y3);
+  const dx = mix(ax, bx), dy = mix(ay, by), ex = mix(bx, cx), ey = mix(by, cy), mx = mix(dx, ex), my = mix(dy, ey);
+  return [[x0, y0, ax, ay, dx, dy, mx, my], [mx, my, ex, ey, cx, cy, x3, y3]];
+}
+
+/**
+ * The part of a speed curve between positions a and b of its clip, as the curve of a clip of just that
+ * part: it plays the same. Before 0 and after 1 the speed at that end goes on.
+ */
+export function cutCurve(points, a, b) {
+  if (!isCurveV2(points)) {
+    // an old curve keeps its own maths: its smooth parts become short straight ones
+    const list = [[a, rampAt(points, a), a < points[0][0] ? 'hold' : 'linear']];
+    points.forEach(([u, s, mode], i) => {
+      const next = points[i + 1];
+      if (u <= a + 1e-6 && next && next[0] > a + 1e-6 && mode === 'hold') list[0] = [a, s, 'hold'];
+      if (u > a + 1e-6 && u < b - 1e-6) list.push([u, s, mode === 'hold' ? 'hold' : 'linear']);
+      if (next && mode !== 'hold' && mode !== 'linear' && next[1] !== s) for (let k = 1; k < 16; k++) {
+        const at = u + ((next[0] - u) * k) / 16;
+        if (at > a + 1e-6 && at < b - 1e-6) list.push([at, rampAt(points, at), 'linear']);
+      }
+    });
+    list.push([b, rampAt(points, b), 'linear']);
+    return list.map(([u, s, mode]) => [(u - a) / Math.max(1e-6, b - a), s, mode]);
+  }
+  const src = toCurveV2(points), handles = curveHandles(src);
+  let list = src.map((p, i) => ({ u: p.u, s: p.s, k: p.k === 'hold' ? 'hold' : 'free', si: handles[i].mi, so: handles[i].mo, ii: handles[i].ii, io: handles[i].io }));
+  const slope = (x0, y0, x1, y1) => (y1 - y0) / Math.max(1e-9, x1 - x0);
+  for (const u of [a, b]) {
+    const i = list.findIndex((p, k) => k < list.length - 1 && u > p.u + 1e-6 && u < list[k + 1].u - 1e-6);
+    if (i < 0) continue;
+    const p = list[i], q = list[i + 1];
+    if (p.k === 'hold') {
+      list.splice(i + 1, 0, { ...p, u });
+      continue;
+    }
+    const hs = list.map((x) => ({ mi: x.si, mo: x.so, ii: x.ii, io: x.io }));
+    const [l, r] = cutBezier(curveSegment(list, hs, i), u);
+    list[i] = { ...p, so: slope(l[0], l[1], l[2], l[3]), io: (l[2] - l[0]) / (l[6] - l[0]) };
+    list[i + 1] = { ...q, si: slope(r[4], r[5], r[6], r[7]), ii: (r[6] - r[4]) / (r[6] - r[0]) };
+    list.splice(i + 1, 0, { u, s: Math.pow(10, l[7]), k: 'free', si: slope(l[4], l[5], l[6], l[7]), ii: (l[6] - l[4]) / (l[6] - l[0]), so: slope(r[0], r[1], r[2], r[3]), io: (r[2] - r[0]) / (r[6] - r[0]) });
+  }
+  const len = Math.max(1e-6, b - a), first = list[0], last = list[list.length - 1];
+  if (a < first.u - 1e-6) list.unshift({ u: a, s: first.s, k: 'hold' });
+  if (b > last.u + 1e-6) {
+    list[list.length - 1] = { ...last, k: 'hold' };
+    list.push({ u: b, s: last.s, k: 'ease' });
+  }
+  list = list.filter((p) => p.u >= a - 1e-6 && p.u <= b + 1e-6);
+  if (!list.length) return src;
+  return list.map((p) => ({ ...p, u: Math.max(0, Math.min(1, (p.u - a) / len)), ...(p.si !== undefined ? { si: p.si * len, so: p.so * len } : {}) }));
+}
+
+/** Keep only the part a..b (see cutCurve) of a clip's speed curve; without one nothing happens. */
+export function cutRamp(clip, a, b) {
+  const points = rampPoints(clip);
+  if (points) clip.ramp = { ...(isCurveV2(points) ? { v: 2 } : {}), points: cutCurve(points, a, b) };
+}
+
 /** Speed multiplier of a curve at clip position u (0..1). */
 export function rampAt(points, u) {
   if (isCurveV2(points)) return curveAt(points, u);
@@ -854,6 +922,18 @@ export function ease(name, k, seconds) {
   if (curve === null) return 0; // hold
   if (!curve) return k;
   return bezier(curve[0], curve[1], curve[2], curve[3], k);
+}
+
+/** An easing cut at k (0..1): the easings of its two parts. null when it has no such parts (elastic, a flat half). */
+export function cutEase(name, k) {
+  if (isPhysicsEase(name)) return null;
+  const curve = Array.isArray(name) ? name : EASINGS[name || 'linear'];
+  if (curve === null) return ['hold', 'hold'];
+  if (!curve || name === 'linear' || !name) return ['linear', 'linear'];
+  const [l, r] = cutBezier([0, 0, curve[0], curve[1], curve[2], curve[3], 1, 1], k);
+  const part = ([x0, y0, x1, y1, x2, y2, x3, y3]) => (Math.abs(y3 - y0) < 1e-6 ? null : [(x1 - x0) / (x3 - x0), (y1 - y0) / (y3 - y0), (x2 - x0) / (x3 - x0), (y2 - y0) / (y3 - y0)]);
+  const parts = [part(l), part(r)];
+  return parts[0] || parts[1] ? parts.map((p) => p || 'linear') : null;
 }
 
 // expressions (engine/expressions.js) plug in here, so every animatable property can have one

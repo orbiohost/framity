@@ -1,7 +1,7 @@
 // What is said in a project and when, in timeline time. Transcripts belong to media files (times are
 // seconds in the file), so they follow every clip of that file: see client captions.js for how the
 // captions are stored. Used by the editor and by the API (an AI assistant cutting by the words).
-import { clipEnd } from './model.js';
+import { clipEnd, sourceTimeAt } from './model.js';
 import { cutRanges } from './ops.js';
 
 export const TRANSCRIPT_KEYS = ['mediaId', 'segments', 'language', 'engine', 'capflowProjectId'];
@@ -19,11 +19,16 @@ export const hasAnyCaptions = (cap) => transcripts(cap).length > 0;
 /** The transcript of a media item (or null). */
 export const transcriptOf = (cap, mediaId) => transcripts(cap).find((t) => t.mediaId === mediaId) || null;
 
-/** Clips that play the caption media, with their nesting offset (compound clips included). */
-export function mediaClips(clips, mediaId, offset = 0, out = []) {
+/**
+ * Clips that play the caption media, with their nesting offset (compound clips included) and the part of
+ * the timeline they show in: a trimmed pre-comp hides what lies outside it.
+ */
+export function mediaClips(clips, mediaId, offset = 0, out = [], from = -Infinity, to = Infinity) {
   for (const c of clips) {
-    if (c.kind === 'compound' && c.nested) mediaClips(c.nested.clips, mediaId, offset + c.start - c.in, out);
-    else if (c.mediaId === mediaId && (c.kind === 'video' || c.kind === 'audio') && !c.freeze) out.push({ clip: c, offset });
+    const a = Math.max(from, offset + c.start), b = Math.min(to, offset + clipEnd(c));
+    if (b <= a) continue;
+    if (c.kind === 'compound' && c.nested) mediaClips(c.nested.clips, mediaId, offset + c.start - c.in, out, a, b);
+    else if (c.mediaId === mediaId && (c.kind === 'video' || c.kind === 'audio') && !c.freeze) out.push({ clip: c, offset, from: a, to: b });
   }
   return out;
 }
@@ -31,7 +36,27 @@ export function mediaClips(clips, mediaId, offset = 0, out = []) {
 /** Source time -> timeline time through one clip (null when the clip doesn't show it). */
 export function throughClip(clip, offset, src) {
   const len = clip.duration * clip.speed;
-  if (clip.ramp) return null;
+  const remap = clip.keyframes?.remap;
+  if (clip.ramp || remap?.length) {
+    // the speed changes on the way: look for the moment that shows it (the first, when time runs back and forth)
+    const stops = [0, ...(remap || []).map((f) => f.t).filter((t) => t > 0 && t < clip.duration), clip.duration];
+    let a = 0, va = sourceTimeAt(clip, 0);
+    for (const b of stops.slice(1)) {
+      const vb = sourceTimeAt(clip, b);
+      if (Math.abs(vb - va) > 1e-6 && src >= Math.min(va, vb) - 1e-3 && src <= Math.max(va, vb) + 1e-3) {
+        let lo = a, hi = b;
+        for (let i = 0; i < 24; i++) {
+          const mid = (lo + hi) / 2;
+          if (sourceTimeAt(clip, mid) < src === vb > va) lo = mid;
+          else hi = mid;
+        }
+        return offset + clip.start + (lo + hi) / 2;
+      }
+      a = b;
+      va = vb;
+    }
+    return null;
+  }
   if (clip.reverse) {
     if (src < clip.in || src > clip.in + len) return null;
     return offset + clip.start + (clip.in + len - src) / clip.speed;
@@ -58,14 +83,13 @@ export function timelineWords(doc) {
 
 function collectWords(doc, tr, tracks, seen, words) {
   const clips = mediaClips(doc.clips, tr.mediaId);
-  for (const { clip, offset } of clips) {
+  for (const { clip, offset, from, to: end } of clips) {
     const track = tracks.get(clip.trackId);
     if (track?.hidden && track.type !== 'audio') continue;
-    const end = offset + clipEnd(clip);
     for (const s of tr.segments) {
       for (const w of s.words || []) {
         const a = throughClip(clip, offset, w.start);
-        if (a === null || a >= end - 0.01) continue;
+        if (a === null || a >= end - 0.01 || a < from - 0.01) continue;
         const b0 = throughClip(clip, offset, w.end);
         const b = Math.min(end, b0 ?? end);
         const key = `${Math.round(a * 100)}:${w.word}`;
@@ -91,12 +115,11 @@ function mapSegments(doc, tr, out) {
   // each transcript line, mapped through every clip that shows it
   const clips = mediaClips(doc.clips, tr.mediaId);
   for (const s of tr.segments) {
-    for (const { clip, offset } of clips) {
-      const end = offset + clipEnd(clip);
+    for (const { clip, offset, from, to: end } of clips) {
       const mapped = [];
       for (const w of s.words || []) {
         const a = throughClip(clip, offset, w.start);
-        if (a === null || a >= end - 0.01) continue;
+        if (a === null || a >= end - 0.01 || a < from - 0.01) continue;
         const b = Math.min(end, throughClip(clip, offset, w.end) ?? end);
         mapped.push({ ...w, start: Math.min(a, b), end: Math.max(a, b) });
       }

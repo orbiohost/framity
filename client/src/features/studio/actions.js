@@ -217,8 +217,14 @@ export const edit = {
     if (edit.copy()) edit.delete(false);
   },
   paste: () => {
-    const clips = S().clipboard;
-    if (!clips?.length) return;
+    const { doc, compPath, clipboard } = S();
+    if (!clipboard?.length) return;
+    // a pre-comp can't go inside itself, as when it is added from the Media panel
+    const open = compAt(doc, compPath).chain.map((x) => x.compId).filter(Boolean);
+    const loops = (list) => list.some((c) => c.kind === 'compound' && (open.includes(c.compId) || open.some((id) => c.compId && compHolds(doc, c.compId, id)) || loops(c.nested?.clips || [])));
+    const clips = clipboard.filter((c) => !loops([c]));
+    if (clips.length < clipboard.length) S().notify(`“${clipboard.find((c) => !clips.includes(c)).name || 'This pre-comp'}” can’t go inside itself`, 'error');
+    if (!clips.length) return;
     const ids = S().commit((d) => ops.pasteClips(d, clips, S().time));
     S().select(ids);
   },
@@ -416,8 +422,9 @@ export const edit = {
     S().commit((d) => {
       ops.splitAt(d, w.start);
       ops.splitAt(d, w.end);
+      const near = ops.CUT_EDGE + 1e-3; // (an edge this near wasn't cut)
       const locked = new Set(d.tracks.filter((t) => t.locked).map((t) => t.id));
-      d.clips = d.clips.filter((c) => locked.has(c.trackId) || !(c.start >= w.start - 1e-3 && clipEnd(c) <= w.end + 1e-3));
+      d.clips = d.clips.filter((c) => locked.has(c.trackId) || !(c.start >= w.start - near && clipEnd(c) <= w.end + near));
     });
     S().select([]);
   },
