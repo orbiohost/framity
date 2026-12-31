@@ -8,10 +8,11 @@ import { openScope, useOpenStudio, useStudio, workRange } from '../store';
 import { frameSize, projectDuration } from '../model';
 import { compAt, compFrame } from '@framity/shared/studio/comps';
 import { ensureAssets, registerFonts } from './assets';
-import { AudioPlayer, mixOnlyChange } from './audio';
+import { AudioPlayer, audibleClips, mixOnlyChange } from './audio';
+import { timelineSound } from './soundSession';
 import { Compositor } from './compositor';
 import { cachedFrame, invalidateEdit, invalidateMediaFrames, reportRenderCost } from './ramPreview';
-import { onMediaArrived, onSequenceFrame } from '../media';
+import { onMediaArrived, onSequenceFrame, soundUnread } from '../media';
 import { on3DReady } from './three/scene3d';
 import { onTransitionReady, prepareTransitions } from './gpuTransitions';
 import { useViewerTools } from '../viewerTools';
@@ -34,6 +35,13 @@ const TIER_RANK = { low: 0, medium: 1, high: 2, ultra: 3 };
 export const usePreviewCanvas = create(() => ({ key: 0, trouble: false }));
 const KEPT_SIDE = 640; // the last good picture is held at this size, in case the canvas loses it
 
+/** Could this change be heard? Saving a thumbnail or a light copy's progress can't, and a restart is a small gap. */
+function soundChanged(prev, doc) {
+  const { media: a, thumb: _t, updatedAt: _u, name: _n, ...x } = prev, { media: b, thumb: _t2, updatedAt: _u2, name: _n2, ...y } = doc;
+  if (Object.keys({ ...x, ...y }).some((k) => x[k] !== y[k])) return true;
+  return a !== b && (a.length !== b.length || a.some((m, i) => m.id !== b[i].id || m.hasAudio !== b[i].hasAudio || m.content !== b[i].content || (m.proxy !== b[i].proxy && soundUnread(m.id))));
+}
+
 let current = null;
 export const getPlayer = () => current;
 
@@ -41,7 +49,7 @@ export class Player {
   constructor(canvas) {
     this.attach(canvas);
     this.frames = new PreviewFrames(() => this.invalidate());
-    this.audio = new AudioPlayer();
+    this.audio = new AudioPlayer(() => this.checkSound());
     this.compositor = new Compositor({
       fx: getFx(),
       fxFactory: getFx,
@@ -156,7 +164,11 @@ export class Player {
       this.invalidate();
     };
     // back from another app or tab: phones may have emptied the canvas meanwhile
-    this.onBack = () => !document.hidden && this.invalidate();
+    this.onBack = () => {
+      if (document.hidden) return;
+      this.invalidate();
+      this.checkSound();
+    };
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', this.onBack);
       window.addEventListener('pageshow', this.onBack);
@@ -182,7 +194,7 @@ export class Player {
     this.offAi?.();
     this.offSound?.();
     this.offArrived?.();
-    this.audio.stop();
+    this.audio.close();
     for (const c of this.sides || []) c?.dispose?.();
     this.frames.destroy();
     this.dprQuery?.removeEventListener?.('change', this.onDpr);
@@ -322,7 +334,7 @@ export class Player {
     // a fader or pan moved: the live mix follows at once, no restart (and no frame to redraw)
     if (prev && mixOnlyChange(prev, doc)) return this.audio.applyMix(doc);
     this.frames.jumped();
-    if (prev && useStudio.getState().playing) this.restartAudioSoon(150);
+    if (prev && useStudio.getState().playing && soundChanged(prev, doc)) this.restartAudioSoon(150);
     this.invalidate();
   }
 
@@ -331,6 +343,8 @@ export class Player {
     const { prefs } = useStudio.getState();
     // (pausing puts the playhead on its frame: that is no scrub)
     if (!prefs.scrubAudio || perfProfile().mobile || performance.now() - (this.stoppedAt || 0) < 150) return;
+    // (nothing clicked on this page yet: the browser wouldn't play it)
+    if (navigator.userActivation?.hasBeenActive === false) return;
     const { doc, time } = useOpenStudio.getState();
     if (doc) this.audio.scrub(doc, time);
   }
@@ -340,8 +354,34 @@ export class Player {
     clearTimeout(this.restartTimer);
     this.restartTimer = setTimeout(() => {
       const { doc, time, playing } = useOpenStudio.getState();
-      if (playing && doc) this.audio.play(doc, time, projectDuration(doc) + 1);
+      if (playing && doc) this.playSound(doc, time, projectDuration(doc) + 1);
     }, delay);
+  }
+
+  /** The sound output stopped, or came back: go on from here with what there is now. */
+  checkSound() {
+    if (!useStudio.getState().playing || this.audio.waking || document.hidden) return;
+    if (this.audio.silent === this.audio.working()) this.restartAudioSoon(0);
+  }
+
+  async playSound(doc, from, to) {
+    const sound = await this.audio.play(doc, from, to);
+    if (!useStudio.getState().playing) return;
+    const { notify } = useStudio.getState();
+    // (before the first click on the page a browser plays no sound at all: nothing is wrong then)
+    if (!sound && navigator.userActivation?.hasBeenActive !== false && !this.toldSilent) {
+      this.toldSilent = true;
+      notify('The browser has no sound output right now, so the timeline plays without sound. Check your speakers or headphones, then press play again.', 'error');
+    }
+    if (sound) this.toldSilent = false;
+    this.toldUnread ||= new Set();
+    const names = new Set();
+    for (const { media } of audibleClips(doc)) {
+      if (!soundUnread(media.id) || this.toldUnread.has(media.id)) continue;
+      this.toldUnread.add(media.id);
+      names.add(media.name);
+    }
+    if (names.size) notify(`The sound of ${[...names].join(', ')} could not be read, so it plays without sound here. Try importing it again.`, 'error');
   }
 
   invalidate() {
@@ -589,7 +629,7 @@ export class Player {
     if (!doc) return;
     const end = projectDuration(doc);
     if (time >= end - 0.02) useStudio.getState().setTime(0);
-    await this.audio.play(doc, useStudio.getState().time, end + 1);
+    await this.playSound(doc, useStudio.getState().time, end + 1);
   }
 
   stopPlayback() {
@@ -599,6 +639,7 @@ export class Player {
     this.stats.tried = null;
     this.lastFrameIdx = -1;
     this.audio.stop();
+    timelineSound(false);
     this.frames.pauseAll();
     if (!this.ended) this.settle();
     this.invalidate();
@@ -633,13 +674,14 @@ export class Player {
       const range = workRange(state);
       const from = range ? range.start : 0;
       const end = range ? Math.min(range.end, projectDuration(doc)) : projectDuration(doc);
+      if (this.audio.stalled()) this.restartAudioSoon(0);
       let t = this.audio.now();
       if (t >= end) {
         if (prefs.loop && end > from) {
           this.lastSetTime = from;
           this.frames.jumped();
           state.setTime(from);
-          this.audio.play(doc, from, end + 1);
+          this.playSound(doc, from, end + 1);
           t = from;
         } else {
           this.lastSetTime = end;

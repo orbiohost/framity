@@ -148,7 +148,7 @@ export function onBlobStored(fn) {
 }
 function announceStored(key) {
   const [base, suffix] = splitKey(key);
-  if (suffix && suffix !== 'proxy') return; // waveforms and other derived data change nothing on screen
+  if (suffix && suffix !== ':proxy') return; // waveforms and other derived data change nothing on screen
   for (const fn of storedListeners) {
     try {
       fn(base, key);

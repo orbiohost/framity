@@ -388,6 +388,16 @@ export function invalidateMedia(mediaId) {
 }
 
 let decodeCtx = null;
+const unread = new Map(); // mediaId -> how often its sound could not be read
+/** Is the file here, but its sound can't be read (so a clip of it is silent)? */
+export const soundUnread = (mediaId) => unread.has(mediaId);
+/** Reading failed. Often only for the moment (memory short, storage busy): asked again the next few times. */
+function soundFailed(mediaId) {
+  const n = (unread.get(mediaId) || 0) + 1;
+  unread.set(mediaId, n);
+  if (n < 4) audioCache.delete(mediaId);
+  return null;
+}
 let quiet = null;
 /** fn() -> a promise while the playhead is being dragged, else null: reading a long file's sound waits for it. */
 export const setQuietWhile = (fn) => (quiet = fn);
@@ -398,7 +408,12 @@ export function getAudioBuffer(mediaId) {
     audioCache.set(
       mediaId,
       (async () => {
-        const blob = await getBlob(mediaId);
+        let blob;
+        try {
+          blob = await getBlob(mediaId);
+        } catch {
+          return soundFailed(mediaId);
+        }
         // not on this device yet: don't remember "no audio", ask again once the file arrives
         if (!blob) return forgetMissing(audioCache, mediaId);
         decodeCtx ||= new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, 1, 48000);
@@ -406,21 +421,31 @@ export function getAudioBuffer(mediaId) {
         const big = blob.size > 48 * 1024 * 1024;
         if (big) {
           const sound = await soundOf(blob).catch(() => undefined);
-          if (sound !== undefined) return sound;
+          if (sound !== undefined) {
+            unread.delete(mediaId);
+            return sound;
+          }
         }
         try {
-          return await decodeCtx.decodeAudioData(await blob.arrayBuffer());
+          const whole = await decodeCtx.decodeAudioData(await blob.arrayBuffer());
+          unread.delete(mediaId);
+          return whole;
         } catch {
           // a container or sound the browser can't decode whole (MKV, MOV with PCM)
           const sound = big ? null : await soundOf(blob).catch(() => null);
-          if (sound) return sound;
+          if (sound) {
+            unread.delete(mediaId);
+            return sound;
+          }
           // the proxy's AAC track will do
-          const proxy = await getBlob(`${mediaId}:proxy`);
-          if (!proxy) return null;
           try {
-            return await decodeCtx.decodeAudioData(await proxy.arrayBuffer());
+            const proxy = await getBlob(`${mediaId}:proxy`);
+            const copy = proxy && (await decodeCtx.decodeAudioData(await proxy.arrayBuffer()));
+            if (!copy) return soundFailed(mediaId);
+            unread.delete(mediaId);
+            return copy;
           } catch {
-            return null;
+            return soundFailed(mediaId);
           }
         }
       })(),
@@ -601,7 +626,7 @@ export function getPeaks(mediaId) {
         const buffer = await getAudioBuffer(mediaId);
         if (!buffer) {
           // no file yet: try again when it is stored; a file without audio stays empty
-          if (!(await db.hasBlob(mediaId))) peaksCache.delete(mediaId);
+          if (soundUnread(mediaId) || !(await db.hasBlob(mediaId))) peaksCache.delete(mediaId);
           return new Float32Array(0);
         }
         const peaks = computePeaks(buffer, PEAKS_PER_SECOND);

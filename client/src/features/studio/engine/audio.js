@@ -10,6 +10,7 @@ import { getAudioBuffer } from '../media';
 import { clipEnd, rateAt, sourceTimeAt, valueAt } from '../model';
 import { audioSoloTest } from './visibility';
 import { withEssentials } from '../advanced/essentials';
+import { timelineSound } from './soundSession';
 
 const processedCache = new Map(); // key -> AudioBuffer
 
@@ -428,57 +429,63 @@ export async function scheduleMix(ctx, doc, { from, to, when, destination, busFo
     if (Math.min(end, shownTo) <= from || Math.max(start, shownFrom) >= to) continue;
     let buffer = await getAudioBuffer(clip.mediaId);
     if (!buffer) continue;
-    const pitch = (clip.audio.pitch || 0) + (VOICE_PITCH[clip.audio.voice] || 0);
-    if (pitch) buffer = pitchShift(buffer, pitch, `${clip.mediaId}:p${pitch}`);
-    // the Backwards audio effect (Advanced mode) turns the sound around, the picture stays
-    const backwards = clip.gfx?.some((e) => e.type === 'backwards' && e.enabled !== false) && !clip.fxOff;
-    const rev = !!clip.reverse !== !!backwards;
-    if (rev) buffer = reversed(buffer, `${clip.mediaId}:r${pitch}`);
-    // time remapping drives the rate the way a speed ramp does
-    const curved = clip.ramp || clip.keyframes?.remap?.length;
+    // (preview: a clip that can't be scheduled is left out, the others still sound)
+    try {
+      const pitch = (clip.audio.pitch || 0) + (VOICE_PITCH[clip.audio.voice] || 0);
+      if (pitch) buffer = pitchShift(buffer, pitch, `${clip.mediaId}:p${pitch}`);
+      // the Backwards audio effect (Advanced mode) turns the sound around, the picture stays
+      const backwards = clip.gfx?.some((e) => e.type === 'backwards' && e.enabled !== false) && !clip.fxOff;
+      const rev = !!clip.reverse !== !!backwards;
+      if (rev) buffer = reversed(buffer, `${clip.mediaId}:r${pitch}`);
+      // time remapping drives the rate the way a speed ramp does
+      const curved = clip.ramp || clip.keyframes?.remap?.length;
 
-    const playFrom = Math.max(from, start, shownFrom);
-    const playTo = Math.min(to, end, shownTo);
-    const local0 = playFrom - start;
-    const srcT = sourceTimeAt(clip, local0);
-    const offsetInBuffer = rev ? buffer.duration - srcT : srcT;
-    if (offsetInBuffer < 0 || offsetInBuffer >= buffer.duration) continue;
-    const at = when + (playFrom - from);
-    const dur = playTo - playFrom;
+      const playFrom = Math.max(from, start, shownFrom);
+      const playTo = Math.min(to, end, shownTo);
+      const local0 = playFrom - start;
+      const srcT = sourceTimeAt(clip, local0);
+      const offsetInBuffer = rev ? buffer.duration - srcT : srcT;
+      if (offsetInBuffer < 0 || offsetInBuffer >= buffer.duration) continue;
+      const at = when + (playFrom - from);
+      const dur = playTo - playFrom;
 
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
-    if (curved) {
-      const steps = Math.max(2, Math.ceil(dur * 20));
-      const curve = new Float32Array(steps).map((_, i) => Math.max(0.0625, rateAt(clip, local0 + (i / (steps - 1)) * dur)));
-      src.playbackRate.setValueCurveAtTime(curve, at, Math.max(0.01, dur));
-    } else src.playbackRate.value = clip.speed;
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      if (curved) {
+        const steps = Math.max(2, Math.ceil(dur * 20));
+        const curve = new Float32Array(steps).map((_, i) => Math.max(0.0625, rateAt(clip, local0 + (i / (steps - 1)) * dur)));
+        src.playbackRate.setValueCurveAtTime(curve, at, Math.max(0.01, dur));
+      } else src.playbackRate.value = clip.speed;
 
-    const gain = ctx.createGain();
-    const steps = Math.max(2, Math.ceil(dur * 30));
-    const fadeIn = clip.audio.fadeIn || 0;
-    const fadeOut = clip.audio.fadeOut || 0;
-    const curve = new Float32Array(steps);
-    for (let i = 0; i < steps; i++) {
-      const local = local0 + (i / (steps - 1)) * dur;
-      let v = valueAt(clip, 'volume', local);
-      if (fadeIn > 0 && local < fadeIn) v *= local / fadeIn;
-      if (fadeOut > 0 && clip.duration - local < fadeOut) v *= Math.max(0, (clip.duration - local) / fadeOut);
-      if (duck && clip.audio.duck) v *= duck(start + local);
-      curve[i] = Math.max(0, v);
+      const gain = ctx.createGain();
+      const steps = Math.max(2, Math.ceil(dur * 30));
+      const fadeIn = clip.audio.fadeIn || 0;
+      const fadeOut = clip.audio.fadeOut || 0;
+      const curve = new Float32Array(steps);
+      for (let i = 0; i < steps; i++) {
+        const local = local0 + (i / (steps - 1)) * dur;
+        let v = valueAt(clip, 'volume', local);
+        if (fadeIn > 0 && local < fadeIn) v *= local / fadeIn;
+        if (fadeOut > 0 && clip.duration - local < fadeOut) v *= Math.max(0, (clip.duration - local) / fadeOut);
+        if (duck && clip.audio.duck) v *= duck(start + local);
+        curve[i] = Math.max(0, v);
+      }
+      gain.gain.setValueCurveAtTime(curve, at, Math.max(0.01, dur));
+
+      src.connect(gain);
+      const bus = busFor(busId) || destination;
+      const [fxIn, fxOut] = joinChains(effectChain(ctx, clip.audio), audioFxChain(ctx, clip, dynamics, { at, end: at + dur + 0.01, started }));
+      if (fxIn) {
+        gain.connect(fxIn);
+        fxOut.connect(bus);
+      } else gain.connect(bus);
+      src.start(at, offsetInBuffer, rev || curved ? undefined : Math.max(0.01, dur * clip.speed));
+      src.stop(at + dur + 0.01);
+      started.push(src);
+    } catch (e) {
+      if (ctx instanceof OfflineAudioContext) throw e; // an export must not lose a sound unnoticed
+      console.warn(`[studio] no sound for ${clip.name || clip.id}`, e);
     }
-    gain.gain.setValueCurveAtTime(curve, at, Math.max(0.01, dur));
-
-    src.connect(gain);
-    const bus = busFor(busId) || destination;
-    const [fxIn, fxOut] = joinChains(effectChain(ctx, clip.audio), audioFxChain(ctx, clip, dynamics, { at, end: at + dur + 0.01, started }));
-    if (fxIn) {
-      gain.connect(fxIn);
-      fxOut.connect(bus);
-    } else gain.connect(bus);
-    src.start(at, offsetInBuffer, rev || curved ? undefined : Math.max(0.01, dur * clip.speed));
-    src.stop(at + dur + 0.01);
-    started.push(src);
   }
   return started;
 }
@@ -550,8 +557,24 @@ export function mixOnlyChange(prev, doc) {
 const GRAIN = 0.12;
 const GRAIN_EVERY = 0.07;
 
+// how long the sound output gets to start before a new one is made (ms)
+const WAKE_MS = 1000;
+// after no output was found: how long until play() looks again by itself (ms)
+const GIVE_UP_MS = 15000;
+
+/**
+ * The browser can take the sound output away (headphones or a screen unplugged, too many outputs open
+ * in one tab), and its clock stops with it. A <video> recovers by itself, an AudioContext doesn't: so a
+ * dead one is replaced, and without any output the timeline runs on the computer's clock, silent.
+ */
 export class AudioPlayer {
-  constructor() {
+  /** onChange(): the output stopped or came back while in use. */
+  constructor(onChange) {
+    this.onChange = onChange;
+    this.silent = false; // playing without an output
+    this.dead = false; // the output reported an error, or its clock stands still
+    this.failedAt = -Infinity; // when no output could be started
+    this.closed = false;
     this.ctx = null;
     this.sources = [];
     this.startCtx = 0;
@@ -563,6 +586,18 @@ export class AudioPlayer {
     if (this.ctx) return this.ctx;
     const ctx = new AudioContext({ latencyHint: 'interactive' });
     this.ctx = ctx;
+    this.dead = false;
+    ctx.onerror = () => {
+      this.dead = true;
+      this.onChange?.();
+    };
+    ctx.onstatechange = () => {
+      if (ctx.state === 'running' && !this.waking) {
+        this.dead = false;
+        this.failedAt = -Infinity;
+      }
+      this.onChange?.();
+    };
     this.master = ctx.createGain();
     const splitter = ctx.createChannelSplitter(2);
     this.analysers = [ctx.createAnalyser(), ctx.createAnalyser()];
@@ -583,16 +618,95 @@ export class AudioPlayer {
     return ctx;
   }
 
-  async play(doc, from, to) {
-    const ctx = this.init();
-    if (ctx.state !== 'running') await ctx.resume().catch(() => {});
+  /** Let go of the output. The next play() makes a new one. */
+  drop() {
+    const old = this.ctx;
+    this.ctx = this.master = this.masterBus = this.monitor = this.analysers = this.channels = null;
+    this.grain = null;
+    this.sources = [];
+    this.dead = false;
+    if (!old) return;
+    old.onerror = old.onstatechange = null;
+    old.close().catch(() => {});
+  }
+
+  /** The editor closed: a browser tab only gets so many outputs. */
+  close() {
+    this.closed = true;
     this.stop();
-    const gen = ++this.generation;
+    this.drop();
+    timelineSound(false);
+  }
+
+  working() {
+    return !!this.ctx && !this.dead && this.ctx.state === 'running';
+  }
+
+  /** Get the output running, with a new one if this one won't. Resolves to whether there is sound. */
+  wake() {
+    if (performance.now() - this.failedAt < GIVE_UP_MS) return Promise.resolve(false);
+    this.waking ||= (async () => {
+      for (let i = 0; i < 2 && !this.closed; i++) {
+        if (this.dead || (i && this.ctx)) this.drop();
+        const ctx = this.init();
+        if (ctx.state !== 'running') ctx.resume().catch(() => {});
+        // "running" is not enough: without an output Chrome says so too, but the clock stands still
+        const from = ctx.currentTime;
+        const until = performance.now() + WAKE_MS;
+        // (a busy page: the time runs out before anybody looked, so it also takes a number of looks)
+        for (let looks = 0; !this.closed && !this.dead && (looks < 40 || performance.now() < until); looks++) {
+          if (ctx.state === 'running' && ctx.currentTime > from) return true;
+          await new Promise((r) => setTimeout(r, 5));
+        }
+      }
+      this.dead = true;
+      this.failedAt = performance.now();
+      return false;
+    })().finally(() => (this.waking = null));
+    return this.waking;
+  }
+
+  /** Called on every frame of playback: true once when the output's clock has stopped under it. */
+  stalled() {
+    if (this.silent || this.waking || !this.running()) return false;
+    const now = performance.now(), at = this.ctx.currentTime;
+    // (frames that came late say nothing: the whole page stood still)
+    if (at !== this.seenClock || now - this.seenAt > 250) this.movedAt = now;
+    this.seenClock = at;
+    this.seenAt = now;
+    if (now - this.movedAt < WAKE_MS) return false;
+    this.movedAt = now;
+    this.dead = true;
+    return true;
+  }
+
+  /** The clock playback follows, in seconds: the output's own, or the computer's when there is none. */
+  clock() {
+    return this.silent ? performance.now() / 1000 : this.ctx?.currentTime ?? 0;
+  }
+
+  /** Resolves to false when it plays without sound because there is no output. */
+  async play(doc, from, to) {
+    if (this.closed) return true;
+    // (first, so a pause while the output wakes up counts)
+    this.stop();
+    const gen = this.generation;
     // hold the clock at `from` until the sound actually starts
     this.startTime = from;
     this.startCtx = Number.POSITIVE_INFINITY;
+    timelineSound(true);
+    // (asked for here too: a browser may only allow it from the click itself, not from a wake-up already going on)
+    if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+    const sound = await this.wake();
+    if (gen !== this.generation) return true;
+    this.silent = !sound;
+    if (!sound) {
+      this.startCtx = this.clock();
+      return false;
+    }
+    const ctx = this.ctx;
     await prepareMix(doc);
-    if (gen !== this.generation) return;
+    if (gen !== this.generation) return true;
     const when = ctx.currentTime + 0.06;
     this.startCtx = when;
     this.startTime = from;
@@ -600,6 +714,7 @@ export class AudioPlayer {
     const sources = await scheduleMix(ctx, doc, { from, to, when, destination: this.masterBus, busFor: (id) => this.channel(id).gain });
     if (gen !== this.generation) sources.forEach((s) => s.stop());
     else this.sources = sources;
+    return true;
   }
 
   /**
@@ -615,8 +730,9 @@ export class AudioPlayer {
         const { doc: d, t: at } = this.scrubNext;
         this.scrubNext = null;
         const gen = this.generation;
-        const ctx = this.init();
-        if (ctx.state !== 'running') await ctx.resume().catch(() => {});
+        if (this.closed || !(await this.wake())) continue;
+        const ctx = this.ctx;
+        if (!ctx || gen !== this.generation) continue;
         if (!audibleClips(d).some(({ clip, offset }) => at + GRAIN > clip.start + offset && at < clipEnd(clip) + offset)) {
           this.stopGrains();
           continue;
@@ -731,13 +847,12 @@ export class AudioPlayer {
 
   /** Timeline time from the audio clock (falls back to the start time before it begins). */
   now() {
-    if (!this.ctx) return this.startTime;
-    return this.startTime + Math.max(0, this.ctx.currentTime - this.startCtx);
+    return this.startTime + Math.max(0, this.clock() - this.startCtx);
   }
 
   /** Is the clock moving, or about to within `lead` seconds? (It waits at the start time until the sound is ready.) */
   running(lead = 0) {
-    return !!this.ctx && this.ctx.currentTime >= this.startCtx - lead;
+    return this.clock() >= this.startCtx - lead;
   }
 
   stop() {

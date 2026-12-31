@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, Mic, Square } from 'lucide-react';
 import { useOpenStudio as useStudio } from '../../store';
+import { openMic } from '../../engine/soundSession';
 import { addSounds } from '../../actions';
 import { stopPreview } from '../../audio/previewSound';
 import { useT } from '../../i18n';
@@ -99,7 +100,7 @@ export function VoiceoverRecorder() {
     stopPreview();
     let stream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      stream = await openMic({ echoCancellation: true, noiseSuppression: true });
     } catch (e) {
       return S().notify(e.name === 'NotAllowedError' ? 'Microphone permission denied' : `Microphone unavailable: ${e.message}`, 'error');
     }

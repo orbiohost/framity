@@ -5,6 +5,7 @@ import { Camera, Circle, Mic, Monitor, MonitorPlay, Pause, Play, Square, Video, 
 import { ALL_FORMATS, BlobSource, BufferTarget, Conversion, Input, Mp4OutputFormat, Output } from 'mediabunny';
 import { useOpenStudio as useStudio } from '../../store';
 import { addMedia, importFiles } from '../../actions';
+import { openMic } from '../../engine/soundSession';
 import * as ops from '../../ops';
 import { useT } from '../../i18n';
 import { Dropdown, InfoTip, Toggle } from '../ui';
@@ -156,7 +157,7 @@ export function RecordPanel() {
   const startPreview = async () => {
     try {
       const cam = useCam ? await navigator.mediaDevices.getUserMedia({ video: camConstraints(), audio: false }) : null;
-      const mic = micOn ? await navigator.mediaDevices.getUserMedia({ audio: micConstraints() }) : null;
+      const mic = micOn ? await openMic(micConstraints()) : null;
       setPreview({ cam, mic });
       refreshDevices(); // names appear once access is granted
     } catch (e) {
@@ -200,7 +201,7 @@ export function RecordPanel() {
         streams.push(cam);
       }
       if (micOn) {
-        mic = await navigator.mediaDevices.getUserMedia({ audio: micConstraints() });
+        mic = await openMic(micConstraints());
         streams.push(mic);
       }
       // the microphone goes with the main recording (the screen, or the camera on its own)
