@@ -170,16 +170,18 @@ export const ClipView = memo(function ClipView({ clip, media, zoom, selected, lo
   // "Show keyframes" on the clip overrides the timeline-wide setting for this clip
   const kfOpen = useStudio((s) => s.kfOpen[clip.id]);
   const rowWanted = kfOpen ?? (kfShow === 'all' || (kfShow === 'selected' && selected));
-  // on a small row the diamonds take the name's place, so only when asked for on this clip
-  const keyRow = keyed && (small ? !PHONE_TL && !!kfOpen && H >= KEY_ROW_H : bodyH >= KEY_ROW_H && rowWanted);
-  // shown under the pointer or on the selected clip; small rows have them in the clip's menu
-  const keyBtns = !PHONE_TL && keyed && !small && w >= 44; // too small for a finger: phones have them by the preview
+  // a small row has the name above the diamonds; on a collapsed one they take the name's place, so
+  // there only when asked for on this clip
+  const stacked = small && !PHONE_TL && H >= KEY_ROW_H + 14;
+  const keyRow = keyed && (small && !stacked ? !PHONE_TL && !!kfOpen && H >= KEY_ROW_H : (stacked || bodyH >= KEY_ROW_H) && rowWanted);
+  // always there once the clip has a keyframe
+  const keyBtns = !PHONE_TL && keyed && w >= 44; // too small for a finger: phones have them by the preview
   const hasFx = clip.effects?.length > 0 || clip.gfx?.length > 0;
   const fxOn = hasFx && !clip.fxOff && [...(clip.effects || []), ...(clip.gfx || [])].some((x) => x.enabled !== false);
   const lineProp = useStudio((s) => (s.clipLine?.clipId === clip.id ? s.clipLine.prop : null));
   return (
     <div
-      className={`st-clip kind-${clip.kind} ${selected ? 'selected' : ''} ${small ? 'small' : ''} ${tiny ? 'tiny' : ''}`}
+      className={`st-clip kind-${clip.kind} ${selected ? 'selected' : ''} ${small ? 'small' : ''} ${tiny ? 'tiny' : ''} ${stacked ? 'stacked' : ''}`}
       data-clip-id={clip.id}
       style={{
         left, width: w,
@@ -194,9 +196,9 @@ export const ClipView = memo(function ClipView({ clip, media, zoom, selected, lo
       onDoubleClick={() => (clip.kind === 'compound' ? edit.openCompound(clip.id) : clip.kind === 'text' ? editTextOnCanvas(clip.id) : undefined)}
       title={[label, formatTime(clip.duration), ...badges].join(' · ')}
     >
-      <div className="clip-head">
+      <div className="clip-head" style={stacked && keyRow ? { height: H - KEY_ROW_H - 2 } : undefined}>
         {PHONE_TL && selected && <span className="clip-len">{clip.duration.toFixed(1)}s</span>}
-        {keyed && !keyRow && <KeyMark />}
+        {keyed && !keyRow && !keyBtns && <KeyMark />}
         {hasFx && (small ? <span className="st-fxdot" data-on={fxOn || undefined} aria-hidden="true" /> : <FxBadge clip={clip} />)}
         <span className="label">
           {label}
@@ -207,7 +209,7 @@ export const ClipView = memo(function ClipView({ clip, media, zoom, selected, lo
           <span className="clip-kbtns" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
             <button type="button" className="clip-kbtn" aria-pressed={keyRow} title={keyRow ? 'Hide keyframes' : 'Show keyframes'} aria-label={keyRow ? 'Hide keyframes' : 'Show keyframes'}
               onClick={(e) => { e.stopPropagation(); useStudio.getState().setKfOpen(clip.id, !keyRow); }}>
-              <Diamond className="w-2.5 h-2.5" />
+              <Diamond className="w-2.5 h-2.5" fill={keyRow ? 'currentColor' : 'none'} />
             </button>
             <button type="button" className="clip-kbtn" title="Curves: shape the motion" aria-label="Open curves"
               onClick={(e) => { e.stopPropagation(); useStudio.getState().openCurves(clip.id); }}>

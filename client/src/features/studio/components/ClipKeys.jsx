@@ -5,7 +5,7 @@
  *   KeyRow     one thin row of diamonds along a clip's bottom edge, drawn in ONE canvas. Keyframes
  *              closer than 8px share a diamond with a count. Click: pick + move the playhead; drag:
  *              retime; right-click: ease / delete / curves / Effect Controls; double-click: Effect Controls.
- *   KeyMark    the tiny ◆ in the header of a keyframed clip whose row isn't shown
+ *   KeyMark    the tiny ◆ in the header of a keyframed clip whose row isn't shown, where the ◆ and 〰 buttons don't fit
  *   ValueLine  "Show on clip": one property's value as a line over the clip; drag a point up / down,
  *              Ctrl+click the line to add one
  *   PhoneKeys  phones: ◆ next to Play (keyframe the clip's Motion at the playhead), previous / next

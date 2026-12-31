@@ -540,7 +540,8 @@ button.st-proxy-tag:hover { color: var(--s-text); border-color: var(--s-accent);
 /* small rows and collapsed tracks: one solid bar with the name */
 .st-clip.small .clip-head { height: 100%; }
 .st-clip.small.kind-audio .clip-head { background: none; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
-.st-clip.small:has(.st-keyrow) .label { visibility: hidden; }
+.st-clip.small:not(.stacked):has(.st-keyrow) .label { visibility: hidden; }
+.st-clip.small:not(.stacked):has(.st-keyrow) .clip-head { z-index: 8; background: none; } /* its buttons stay on top of the diamonds */
 .st-clip.tiny .clip-head > * { display: none; }
 .st-fxdot { flex-shrink: 0; width: 5px; height: 5px; margin-right: 4px; background: rgba(255, 255, 255, .4); }
 .st-fxdot[data-on] { background: #c4a5ff; }
