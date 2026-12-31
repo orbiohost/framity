@@ -174,8 +174,10 @@ function TrackHeader({ track, height, size, kind }) {
     const y0 = e.clientY;
     const h0 = track.collapsed ? COLLAPSED_H : height;
     const k = TRACK_SIZES[size] || 1;
-    S().checkpoint();
+    let moved = false;
     const move = (ev) => {
+      if (!moved) S().checkpoint();
+      moved = true;
       const h = Math.max(MIN_TRACK_H, Math.min(MAX_TRACK_H, h0 + ev.clientY - y0));
       setView({ collapsed: false, height: Math.round(h / k) });
     };

@@ -38,7 +38,7 @@ import { pickRig, rigMenu } from '../drawing';
 import { LABEL_COLORS, MEDIA_MIME, TRANSITION_MIME } from '../components/Timeline';
 import { transitionOf } from '../engine/catalog';
 import { COMP_MIME } from '../components/timeline/shared';
-import { addMedia, edit, importFiles, playback } from '../actions';
+import { addMedia, edit, importFiles, isLocked, playback } from '../actions';
 import { applyAssist } from '../components/inspector/keyframes/ease';
 import {
   commitComp, compAt, run, dropEmptyTracks, duplicateLayers, isPinned, layersOf, moveInOrder, moveLayers, mutateComp, newLayer, stepInOrder, setParent, setWorkArea, splitLayers, toCompTime, toProjectTime, trimLayer, CONTROL_TYPES, addControl, addLayerMarker, setLayerMarker, setDropdownItems, orbitNull, STEREO_MODES, removeControl, setExpression, setShapeOp, setTimeRemap, addMask, maskShape, removeMask, setMaskField, ensurePuppet, clearPaint, addEffect, effectFits,
@@ -588,6 +588,7 @@ export function CompTimeline({ mobile = false } = {}) {
     const id = e.target.closest?.('[data-layer-row]')?.dataset.layerRow;
     const clip = id && comp.clips.find((c) => c.id === id);
     if (!clip || ['audio', 'camera', 'light', 'adjustment'].includes(clip.kind)) return S().notify('Drop the transition on a visual layer', 'error');
+    if (isLocked(clip, comp)) return S().notify('That layer is locked', 'error');
     const t = laneX(e) >= 0 ? tOf(laneX(e)) : compTime();
     const side = t < clip.start + clip.duration / 2 ? 'in' : 'out';
     commitComp(path, (cd) => ops.setTransition(cd, id, side, type, S().prefs.defaultTransition?.duration || 0.5));

@@ -16,6 +16,7 @@ import * as ops from './ops';
 import { valueAt } from './model';
 import { getPlayer } from './engine/player';
 import { toFrame } from './layoutSpace';
+import { applyDir, invert, parentMatrix } from './engine/layerMath';
 import { CAPTIONS_ID } from './captions';
 import { activeGuide, safeRect } from '@framity/shared/studio/guides';
 
@@ -43,7 +44,7 @@ function selectedBoxes() {
   for (const id of ids) {
     const clip = doc.clips.find((c) => c.id === id);
     const track = clip && doc.tracks.find((t) => t.id === clip.trackId);
-    if (!clip || track?.locked) continue;
+    if (!clip || clip.locked || track?.locked) continue;
     const entry = p.layout.find((e) => e.id === id);
     if (entry) items.push({ clip, box: boundsOf(entry) });
   }
@@ -58,8 +59,26 @@ export function alignableCount() {
 /** Move each clip by (dx, dy) frame pixels, at the playhead, as one undo step. */
 function moveBy(moves, W, H) {
   const now = S().time;
+  const { clips } = S().doc;
+  const byId = new Map(moves.map((m) => [m.clip.id, m]));
+  // a layer already goes along with a parent that is aligned too: only the rest is its own move
+  const carried = (clip) => {
+    let p = clip.parentId;
+    for (let n = 0; p && n < 32; n++) {
+      if (byId.has(p)) return byId.get(p);
+      p = clips.find((c) => c.id === p)?.parentId;
+    }
+    return { dx: 0, dy: 0 };
+  };
+  const own = moves.map(({ clip, dx, dy }) => {
+    const by = carried(clip);
+    const move = [dx - by.dx, dy - by.dy];
+    // (it moves in its parent's space, which can be turned or scaled)
+    const [x, y] = clip.parentId ? applyDir(invert(parentMatrix(clips, clip, now, W, H)), ...move) : move;
+    return { clip, dx: x, dy: y };
+  });
   S().commit((d) => {
-    for (const { clip, dx, dy } of moves) {
+    for (const { clip, dx, dy } of own) {
       if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) continue;
       const lt = now - clip.start;
       const c = d.clips.find((x) => x.id === clip.id);

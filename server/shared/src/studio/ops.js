@@ -335,6 +335,7 @@ export function splitAt(doc, time, ids) {
     (c) => (!ids?.length || ids.includes(c.id)) && !locked.has(c.trackId) && c.start + CUT_EDGE < time && clipEnd(c) - CUT_EDGE > time,
   );
   const created = [];
+  const halves = new Map(); // left id -> right id
   for (const clip of targets) {
     const local = time - clip.start;
     const right = structuredClone(clip);
@@ -409,8 +410,28 @@ export function splitAt(doc, time, ids) {
     clip.duration = local;
     doc.clips.push(right);
     created.push(right.id);
+    halves.set(clip.id, right.id);
   }
+  // a layer that starts after the cut hangs on the half that is there with it (parent, matte, limb control)
+  relinkCopies(doc, halves, doc.clips.filter((c) => c.start >= time - 1e-4).map((c) => c.id));
+  splitGroups(doc, time, targets);
   return created;
+}
+
+/**
+ * Linked clips that were all cut at `time`: what is before the cut and what is after it are two
+ * groups from now on, or deleting one half took the other with it. A member that still runs
+ * through the cut holds the whole group together.
+ */
+function splitGroups(doc, time, cut) {
+  for (const group of new Set(cut.map((c) => c.groupId).filter(Boolean))) {
+    const members = doc.clips.filter((c) => c.groupId === group);
+    if (members.some((c) => c.start + CUT_EDGE < time && clipEnd(c) - CUT_EDGE > time)) continue;
+    const after = members.filter((c) => c.start >= time - CUT_EDGE - 1e-4);
+    const next = after.length > 1 ? uid('g_') : null;
+    for (const c of after) c.groupId = next;
+    if (members.length - after.length === 1) members.find((c) => !after.includes(c)).groupId = null;
+  }
 }
 
 const setMoves = (clip, moves) => {
@@ -454,10 +475,10 @@ export function deleteClips(doc, ids, ripple = false, at = null) {
   for (const id of tracks) if (trackOf(doc, id)?.main && doc.settings.magnetic) compactTrack(doc, id);
 }
 
-/** Copied layers keep their links to each other (parent, matte, a limb's controller). `ids`: old id -> new id. */
-export function relinkCopies(doc, ids) {
+/** Copied layers keep their links to each other (parent, matte, a limb's controller). `ids`: old id -> new id, `on`: the layers to relink. */
+export function relinkCopies(doc, ids, on = [...ids.values()]) {
   const swap = (id) => ids.get(id) || id;
-  for (const id of ids.values()) {
+  for (const id of on) {
     const c = byId(doc, id);
     if (c?.parentId) c.parentId = swap(c.parentId);
     if (c?.matte) c.matte = { ...c.matte, id: swap(c.matte.id) };
@@ -722,7 +743,7 @@ export function setTransitionOptions(doc, clipId, side, changes) {
 /** Give every cut between touching clips the same transition. */
 export function transitionAll(doc, type, duration) {
   for (const track of doc.tracks) {
-    if (track.type === 'audio') continue;
+    if (track.type === 'audio' || track.locked) continue;
     // cuts between footage only: titles, stickers and adjustment layers keep their own animations
     const clips = clipsOnTrack(doc, track.id).filter((c) => MAIN_KINDS.includes(c.kind) || c.kind === 'overlay');
     for (let i = 1; i < clips.length; i++) {

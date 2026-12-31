@@ -13,6 +13,7 @@ import { useOpenStudio as useStudio, useShownTime, useStudio as useRootStudio } 
 import { compFrame } from '@framity/shared/studio/comps';
 import { alignSide, setBaseValue, DEFAULT_MASK, clipEnd, formatUnit, frameAt, frameSize, projectDuration, timelineEnd, valueAt, wordsAt, fpsLabel, partsToTime } from '../model';
 import { invert, parentMatrix } from '../engine/layerMath';
+import { useLocked } from './inspector/common';
 import { outwards } from '@framity/shared/studio/maskShape';
 import { limbOf } from '@framity/shared/studio/rig';
 import { findItem, itemSpace, itemsAt, movedItems } from '@framity/shared/studio/shapeItems';
@@ -767,6 +768,7 @@ function Interaction({ cssW, cssH }) {
   const pickable = layout.entries.filter((e) => !e.adjustment);
   const primary = selected[selected.length - 1];
   const clip = primary && findClip(doc, primary.id);
+  const shut = useLocked(clip); // on a locked track: no handles to change it with
   // 3D track points move with the camera: redraw them whenever the viewer draws a frame
   const hasTrack = !!clip?.track3d?.points?.length;
   useEffect(() => (hasTrack ? getPlayer()?.subscribe(() => setDrawn((n) => (n + 1) % 1e6)) : undefined), [hasTrack]);
@@ -904,6 +906,17 @@ function Interaction({ cssW, cssH }) {
       const inv = c0.parentId ? invert(parentMatrix(holderOf(S().doc, c0.id).clips, c0, localTime(c0, t) + c0.start, layout.w, layout.h)) : null;
       return [cid, { lt, x: valueAt(c0, 'x', lt), y: valueAt(c0, 'y', lt), inv }];
     }));
+    // a layer whose parent moves too goes along with it: moving it as well took it twice as far
+    const follows = (cid) => {
+      const { clips } = holderOf(S().doc, cid);
+      let p = clips.find((c) => c.id === cid)?.parentId;
+      for (let n = 0; p && n < 32; n++) {
+        if (ids.includes(p)) return true;
+        p = clips.find((c) => c.id === p)?.parentId;
+      }
+      return false;
+    };
+    const movers = ids.filter((cid) => !follows(cid));
     // the selection's box (canvas px), for snapping a group by its centre
     const boxes = layout.entries.filter((x) => ids.includes(x.id)).map(corners);
     const pts = boxes.flat();
@@ -948,7 +961,7 @@ function Interaction({ cssW, cssH }) {
         if (onY === null && Math.abs(box.cy + dy - lineY) < layout.h * 0.01) dy = lineY - box.cy;
       }
       S().mutate((d) => {
-        for (const cid of ids) {
+        for (const cid of movers) {
           const o = start[cid];
           let [ex, ey] = [dx, dy];
           if (o.inv) [ex, ey] = [o.inv[0] * dx + o.inv[2] * dy, o.inv[1] * dx + o.inv[3] * dy];
@@ -2001,7 +2014,7 @@ function Interaction({ cssW, cssH }) {
           );
         })()}
       </svg>
-      {clip && !tool && !cropMode && <WarpHandles clip={clip} layout={layout} k={k} toCanvas={toCanvas} drag={drag} />}
+      {clip && !shut && !tool && !cropMode && <WarpHandles clip={clip} layout={layout} k={k} toCanvas={toCanvas} drag={drag} />}
       {clip && !tool && !cropMode && !alone && motionPaths && <MotionPath clip={clip} layout={layout} k={k} toCanvas={toCanvas} drag={drag} />}
       {editing && (() => editing.points.map((p, i) => {
         const pt = css(space.toCanvas(p.x, p.y));
@@ -2037,7 +2050,7 @@ function Interaction({ cssW, cssH }) {
         return <div key={d.i} className="st-soft-pt" data-set={d.set || undefined} style={{ left: p[0] - 5, top: p[1] - 5 }} title="Drag away from the outline to soften the edge here, inwards to soften it inside · Shift: every point · double-click: hard edge"
           onPointerDown={(e) => dragSoft(e, d)} onDoubleClick={() => S().commit((doc2) => writePoints(doc2, (list) => { delete list[d.i].f; }))} />;
       })}
-      {primary && clip && !tool && !alone && primary.three && (() => {
+      {primary && clip && !shut && !tool && !alone && primary.three && (() => {
         const o = css(primary.three.origin);
         const AX = [['x', '#ff453a'], ['y', '#30d158'], ['z', '#0a84ff']];
         return (
@@ -2059,7 +2072,7 @@ function Interaction({ cssW, cssH }) {
           </svg>
         );
       })()}
-      {primary && clip && !tool && !alone && !primary.three && !primary.whole && (() => {
+      {primary && clip && !shut && !tool && !alone && !primary.three && !primary.whole && (() => {
         const pts = corners(primary).map(css);
         const top = [(pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2];
         // outward from the middle of the box, not from the anchor (which may sit on this very edge)
@@ -2095,7 +2108,7 @@ function Interaction({ cssW, cssH }) {
           </>
         );
       })()}
-      {primary && clip && !tool && !cropMode && !primary.three && !textEdit && selection.length === 1 && (
+      {primary && clip && !shut && !tool && !cropMode && !primary.three && !textEdit && selection.length === 1 && (
         <GradientHandles entry={primary} clip={clip} css={css} toCanvas={toCanvas} drag={drag} />
       )}
       {textEdit && (() => {

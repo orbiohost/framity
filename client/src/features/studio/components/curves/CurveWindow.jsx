@@ -25,7 +25,7 @@ import { compAt, commitComp } from '../../advanced/comp';
 import { KeyVelocityDialog } from '../../advanced/KeyVelocity';
 import { openMenu } from '../ui';
 import { SegmentedControl } from '../../ui-kit';
-import { useLocal } from '../inspector/common';
+import { useLocal, useLocked } from '../inspector/common';
 import { sectionsFor } from '../inspector/EffectControls/sections';
 import { ASSISTS } from '../inspector/EffectControls/keyframeUi';
 import { KeyframeIcon } from '../inspector/keyframes/KeyframeIcon';
@@ -96,6 +96,7 @@ const NO_PATH = [];
 function CurveWindow({ req }) {
   const t = useT();
   const { clip, media } = useCurveClip(req);
+  const locked = useLocked(clip);
   const path = req.path || NO_PATH;
   const fps = useStudio((s) => s.doc?.settings.fps || 30);
   const box = useStudio((s) => s.prefs.curveBox);
@@ -137,10 +138,10 @@ function CurveWindow({ req }) {
   const local = useLocal(clip || { duration: 0, start: 0 });
 
   // ---- actions on the selected keyframes ---------------------------------------------------
-  const editClip = useCallback((fn, coalesce) => clip && commitComp(path, (cd) => {
+  const editClip = useCallback((fn, coalesce) => clip && !locked && commitComp(path, (cd) => {
     const c = cd.clips.find((x) => x.id === clip.id);
     if (c) fn(c);
-  }, coalesce), [clip, path]);
+  }, coalesce), [clip, path, locked]);
   const withSel = (fn, coalesce) => editClip((c) => {
     for (const s of sel) {
       const fr = c.keyframes?.[s.k];
@@ -148,7 +149,7 @@ function CurveWindow({ req }) {
       if (i >= 0) fn(fr, i, s.k, c);
     }
   }, coalesce);
-  const assist = (m) => sel.length && !clip.locked && withSel((fr, i) => applyAssist(fr, i, m));
+  const assist = (m) => sel.length && !locked && withSel((fr, i) => applyAssist(fr, i, m));
   const onFirst = () => {
     const s = sel[0];
     const fr = s && clip?.keyframes?.[s.k];
@@ -163,7 +164,7 @@ function CurveWindow({ req }) {
     return i >= 0 && assistOf(fr, i) === current;
   });
   const del = () => {
-    if (!sel.length || clip.locked) return;
+    if (!sel.length || locked) return;
     editClip((c) => {
       for (const s of sel) dropKeyframes(c, s.k, (f) => sameT(f.t, s.t));
     });
@@ -274,7 +275,6 @@ function CurveWindow({ req }) {
     return s;
   });
   const sections = [...new Set(items.map((it) => it.section))];
-  const locked = !!clip.locked;
 
   return (
     <div ref={root} className="cw" data-phone={phone || undefined} style={style} role="dialog" aria-label={t('Curves')} tabIndex={-1}

@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { db } from './db';
 import { compactTrack, timelineEnd } from './model';
 import { perfProfile } from './engine/perf';
-import { partialDraft, shareRefs, timingOf } from './docRefs';
+import { deepEqual, partialDraft, shareRefs, timingOf } from './docRefs';
 import { findClipDeep } from '@framity/shared/studio/ops';
 import { carryTime, compAt, compDraft, compDuration, compView, linkComps } from '@framity/shared/studio/comps';
 
@@ -400,6 +400,8 @@ export const useStudio = create((set, get) => ({
       shareRefs(doc, draft);
     }
     linkComps(draft, doc);
+    // nothing changed (a name box left as it was): no undo step, and what was undone can still be redone
+    if (deepEqual(draft, doc)) return result;
     set({
       doc: draft,
       laidOut: draft,
@@ -423,8 +425,11 @@ export const useStudio = create((set, get) => ({
   undo: () => {
     if (get().viewOnly) return;
     get().flushEdits();
-    const { past, doc, future } = get();
-    if (!past.length) return;
+    const { doc, future } = get();
+    let { past } = get();
+    // (a handle that was pressed but not moved left a step with nothing in it)
+    while (past.length && past[past.length - 1] === doc) past = past.slice(0, -1);
+    if (!past.length) return void set({ past });
     set({ doc: past[past.length - 1], past: past.slice(0, -1), future: [doc, ...future], dirty: true, lastCommit: null });
     get().pruneSelection();
   },

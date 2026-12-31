@@ -15,7 +15,7 @@ import { GRADIENT_TYPES, isGradient } from '../../engine/paint';
 import { Dropdown, Select, Slider, Tabs } from '../ui';
 import { AudioTab } from './AudioTab';
 import { ColorTab } from './ColorTab';
-import { upd, useLocal } from './common';
+import { LockedNote, upd, useLocal, useLocked } from './common';
 import { TextAnimTab, TextStyleTab } from './TextInspector';
 import { VideoBasicTab, VideoSpeedTab } from './VideoInspector';
 import { ProjectSettings } from './ProjectInspector';
@@ -120,6 +120,7 @@ function ClipOrProjectInspector() {
   // a reel template's empty sound slot: nothing to transform, only a sound to choose
   const slot = useStudio((s) => isAudioSlot(s.doc, clip));
   const advanced = useStudio((s) => s.prefs.editorMode === 'advanced');
+  const locked = useLocked(clip);
   const tabs = !clip ? [] : slot ? [['slot', 'Sound']] : tabsFor(clip, advanced);
   // the tab this workspace is for (Color workspace -> Color), on computers
   const wanted = useStudio((s) => {
@@ -166,7 +167,8 @@ function ClipOrProjectInspector() {
         )}
       </div>
       {clip && <Tabs tabs={tabs.map(([id, l]) => [id, id === 'ess' ? <>{t(l)}{clip.nested.essentials?.length > 0 && <span className="st-tab-badge">{clip.nested.essentials.length}</span>}</> : t(l)])} value={active} onChange={setTab} />}
-      <div className="flex-1 min-h-0 st-scroll">{clip ? <ClipInspector key={clip.id} clip={clip} tab={active} /> : <ProjectSettings />}</div>
+      {locked && <LockedNote clip={clip} />}
+      <div className="flex-1 min-h-0 st-scroll">{clip ? <div inert={locked} data-locked={locked || undefined}><ClipInspector key={clip.id} clip={clip} tab={active} /></div> : <ProjectSettings />}</div>
     </div>
   );
 }

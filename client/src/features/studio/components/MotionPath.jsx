@@ -13,6 +13,7 @@ import { applyDir, invert, parentMatrix } from '../engine/layerMath';
 import { hasHandle, pairKeys, pathKeys, setHandles, smoothPath } from '@framity/shared/studio/motionPath';
 import { dropKeyframes } from '../ops';
 import { useStudio } from '../store';
+import { isLocked } from '../actions';
 import { valueAt } from '../model';
 import { findClip, holderOf, localTime, projectTimeOf } from '../scope';
 import { openMenu } from './ui';
@@ -49,7 +50,7 @@ export function MotionPath({ clip, layout, k, toCanvas, drag }) {
   if (dots.every((d) => Math.hypot(d[0] - dots[0][0], d[1] - dots[0][1]) < 2)) return null;
   // the line itself, finer than the dots where the motion is fast
   const line = keys.slice(1).flatMap((b, i) => Array.from({ length: 25 }, (_, n) => pos(keys[i].t + ((b.t - keys[i].t) * n) / 24)));
-  const editable = keys.length <= MAX_KEYS && !clip.locked;
+  const editable = keys.length <= MAX_KEYS && !isLocked(clip, holder);
   const near = (f, t) => Math.abs(f.t - t) < 1e-4;
 
   const change = (fn, coalesce) => S().mutate((d) => {

@@ -25,7 +25,7 @@ import { openMenu } from '../../ui';
 import { SegmentedControl } from '../../../ui-kit';
 import { duplicateEffect, moveEffect, removeBasicEffect, removeEffect, resetBasicEffect, resetEffect } from '../../../advanced/comp';
 import { EffectsLibrary } from '../../effects/EffectsLibrary';
-import { upd, useLocal } from '../common';
+import { LockedNote, upd, useLocal, useLocked } from '../common';
 import { useWidth } from '../keyframes/KeyframeIcon';
 import { DEFAULT_INFLUENCE, applyAssist } from '../keyframes/ease';
 import { SWITCHABLE, filterRows, rowAnimated, rowEdited, sectionsFor } from './sections';
@@ -88,6 +88,7 @@ function arrange(clip, sections) {
 export function EffectControls({ clip, onBack }) {
   const t = useT();
   const local = useLocal(clip);
+  const locked = useLocked(clip);
   const fps = useStudio((s) => s.doc?.settings.fps || 30);
   const media = useStudio((s) => (clip.mediaId ? s.doc.media.find((m) => m.id === clip.mediaId) : null));
   const advanced = useStudio((s) => s.prefs.editorMode === 'advanced');
@@ -312,7 +313,8 @@ export function EffectControls({ clip, onBack }) {
         </button>
       </div>
 
-      <div className="ec-list" ref={(el) => { listRef.current = el; tv.wheelRef(el); }} onPointerDown={lanesOn ? startBox : undefined}>
+      {locked && <LockedNote clip={clip} />}
+      <div className="ec-list" data-locked={locked || undefined} ref={(el) => { listRef.current = el; tv.wheelRef(el); }} onPointerDown={lanesOn ? startBox : undefined}>
         {lanesOn && (
           <div className="ec-row ec-rulerrow">
             <div className="ec-left ec-zoom">
@@ -326,6 +328,7 @@ export function EffectControls({ clip, onBack }) {
             </div>
           </div>
         )}
+        <div inert={locked} className="contents">
         {box && <div className="ec-box" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} />}
 
         {filter !== 'all' ? (
@@ -364,6 +367,7 @@ export function EffectControls({ clip, onBack }) {
             <EffectsLibrary popover ids={[clip.id]} onClose={closeAdding} />
           </Popover>
         )}
+        </div>
       </div>
     </div>
   );

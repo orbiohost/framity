@@ -93,6 +93,9 @@ export const playback = {
 /** Expand a selection to whole groups. */
 const withGroups = (ids) => [...new Set(ids.flatMap((id) => ops.linkedOf(S().doc, id)))];
 
+/** Is this clip of the open timeline locked (or its track)? */
+export const isLocked = (c, doc = S().doc) => !!c && (!!c.locked || !!doc.tracks.find((t) => t.id === c.trackId)?.locked);
+
 /**
  * The selected clips (whole groups) that may change: Select all and groups also pick clips on locked
  * tracks. When everything is locked it says so.

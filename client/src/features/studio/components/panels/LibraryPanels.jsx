@@ -5,7 +5,7 @@ import { Ban, ChevronRight, Clock, Flag, Flame, Heart, Info, Sparkles, Trash2, H
 import { useOpenStudio as useStudio } from '../../store';
 import { clipEnd, formatTime, makeClip } from '../../model';
 import * as ops from '../../ops';
-import { addClip, addClips, addMedia, addSounds, importFiles } from '../../actions';
+import { addClip, addClips, addMedia, addSounds, importFiles, isLocked } from '../../actions';
 import { EMOJIS, STICKER_ANIMS, TEXT_ANIMS, ALL_TRANSITIONS, ALL_TRANSITION_CATEGORIES, TRANSITION_CATEGORIES, soundOf, transitionOf, transitionSound, transitionWindow } from '../../engine/catalog';
 import { onTransitionReady, transitionSettled } from '../../engine/gpuTransitions';
 import { TemplateStage, TextSample } from '../TextPreview';
@@ -411,6 +411,8 @@ export function TransitionsPanel() {
   /** Selected clip: the end nearest the playhead. Nothing selected: the clip edge nearest the playhead. */
   const apply = (type) => {
     const s = S();
+    const shut = cut || s.doc.clips.find((c) => c.id === s.selection[s.selection.length - 1]);
+    if (isLocked(shut)) return s.notify('That clip is locked', 'error');
     s.setPref('trRecent', [type, ...recent.filter((x) => x !== type)].slice(0, 8));
     // AI cutout pack: start downloading its models now, so the preview shows the cutout soon
     if (type.startsWith('cutout')) import('../../engine/ai').then((m) => m.loadSubjectModels()).catch(() => {});
@@ -427,7 +429,7 @@ export function TransitionsPanel() {
     if (sel && visual(sel)) target = { id: sel.id, side: now < sel.start + sel.duration / 2 ? 'in' : 'out' };
     else {
       let best = null;
-      for (const c of s.doc.clips.filter(visual)) for (const [side, at] of [['in', c.start], ['out', clipEnd(c)]]) {
+      for (const c of s.doc.clips.filter((x) => visual(x) && !isLocked(x))) for (const [side, at] of [['in', c.start], ['out', clipEnd(c)]]) {
         const d = Math.abs(at - now);
         if (!best || d < best.d) best = { d, id: c.id, side };
       }
@@ -480,7 +482,7 @@ export function TransitionsPanel() {
           <Btn size="sm" className="flex-1" onClick={() => S().commit((d) => ops.transitionAll(d, onCut?.type || def.type, duration))} title={`Put ${onCut ? 'this' : 'the default'} transition (${transitionOf(onCut?.type || def.type)?.name}) on every cut`}>
             <Sparkles className="w-3.5 h-3.5" />{t('Apply to all cuts')}
           </Btn>
-          {!cut && <Btn size="sm" variant="ghost" title="Remove every transition" onClick={() => S().commit((d) => d.clips.forEach((c) => ((c.transitionIn = null), (c.transitionOut = null))))}>
+          {!cut && <Btn size="sm" variant="ghost" title="Remove every transition" onClick={() => S().commit((d) => d.clips.forEach((c) => isLocked(c, d) || ((c.transitionIn = null), (c.transitionOut = null))))}>
             <Trash2 className="w-3.5 h-3.5" />Clear
           </Btn>}
         </div>

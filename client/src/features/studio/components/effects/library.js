@@ -20,6 +20,7 @@ import { GFX, GFX_BY_TYPE, isPictureFx } from '../../engine/gfx/effects';
 import { EFFECT_LOOKS, LOOK_CATEGORIES, effectLookOf } from '@framity/shared/studio/effectLooks';
 import { ART_GFX } from '../../engine/gfx/effectsArt';
 import { addEffect, commitComp, compAt, effectFits } from '../../advanced/comp';
+import { isLocked } from '../../actions';
 import { BEHAVIOURS, BUILT_IN_PRESETS, applyLook, applyPreset } from '../../advanced/presets';
 
 const S = () => useStudio.getState();
@@ -125,12 +126,12 @@ const fitsClip = (item, c) => {
 export function topClipAt(doc, time, item) {
   const soloed = soloTest(doc.tracks, doc.clips);
   for (const track of doc.tracks) {
-    if (track.hidden || track.type === 'audio') continue;
-    const c = doc.clips.find((x) => x.trackId === track.id && !x.hidden && (!soloed || soloed(x)) && time >= x.start && time < x.start + x.duration && fitsClip(item, x));
+    if (track.hidden || track.locked || track.type === 'audio') continue;
+    const c = doc.clips.find((x) => x.trackId === track.id && !x.hidden && !x.locked && (!soloed || soloed(x)) && time >= x.start && time < x.start + x.duration && fitsClip(item, x));
     if (c) return c;
   }
   // audio effects: the clip under the playhead on any track
-  if (item.audio) return doc.clips.find((x) => time >= x.start && time < x.start + x.duration && fitsClip(item, x)) || null;
+  if (item.audio) return doc.clips.find((x) => !isLocked(x, doc) && time >= x.start && time < x.start + x.duration && fitsClip(item, x)) || null;
   return null;
 }
 
@@ -141,9 +142,9 @@ export function topClipAt(doc, time, item) {
 export function targetsFor(item, given, path = S().compPath) {
   const s = S();
   const comp = compAt(s.doc, path);
-  if (given?.length) return { ids: given.filter((id) => fitsClip(item, comp.clips.find((c) => c.id === id))), picked: false };
-  const sel = s.selection.filter((id) => fitsClip(item, comp.clips.find((c) => c.id === id)));
-  if (sel.length) return { ids: sel, picked: false };
+  const fits = (given?.length ? given : s.selection).filter((id) => fitsClip(item, comp.clips.find((c) => c.id === id)));
+  const free = fits.filter((id) => !isLocked(comp.clips.find((c) => c.id === id), comp));
+  if (given?.length || fits.length) return { ids: free, picked: false, locked: fits.length > 0 && !free.length };
   const top = topClipAt({ ...s.doc, tracks: comp.tracks, clips: comp.clips }, s.time, item);
   return { ids: top ? [top.id] : [], picked: !!top };
 }
@@ -210,7 +211,11 @@ export function applyItem(item, { ids: given, path = S().compPath } = {}) {
     remember(item.key);
     return addOverlay(item);
   }
-  const { ids, picked } = targetsFor(item, given, path);
+  const { ids, picked, locked } = targetsFor(item, given, path);
+  if (locked) {
+    S().notify('That clip is locked', 'error');
+    return { ids: [], added: [] };
+  }
   if (!ids.length) return { none: true, ids: [], added: [] };
   const added = [];
   let existing = null;

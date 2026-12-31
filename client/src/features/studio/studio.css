@@ -2269,3 +2269,7 @@ button:is([aria-checked='true'], [aria-pressed='true']) > .st-solo-box::after { 
 
 /* the AI panels in the tool bars of phones, tablets and the narrow rail */
 :is(.m-bar-btn, .st-rail-btn, .st-lrail-btn):is([data-tool='assistant'], [data-tool='ai']) svg { color: #ff7a45; }
+
+/* a clip on a locked track: its settings can be seen, not changed */
+.st-locked-note { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 11.5px; color: var(--s-dim); background: var(--s-raised); border-bottom: 1px solid var(--s-line); }
+[data-locked] > [inert] > *, [data-locked][inert] { opacity: 0.55; }

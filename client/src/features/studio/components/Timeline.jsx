@@ -258,10 +258,16 @@ export function Timeline({ mobile = false, bare = false } = {}) {
 
   // ---- Slip tool: move the source in-point under a clip that stays put ----
   const slipClip = (e, clip) => {
-    if (!['video', 'audio'].includes(clip.kind) || clip.freeze || clip.ramp) return S().notify('Slip works on video and audio clips');
-    const media = S().doc.media.find((m) => m.id === clip.mediaId);
-    const room = Math.max(0, (media?.duration || 0) - sourceLength(clip));
+    if (!['video', 'audio'].includes(clip.kind) || clip.freeze || clip.ramp || clip.keyframes?.remap?.length) return S().notify('Slip works on video and audio clips');
+    const { doc } = S();
+    const media = doc.media.find((m) => m.id === clip.mediaId);
+    // the sound (or picture) linked to it slips along, or the two would no longer match
+    const all = ops.linkedOf(doc, clip.id).map((id) => doc.clips.find((c) => c.id === id)).filter((c) => c.id === clip.id
+      || (c.mediaId === clip.mediaId && c.speed === clip.speed && !!c.reverse === !!clip.reverse && !c.freeze && !c.ramp && Math.abs(c.start - clip.start) < 0.05 && !doc.tracks.find((t) => t.id === c.trackId)?.locked));
     const in0 = clip.in, x0 = e.clientX;
+    // how far all of them can go
+    const least = Math.max(...all.map((c) => -c.in));
+    const most = Math.max(least, Math.min(...all.map((c) => (media?.duration || 0) - sourceLength(c) - c.in)));
     let started = false;
     const move = (ev) => {
       const dt = (ev.clientX - x0) / S().zoom;
@@ -271,20 +277,26 @@ export function Timeline({ mobile = false, bare = false } = {}) {
         S().checkpoint();
       }
       // dragging right shows earlier footage, as in Premiere
-      const next = Math.max(0, Math.min(room, in0 - dt * (clip.speed || 1)));
+      const by = Math.max(least, Math.min(most, -dt * (clip.speed || 1)));
+      const next = in0 + by;
       S().mutate((d) => {
-        const c = d.clips.find((x) => x.id === clip.id);
-        if (c) c.in = next;
-      }, { clips: [clip.id], frame: `slip:${clip.id}` });
+        for (const from of all) {
+          const c = d.clips.find((x) => x.id === from.id);
+          if (c) c.in = from.in + by;
+        }
+      }, { clips: all.map((c) => c.id), frame: `slip:${clip.id}` });
       setFadeTip({ x: ev.clientX, y: ev.clientY, text: `In ${formatTime(next, S().doc.settings.fps)} (${next - in0 >= 0 ? '+' : ''}${(next - in0).toFixed(2)}s)` });
     };
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      S().flushEdits();
       setFadeTip(null);
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
   };
 
   // ---- Hand / Zoom tools (anywhere on the lanes) ----
@@ -492,9 +504,9 @@ export function Timeline({ mobile = false, bare = false } = {}) {
         newTrackHint.current = false;
         S().mutate((d) => {
           const moving = d.clips.filter((c) => ids.includes(c.id));
-          const type = moving.every((c) => c.kind === 'audio') ? 'audio' : 'video';
-          const track = ops.addTrack(d, type);
-          for (const c of moving) c.trackId = track.id;
+          // (a video and its linked sound: one new track for each)
+          const made = {};
+          for (const c of moving) c.trackId = (made[c.kind === 'audio' ? 'audio' : 'video'] ||= ops.addTrack(d, c.kind === 'audio' ? 'audio' : 'video')).id;
         });
       }
       if (moved) S().mutate((d) => ops.settleClips(d, ids, orig));
@@ -720,6 +732,7 @@ export function Timeline({ mobile = false, bare = false } = {}) {
     const effect = e.dataTransfer.getData(EFFECT_MIME);
     const filter = e.dataTransfer.getData(FILTER_MIME);
     const landing = dropLanding(e.clientX, trackId);
+    if ((transition || effect || filter) && (s.doc.tracks.find((x) => x.id === trackId)?.locked || s.doc.clips.find((c) => c.id === clipId)?.locked)) return s.notify('That clip is locked', 'error');
     if (mediaId && e.altKey) {
       edit.replaceMedia(mediaId, clipId || replaceEl?.dataset.clipId || undefined);
     } else if (mediaId) {

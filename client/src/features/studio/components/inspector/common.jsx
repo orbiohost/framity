@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { useOpenStudio as useStudio } from '../../store';
-import { edit } from '../../actions';
-import { findClip, localTime, projectTimeOf } from '../../scope';
+import { Lock } from 'lucide-react';
+import { edit, isLocked } from '../../actions';
+import { findClip, holderOf, localTime, projectTimeOf } from '../../scope';
 
 // while playing, the inspector follows the playhead this often at most (paused: at once)
 const PLAYING_INTERVAL_MS = 100;
@@ -61,6 +62,26 @@ export function keyframeNav(clip, k, local) {
     onPrev: prev ? go(prev) : null,
     onNext: next ? go(next) : null,
   };
+}
+
+/** Is the clip, or the track it is on, locked? Its settings can be seen then, not changed. */
+export const useLocked = (clip) => useStudio((s) => !!clip && isLocked(clip, holderOf(s.doc, clip.id)));
+
+/** Says why the settings below don't react, and unlocks. */
+export function LockedNote({ clip }) {
+  const unlock = () => useStudio.getState().commit((d) => {
+    const c = findClip(d, clip.id);
+    const track = holderOf(d, clip.id).tracks.find((t) => t.id === c.trackId);
+    if (c.locked) c.locked = false;
+    if (track?.locked) track.locked = false;
+  });
+  return (
+    <div className="st-locked-note" role="status">
+      <Lock className="w-3.5 h-3.5 shrink-0" />
+      <span className="flex-1 min-w-0">{clip.locked ? 'This clip is locked' : 'This clip is on a locked track'}</span>
+      <button type="button" className="st-btn sm" onClick={unlock}>Unlock</button>
+    </div>
+  );
 }
 
 /** Change a clip as one (coalesced) undo step. */

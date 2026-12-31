@@ -16,6 +16,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { valueAt } from '../../model';
 import { useOpenStudio as useStudio } from '../../store';
+import { useLocked } from '../inspector/common';
 import { mutateComp } from '../../advanced/comp';
 import { influenceOf, isContinuous, realSlope, setRealSlope, sideKind } from '../inspector/keyframes/ease';
 import { KeyframeIcon } from '../inspector/keyframes/KeyframeIcon';
@@ -49,6 +50,7 @@ const fmtNum = (v) => (Math.abs(v) >= 100 ? Math.round(v) : Math.abs(v) >= 10 ? 
 export function CurveGraph({ clip, path, items, mode, view, setView, sel, setSel, fps, local, coarse }) {
   const [wrap, { w, h }] = useSize();
   const svg = useRef(null);
+  const locked = useLocked(clip);
   const frozen = useRef(null); // the y ranges, held still during a drag
   const [marquee, setMarquee] = useState(null);
   const [drag, setDrag] = useState(false);
@@ -181,7 +183,7 @@ export function CurveGraph({ clip, path, items, mode, view, setView, sel, setSel
     }
     const chosen = isSel ? sel : [{ k: it.k, t: t0 }];
     if (!isSel) setSel(chosen);
-    if (clip.locked) return e.stopPropagation();
+    if (locked) return e.stopPropagation();
 
     // what moves: the chosen keyframes (time and value) and their row's other keys at that time (time)
     const byK = new Map(items.map((x) => [x.k, x]));
@@ -238,6 +240,7 @@ export function CurveGraph({ clip, path, items, mode, view, setView, sel, setSel
 
   const onHandle = (e, hd) => {
     if (e.button !== 0) return;
+    if (locked) return e.stopPropagation();
     const frames = clip.keyframes[hd.it.k];
     const smooth = isContinuous(frames, hd.i);
     const other = hd.side === 'out' ? 'in' : 'out';
