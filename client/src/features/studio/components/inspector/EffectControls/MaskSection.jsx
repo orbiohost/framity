@@ -13,6 +13,7 @@ import { loadSegmenter, segmenterReady, trackFaces } from '../../../engine/ai';
 import { getPlayer } from '../../../engine/player';
 import { getImage } from '../../../media';
 import { useT } from '../../../i18n';
+import { intoClip, sourceRange } from '@framity/shared/studio/transcript';
 import { CUTOUT_CREDITS } from '@framity/shared/studio/photoCutout';
 import { PhotoCutoutButton } from '../../PhotoCutoutButton';
 import { Btn, ColorInput, InfoTip, Select, Slider, Toggle } from '../../ui';
@@ -64,12 +65,12 @@ export function MaskSection({ clip }) {
 
   const blurFaces = () =>
     runTask('Finding faces', async (progress, signal) => {
-      const faces = await trackFaces(clip.mediaId, clip.in, clip.in + clip.duration * clip.speed, (p) => progress(p));
+      const faces = await trackFaces(clip.mediaId, ...sourceRange(clip), (p) => progress(p));
       if (signal.aborted) return;
+      progress(1);
       // one region per face slot, following the biggest faces over time
       const slots = [];
-      for (const [srcT, list] of faces) {
-        const lt = (srcT - clip.in) / clip.speed;
+      for (const [lt, list] of intoClip(clip, faces)) {
         list.slice(0, 4).forEach((f, i) => {
           const pad = 0.25;
           const box = { x: f.x - f.w * pad, y: f.y - f.h * pad, w: f.w * (1 + pad * 2), h: f.h * (1 + pad * 2) };

@@ -5,6 +5,7 @@
  */
 import { useState } from 'react';
 import { Trash2, X } from 'lucide-react';
+import { dropKeyframes } from '../../../ops';
 import { useOpenStudio as useStudio } from '../../../store';
 import { useT } from '../../../i18n';
 import { NumberBox, openMenu } from '../../ui';
@@ -44,8 +45,8 @@ export function deleteAt(clip, rowsAndTimes) {
     for (const { row, t } of rowsAndTimes) {
       for (const [k, i] of targetsAt(c.keyframes, row.keys, t, linkedPref())) {
         if (!c.keyframes[k]?.[i] || !same(c.keyframes[k][i].t, t)) continue;
-        c.keyframes[k].splice(i, 1);
-        if (!c.keyframes[k].length) delete c.keyframes[k];
+        const key = c.keyframes[k][i];
+        dropKeyframes(c, k, (f) => f === key);
       }
     }
   });

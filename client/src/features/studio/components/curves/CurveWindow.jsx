@@ -17,6 +17,7 @@
 import { useBack } from '../../mobile/back';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Maximize2, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { dropKeyframes } from '../../ops';
 import { useStudio } from '../../store';
 import { playback, edit } from '../../actions';
 import { useT } from '../../i18n';
@@ -164,12 +165,7 @@ function CurveWindow({ req }) {
   const del = () => {
     if (!sel.length || clip.locked) return;
     editClip((c) => {
-      for (const s of sel) {
-        const fr = c.keyframes?.[s.k];
-        if (!fr) continue;
-        c.keyframes[s.k] = fr.filter((f) => !sameT(f.t, s.t));
-        if (!c.keyframes[s.k].length) delete c.keyframes[s.k];
-      }
+      for (const s of sel) dropKeyframes(c, s.k, (f) => sameT(f.t, s.t));
     });
     setSel([]);
   };

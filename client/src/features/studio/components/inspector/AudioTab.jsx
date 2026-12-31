@@ -7,7 +7,8 @@
 import { useState } from 'react';
 import { AudioLines, Gauge, Loader2, MessageSquareText, Music2, Pencil, Trees, X, Zap } from 'lucide-react';
 import { useOpenStudio as useStudio } from '../../store';
-import { clipEnd, uid, valueAt } from '../../model';
+import { uid, valueAt } from '../../model';
+import { intoClip } from '@framity/shared/studio/transcript';
 import * as ops from '../../ops';
 import { edit, runTask } from '../../actions';
 import { VOICE_EFFECTS } from '../../engine/catalog';
@@ -70,12 +71,11 @@ export function AudioTab({ clip, local }) {
   const setEq = (k, v) => all((c) => (c.audio.eq = { ...c.audio.eq, [k]: v }), `eq.${k}`);
 
   const beats = () =>
-    runTask('Detecting beats', async () => {
+    runTask('Detecting beats', async (progress) => {
       const buf = await getAudioBuffer(clip.mediaId);
       if (!buf) throw new Error('This clip has no audio');
-      const times = detectBeats(buf)
-        .map((src) => clip.start + (src - clip.in) / clip.speed)
-        .filter((tt) => tt >= clip.start && tt <= clipEnd(clip));
+      progress(1);
+      const times = intoClip(clip, detectBeats(buf).map((src) => [src])).map(([lt]) => clip.start + lt);
       useStudio.getState().commit((d) => {
         for (const tt of times) d.markers.push({ id: uid('mk_'), time: tt, label: 'Beat', color: '#ffd60a' });
       });

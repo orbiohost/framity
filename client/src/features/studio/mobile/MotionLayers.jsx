@@ -222,10 +222,8 @@ export function KeyframeStrip({ clip, openKeyframes }) {
         { label: 'Go to keyframe', onClick: () => seek(t0) },
         { label: 'Delete keyframe', danger: true, onClick: () => commitComp(path, (cd) => {
           const c = cd.clips.find((y) => y.id === clip.id);
-          const fs = c?.keyframes?.[key];
-          if (!fs) return;
-          fs.splice(i, 1);
-          if (!fs.length) delete c.keyframes[key];
+          const gone = c?.keyframes?.[key]?.[i];
+          if (gone) ops.dropKeyframes(c, key, (f) => f === gone);
         }) },
       ]);
     };

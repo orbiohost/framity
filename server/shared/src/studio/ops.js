@@ -3,12 +3,13 @@
  * document and records undo history around each call), so they stay simple and testable.
  */
 import {
-  clipEnd, clipsOnTrack, compactTrack, cutEase, cutRamp, durationForSource, fitsComp, fitsTrack, groupOf, linkedOf, MAIN_KINDS, mainTrack, makeClip, makeTrack,
+  clipEnd, clipsOnTrack, compactTrack, cutEase, cutRamp, durationForSource, fitsComp, fitsTrack, frameSize, groupOf, linkedOf, MAIN_KINDS, mainTrack, makeClip, makeTrack,
   joinScale, keyOnPath, newEase, rampAt, rampPoints, rawValueAt, scaleSplit, setBaseValue, sourceLength, sourceTimeAt, splitScale, trackKind, trackTypeFor, uid, valueAt,
 } from './model.js';
 import { compBox, fitFrame } from './comps.js';
 import { hasHandle } from './motionPath.js';
 import { moveOf } from './moves.js';
+import { setParent } from './layers.js';
 
 const EPS = 1e-4;
 const byId = (doc, id) => doc.clips.find((c) => c.id === id);
@@ -422,8 +423,27 @@ export function shiftPaint(clip, dt) {
   if (clip.paint?.strokes) clip.paint = { ...clip.paint, strokes: clip.paint.strokes.map((s) => ({ ...s, t0: (s.t0 || 0) + dt })) };
 }
 
-export function deleteClips(doc, ids, ripple = false) {
+/**
+ * The clips `gone` are about to be taken out: layers that hang on one of them let go of it and stay
+ * where they are at time `at` (default: where they start). They go on following what it hung on.
+ */
+export function letGo(doc, gone, at = null) {
+  const { width, height } = frameSize(doc.settings);
+  for (const c of doc.clips) {
+    if (gone.has(c.id)) continue;
+    if (c.matte && gone.has(c.matte.id)) c.matte = null;
+    if (!gone.has(c.parentId)) continue;
+    let next = c.parentId;
+    for (let n = 0; n < 32 && gone.has(next); n++) next = byId(doc, next)?.parentId || null;
+    if (c.ik) c.ik = null; // the limb was made of the two
+    if (!c.transform || !setParent(doc, c.id, next, at ?? c.start, width, height)) c.parentId = null;
+  }
+}
+
+/** `at`: when to look where the children of a deleted layer are (the playhead). */
+export function deleteClips(doc, ids, ripple = false, at = null) {
   const set = new Set(ids);
+  letGo(doc, set, at);
   const removed = doc.clips.filter((c) => set.has(c.id));
   doc.clips = doc.clips.filter((c) => !set.has(c.id));
   const tracks = new Set(removed.map((c) => c.trackId));
@@ -452,18 +472,20 @@ export function pasteClips(doc, clips, time) {
   if (!clips?.length) return [];
   const minStart = Math.min(...clips.map((c) => c.start));
   const groupMap = {};
-  const ids = [];
-  for (const src of clips) {
+  const made = new Map(); // old id -> new id
+  let last = null; // on a magnetic track they go in as one piece, not in between what is there
+  for (const src of [...clips].sort((a, b) => a.start - b.start)) {
     const clip = structuredClone(src);
     clip.id = uid('c_');
     if (clip.groupId) clip.groupId = groupMap[clip.groupId] ||= uid('g_');
-    const start = time + (src.start - minStart);
     const track = trackOf(doc, src.trackId);
-    placeClip(doc, clip, { trackId: track && !track.locked ? track.id : null, start });
-    ids.push(clip.id);
+    const row = last && track?.id === last.trackId;
+    placeClip(doc, clip, { trackId: track && !track.locked ? track.id : null, start: row ? clipEnd(last) : time + (src.start - minStart) });
+    if (doc.settings.magnetic && trackOf(doc, clip.trackId)?.main) last = clip;
+    made.set(src.id, clip.id);
   }
-  relinkCopies(doc, new Map(clips.map((c, i) => [c.id, ids[i]])));
-  return ids;
+  relinkCopies(doc, made);
+  return clips.map((c) => made.get(c.id));
 }
 
 export function duplicateClips(doc, ids) {
@@ -809,6 +831,18 @@ export function setWords(clip, words, localT) {
   else clip.text.content = words;
 }
 
+/** Take keyframes of a property out. With the last one gone the property keeps that value. */
+export function dropKeyframes(clip, key, gone) {
+  const frames = clip.keyframes?.[key];
+  if (!frames?.length) return;
+  const left = frames.filter((f) => !gone(f));
+  if (left.length) clip.keyframes[key] = left;
+  else {
+    delete clip.keyframes[key];
+    setBaseValue(clip, key, frames[frames.length - 1].v);
+  }
+}
+
 /** Add a keyframe at the playhead holding the current value, or remove it if one is there. */
 export function toggleKeyframe(doc, id, key, localT) {
   const clip = propClip(doc, id);
@@ -825,12 +859,8 @@ export function toggleKeyframe(doc, id, key, localT) {
   if (at >= 0) {
     // a keyframe of a curved path goes whole: with only one axis left the line would fall apart
     const twin = hasHandle(frames[at]) && (key === 'x' ? 'y' : 'x');
-    frames.splice(at, 1);
-    if (!frames.length) delete clip.keyframes[key];
-    if (twin && clip.keyframes[twin]) {
-      clip.keyframes[twin] = clip.keyframes[twin].filter((f) => Math.abs(f.t - t) >= 1 / 60);
-      if (!clip.keyframes[twin].length) delete clip.keyframes[twin];
-    }
+    dropKeyframes(clip, key, (f) => f === frames[at]);
+    if (twin) dropKeyframes(clip, twin, (f) => Math.abs(f.t - t) < 1 / 60);
   } else if (!keyOnPath(clip, key, t, 'easeInOut')) {
     frames.push({ t, v: valueAt(clip, key, t), ease: newEase(clip, key, 'easeInOut') });
     frames.sort((a, b) => a.t - b.t);
@@ -841,10 +871,8 @@ export function pasteKeyframes(doc, id, keyframes, offset = 0) {
   const clip = propClip(doc, id);
   if (!clip || !keyframes) return;
   for (const [key, frames] of Object.entries(keyframes)) {
-    clip.keyframes[key] = frames
-      .map((f) => ({ ...f, t: f.t + offset }))
-      .filter((f) => f.t >= 0 && f.t <= clip.duration + 1e-3);
-    if (!clip.keyframes[key].length) delete clip.keyframes[key];
+    const fit = frames.map((f) => ({ ...f, t: f.t + offset })).filter((f) => f.t >= 0 && f.t <= clip.duration + 1e-3);
+    if (fit.length) clip.keyframes[key] = fit; // (none fits on a shorter clip: it keeps its own)
   }
 }
 
@@ -894,6 +922,7 @@ export function cutRanges(doc, ranges) {
     // (an edge next to a or b wasn't cut there: it counts as on it)
     const near = CUT_EDGE + 1e-3;
     const inside = doc.clips.filter((c) => !locked.has(c.trackId) && c.start >= a - near && clipEnd(c) <= b + near).map((c) => c.id);
+    letGo(doc, new Set(inside), a);
     doc.clips = doc.clips.filter((c) => !inside.includes(c.id));
     for (const c of doc.clips) if (!locked.has(c.trackId) && c.start < a - near && clipEnd(c) > a && clipEnd(c) <= a + near) trimEnd(c, a - c.start);
     for (const c of doc.clips) {
@@ -901,7 +930,16 @@ export function cutRanges(doc, ranges) {
       if (c.start < b) trimStart(c, b);
       c.start = Math.max(0, c.start - (b - a));
     }
-    for (const m of doc.markers) if (m.time >= b) m.time -= b - a;
+    const map = (t) => (t < a ? t : t >= b ? t - (b - a) : a);
+    for (const m of doc.markers || []) {
+      const end = map(m.time + (m.duration || 0));
+      m.time = map(m.time);
+      if (m.duration) m.duration = end - m.time;
+    }
+    if (doc.workArea) {
+      const area = { ...doc.workArea, start: map(doc.workArea.start), end: map(doc.workArea.end) };
+      doc.workArea = area.end - area.start < 1 / 30 ? null : area;
+    }
     shiftSubtitles(doc, a, b);
   }
   for (const t of doc.tracks) if (t.main && doc.settings.magnetic) compactTrack(doc, t.id);
@@ -913,15 +951,20 @@ export function cutRanges(doc, ranges) {
  */
 function shiftSubtitles(doc, a, b) {
   const cap = doc.captions;
-  if (!cap || cap.mediaId || !cap.segments?.length) return;
+  if (!cap) return;
+  // the subtitle file can be waiting in `others` while a video's captions are being edited
+  const shift = (tr) => (!tr || tr.mediaId || !tr.segments?.length ? tr : { ...tr, segments: shiftSegments(tr.segments, a, b) });
+  doc.captions = { ...shift(cap), ...(cap.others ? { others: cap.others.map(shift) } : {}) };
+}
+
+function shiftSegments(list, a, b) {
   const d = b - a;
   const map = (t) => (t < a ? t : t >= b ? t - d : a);
-  const segments = cap.segments.flatMap((s) => {
+  return list.flatMap((s) => {
     const words = (s.words || []).filter((w) => !(w.start >= a - 1e-3 && w.end <= b + 1e-3)).map((w) => ({ ...w, start: map(w.start), end: map(w.end) }));
     if (!words.length) return [];
     return [{ ...s, start: words[0].start, end: words[words.length - 1].end, words, text: words.map((w) => w.word).join(' ') }];
   });
-  doc.captions = { ...cap, segments };
 }
 
 export function moveTrack(doc, id, dir) {
@@ -934,6 +977,7 @@ export function moveTrack(doc, id, dir) {
 export function removeTrack(doc, id) {
   const track = trackOf(doc, id);
   if (!track || track.main) return;
+  letGo(doc, new Set(doc.clips.filter((c) => c.trackId === id).map((c) => c.id)));
   doc.tracks = doc.tracks.filter((t) => t.id !== id);
   doc.clips = doc.clips.filter((c) => c.trackId !== id);
 }

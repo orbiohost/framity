@@ -161,9 +161,7 @@ export function toggleKeyAt(cd, id, keys, lt) {
     const frames = c.keyframes?.[k];
     if (has) {
       if (!frames) continue;
-      const i = frames.findIndex((f) => Math.abs(f.t - lt) < 1 / 120);
-      if (i >= 0) frames.splice(i, 1);
-      if (!frames.length) delete c.keyframes[k];
+      ops.dropKeyframes(c, k, (f) => Math.abs(f.t - lt) < 1 / 120);
     } else {
       c.keyframes ||= {};
       if (keyOnPath(c, k, lt, 'linear')) continue; // on a curved path both axes get theirs at once

@@ -5,11 +5,11 @@ import { detectSilence } from './audio';
 /** The clips silence is looked for in when none are picked: the footage on the main track. */
 export const speechClips = (doc) => doc.clips.filter((c) => c.kind === 'video' && doc.tracks.find((x) => x.id === c.trackId)?.main);
 
-/** Ranges [[start, end]] on the timeline. Reversed and speed-ramped clips are left alone. */
+/** Ranges [[start, end]] on the timeline. Frozen, reversed, speed-ramped and time-remapped clips are left alone. */
 export async function silentRanges(clips, { db = -38, min = 0.6, pad = 0.12, onProgress } = {}) {
   const ranges = [];
   for (const [i, clip] of clips.entries()) {
-    const buf = clip.reverse || clip.ramp || !clip.mediaId ? null : await getAudioBuffer(clip.mediaId);
+    const buf = clip.freeze || clip.reverse || clip.ramp || clip.keyframes?.remap?.length || !clip.mediaId ? null : await getAudioBuffer(clip.mediaId);
     if (buf) {
       const speed = clip.speed || 1;
       const from = clip.in, to = clip.in + clip.duration * speed;

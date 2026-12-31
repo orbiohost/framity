@@ -12,6 +12,7 @@
  */
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { ChevronLeft, ChevronRight, Diamond, Spline } from 'lucide-react';
+import { dropKeyframes } from '../ops';
 import { hasAudio, keyOnPath, scaleSplit, valueAt } from '../model';
 import { useOpenStudio as useStudio } from '../store';
 import { openEffectControls, playback } from '../actions';
@@ -77,10 +78,7 @@ export function deleteTimes(clipId, times) {
   S().commit((d) => {
     const c = d.clips.find((x) => x.id === clipId);
     if (!c) return;
-    for (const k of keysAt(c, times)) {
-      c.keyframes[k] = c.keyframes[k].filter((f) => !times.some((t) => near(f.t, t)));
-      if (!c.keyframes[k].length) delete c.keyframes[k];
-    }
+    for (const k of keysAt(c, times)) dropKeyframes(c, k, (f) => times.some((t) => near(f.t, t)));
   }, undefined, { clips: [clipId] });
   S().setKfPick(null);
 }
@@ -212,6 +210,7 @@ export const KeyRow = memo(function KeyRow({ clip, zoom, width, left, locked, on
     const times = g.times;
     const minT = times[0], maxT = times[times.length - 1];
     let applied = 0, started = false;
+    const orig = structuredClone(clip.keyframes); // every step starts from here: keyframes passed on the way stay
     const move = (ev) => {
       if (!started && Math.abs(ev.clientX - x0) < 3) return;
       if (!started) S().checkpoint();
@@ -219,14 +218,14 @@ export const KeyRow = memo(function KeyRow({ clip, zoom, width, left, locked, on
       let d = Math.round(((ev.clientX - x0) / zoom) * fps) / fps;
       d = Math.max(-minT, Math.min(clip.duration - maxT, d));
       if (near(d, applied)) return;
-      const from = applied;
       S().mutate((doc) => {
         const c = doc.clips.find((x) => x.id === clip.id);
         if (!c) return;
-        for (const k of keysAt(c, times.map((t) => t + from))) {
+        for (const k of keysAt({ keyframes: orig }, times)) {
+          c.keyframes[k] = structuredClone(orig[k]);
           const moving = new Set();
-          for (const f of c.keyframes[k]) if (times.some((t) => near(f.t, t + from))) moving.add(f);
-          for (const f of moving) f.t = Math.max(0, Math.min(c.duration, f.t - from + d));
+          for (const f of c.keyframes[k]) if (times.some((t) => near(f.t, t))) moving.add(f);
+          for (const f of moving) f.t = Math.max(0, Math.min(c.duration, f.t + d));
           // a keyframe landing on another of the same property replaces it
           c.keyframes[k] = c.keyframes[k].filter((o) => moving.has(o) || ![...moving].some((m) => near(m.t, o.t)));
           c.keyframes[k].sort((a, b) => a.t - b.t);
@@ -435,9 +434,7 @@ export function PhoneKeys({ only }) {
       const had = motionKeyAt(c, at);
       for (const k of MOTION_KEYS) {
         if (had) {
-          if (!c.keyframes[k]) continue;
-          c.keyframes[k] = c.keyframes[k].filter((f) => Math.abs(f.t - at) >= 1 / 60);
-          if (!c.keyframes[k].length) delete c.keyframes[k];
+          dropKeyframes(c, k, (f) => Math.abs(f.t - at) < 1 / 60);
         } else {
           if (k === 'scaleY' && !scaleSplit(c)) continue;
           const frames = (c.keyframes[k] ||= []);

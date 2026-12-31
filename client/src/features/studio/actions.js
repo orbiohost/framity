@@ -10,7 +10,7 @@ import { isLowEnd } from './engine/device';
 import { deviceCanvasMax, onPerfChange, perfProfile } from './engine/perf';
 import { flattenVideoClips, onVideoLate } from './engine/frames';
 import { getPlayer } from './engine/player';
-import { db } from './db';
+import { db, mediaIdsOf, remapMedia } from './db';
 import { isHidden } from './agent/hidden';
 import { encodeWav } from './engine/audio';
 import { downloadBlob, exportFrame } from './engine/export';
@@ -177,6 +177,34 @@ function applyTransform(c, d, cmd, win = null) {
   }
 }
 
+/** Paste clips copied in another project: their files, fonts and LUTs come along. */
+async function pasteFrom(from, copied) {
+  const home = S().doc.id;
+  // pasted here before: the same files again, not another set
+  const ids = ((from.given ||= {})[home] ||= {});
+  const box = { clips: structuredClone(copied), media: [], fonts: [] };
+  const used = new Set(mediaIdsOf(box));
+  const text = JSON.stringify(copied);
+  box.media = structuredClone(from.media.filter((m) => used.has(m.id)));
+  box.fonts = structuredClone(from.fonts.filter((f) => text.includes(JSON.stringify(f.family))));
+  const luts = structuredClone(from.luts.filter((l) => text.includes(JSON.stringify(l.id))));
+  for (const id of [...box.media.map((m) => m.id), ...box.fonts.map((f) => f.mediaId)]) {
+    if (!id || ids[id]) continue;
+    const next = uid(id.startsWith('m_') ? 'm_' : 'font_');
+    await db.linkMedia(next, id);
+    ids[id] = next;
+  }
+  if (S().doc?.id !== home) return; // another project was opened meanwhile
+  remapMedia(box, ids);
+  const made = S().commit((d) => {
+    for (const m of box.media) if (!d.media.some((x) => x.id === m.id)) d.media.push(m);
+    for (const f of box.fonts) if (!d.fonts.some((x) => x.family === f.family)) d.fonts.push(f);
+    for (const l of luts) if (!d.luts.some((x) => x.id === l.id)) d.luts.push(l);
+    return ops.pasteClips(d, box.clips, S().time);
+  });
+  S().select(made);
+}
+
 export const edit = {
   undo: () => S().undo(),
   /** Run a Transform command (see applyTransform) on every selected visual clip. */
@@ -203,7 +231,8 @@ export const edit = {
       if (m) S().commit((d) => (d.markers = d.markers.filter((x) => x.id !== m)));
       return;
     }
-    S().commit((d) => ops.deleteClips(d, ids, ripple));
+    const at = S().time;
+    S().commit((d) => ops.deleteClips(d, ids, ripple, at));
     S().select([]);
   },
   rippleDelete: () => edit.delete(true),
@@ -218,15 +247,17 @@ export const edit = {
   },
   paste: () => {
     const { doc, compPath, clipboard } = S();
-    if (!clipboard?.length) return;
+    if (!clipboard?.length) return undefined;
     // a pre-comp can't go inside itself, as when it is added from the Media panel
     const open = compAt(doc, compPath).chain.map((x) => x.compId).filter(Boolean);
     const loops = (list) => list.some((c) => c.kind === 'compound' && (open.includes(c.compId) || open.some((id) => c.compId && compHolds(doc, c.compId, id)) || loops(c.nested?.clips || [])));
     const clips = clipboard.filter((c) => !loops([c]));
     if (clips.length < clipboard.length) S().notify(`“${clipboard.find((c) => !clips.includes(c)).name || 'This pre-comp'}” can’t go inside itself`, 'error');
-    if (!clips.length) return;
+    if (!clips.length) return undefined;
+    if (S().clipboardFrom && S().clipboardFrom.id !== doc.id) return pasteFrom(S().clipboardFrom, clips);
     const ids = S().commit((d) => ops.pasteClips(d, clips, S().time));
     S().select(ids);
+    return undefined;
   },
   duplicate: () => {
     const ids = withGroups(sel());
@@ -424,7 +455,9 @@ export const edit = {
       ops.splitAt(d, w.end);
       const near = ops.CUT_EDGE + 1e-3; // (an edge this near wasn't cut)
       const locked = new Set(d.tracks.filter((t) => t.locked).map((t) => t.id));
-      d.clips = d.clips.filter((c) => locked.has(c.trackId) || !(c.start >= w.start - near && clipEnd(c) <= w.end + near));
+      const gone = new Set(d.clips.filter((c) => !locked.has(c.trackId) && c.start >= w.start - near && clipEnd(c) <= w.end + near).map((c) => c.id));
+      ops.letGo(d, gone, w.start);
+      d.clips = d.clips.filter((c) => !gone.has(c.id));
     });
     S().select([]);
   },
@@ -473,14 +506,16 @@ export const edit = {
   defaultTransition: () => {
     const { type, duration } = S().prefs.defaultTransition;
     const visual = (c) => !['audio', 'adjustment'].includes(c.kind);
-    const ids = sel().filter((id) => S().doc.clips.some((c) => c.id === id && visual(c)));
+    const free = editable(), ids = sel().filter((id) => free.includes(id) && S().doc.clips.some((c) => c.id === id && visual(c)));
+    if (!free.length && sel().length) return undefined;
     if (ids.length) {
       S().commit((d) => ids.forEach((id) => (ops.setTransition(d, id, 'in', type, duration), ops.setTransition(d, id, 'out', type, duration))));
       return S().notify(`${ids.length > 1 ? `${ids.length} clips` : 'Clip'}: ${type} added at both ends`);
     }
     const t = S().time;
     let best = null;
-    for (const c of S().doc.clips.filter(visual)) {
+    const shut = new Set(S().doc.tracks.filter((x) => x.locked).map((x) => x.id));
+    for (const c of S().doc.clips.filter((x) => visual(x) && !x.locked && !shut.has(x.trackId))) {
       for (const [side, at] of [['in', c.start], ['out', clipEnd(c)]]) {
         const d = Math.abs(at - t);
         if (!best || d < best.d) best = { d, id: c.id, side };
@@ -532,7 +567,7 @@ export const edit = {
   pasteKeyframes: () => {
     const c = selectedClip();
     const kf = S().keyframeClipboard;
-    if (c && kf) S().commit((d) => ops.pasteKeyframes(d, c.id, kf, 0));
+    if (c && kf && editable().length) S().commit((d) => ops.pasteKeyframes(d, c.id, kf, 0));
   },
   copyColor: () => {
     const c = selectedClip();
@@ -544,7 +579,7 @@ export const edit = {
   pasteColor: () => {
     const color = S().colorClipboard;
     if (!color) return;
-    const ids = sel();
+    const free = editable(), ids = sel().filter((id) => free.includes(id));
     S().commit((d) => d.clips.forEach((c) => ids.includes(c.id) && (c.color = structuredClone(color))));
   },
 };
@@ -584,6 +619,8 @@ export const selectedClip = () => {
 /** Import files into the project's media library. Returns the new media entries. light: false: the caller queues their light copies. */
 export async function importFiles(files, folder = '', { light = true } = {}) {
   const added = [];
+  const home = S().doc?.id;
+  const left = () => S().doc?.id !== home; // another project was opened meanwhile
   const taskId = uid('task_');
   S().addTask({ id: taskId, label: `Importing ${files.length} file${files.length > 1 ? 's' : ''}`, progress: 0 });
   let i = 0;
@@ -603,6 +640,7 @@ export async function importFiles(files, folder = '', { light = true } = {}) {
       if (how === 'each') rest.push(...real);
       else if (how) {
         const entry = await importSequence(s, folder, S().doc.settings.fps);
+        if (left()) break;
         S().commit((d) => d.media.push(entry));
         added.push(entry);
       }
@@ -612,6 +650,7 @@ export async function importFiles(files, folder = '', { light = true } = {}) {
     if (!rest.includes(real[0])) S().updateTask(taskId, { progress: (i += real.length) / files.length });
   }
   for (const file of rest) {
+    if (left()) break;
     try {
       // files with layers become compositions (undefined: not such a file, null: cancelled)
       const at = i, during = (f) => S().updateTask(taskId, { progress: (at + f) / files.length });
@@ -633,6 +672,7 @@ export async function importFiles(files, folder = '', { light = true } = {}) {
         continue;
       }
       const entry = await importFile(file, folder);
+      if (left()) break;
       S().commit((d) => d.media.push(entry));
       added.push(entry);
     } catch (e) {
@@ -641,6 +681,10 @@ export async function importFiles(files, folder = '', { light = true } = {}) {
     S().updateTask(taskId, { progress: ++i / files.length });
   }
   S().removeTask(taskId);
+  if (left()) {
+    S().notify('Importing stopped because the project was closed. Files that were not ready are not in it.');
+    return [];
+  }
   if (light) added.forEach(autoProxy);
   return added;
 }
@@ -1114,13 +1158,30 @@ export async function runTask(label, fn, { rethrow = false, ...extra } = {}) {
   const id = uid('task_');
   const controller = new AbortController();
   S().addTask({ ...extra, id, label, progress: 0, cancel: () => controller.abort() });
+  // it belongs to the project that is open now: what it makes must not end up in another one
+  const home = S().doc?.id;
+  let closed = false;
+  const leave = () => {
+    const tell = !closed && !controller.signal.aborted;
+    closed = true; // (first: the message changes the store, which asks this again)
+    controller.abort();
+    if (tell) S().notify(`${label} stopped because its project was closed`);
+  };
+  const unsubscribe = useProject.subscribe((s) => home && !closed && s.doc && s.doc.id !== home && leave());
+  // every step is also a check: progress(…) ends a job that was cancelled or whose project was closed
+  const step = (p, l) => {
+    if (home && S().doc?.id !== home) leave();
+    if (controller.signal.aborted) throw new DOMException('Stopped', 'AbortError');
+    S().updateTask(id, { progress: p, ...(l ? { label: `${label}: ${l}` } : {}) });
+  };
   try {
-    return await fn((p, l) => S().updateTask(id, { progress: p, ...(l ? { label: `${label}: ${l}` } : {}) }), controller.signal);
+    return await fn(step, controller.signal);
   } catch (e) {
     if (rethrow) throw e; // an assistant asked for it: it gets to hear why it failed
     if (!controller.signal.aborted) S().notify(e.message || String(e), 'error');
     return null;
   } finally {
+    unsubscribe();
     S().removeTask(id);
   }
 }

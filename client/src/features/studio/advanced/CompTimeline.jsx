@@ -346,12 +346,8 @@ export function CompTimeline({ mobile = false } = {}) {
     if (!ids.length) return;
     commitComp(path, (cd) => {
       const tracks = cd.clips.filter((c) => ids.includes(c.id)).map((c) => c.trackId);
-      ops.deleteClips(cd, ids, false);
+      ops.deleteClips(cd, ids, false, compTime());
       dropEmptyTracks(cd, new Set(tracks));
-      for (const c of cd.clips) {
-        if (ids.includes(c.parentId)) c.parentId = null;
-        if (c.matte && ids.includes(c.matte.id)) c.matte = null;
-      }
     });
     S().select([]);
   };
@@ -824,7 +820,12 @@ export function CompTimeline({ mobile = false } = {}) {
           }
         }
         for (const [f, nt] of grabbed) f.t = nt;
-        for (const [, , list] of grabbed) list.sort((a, b) => a.t - b.t);
+        const moving = new Set(grabbed.map(([f]) => f));
+        for (const [f, , list] of grabbed) {
+          // one that lands on another of the same property takes its place
+          for (let i = list.length - 1; i >= 0; i--) if (!moving.has(list[i]) && near(list[i].t, f.t)) list.splice(i, 1);
+          list.sort((a, b) => a.t - b.t);
+        }
       });
     }, () => {
       if (moved) setKeySel(sel.map((k) => ({ ...k, t: Math.max(0, Math.min(span(k), k.t + dt)) })));

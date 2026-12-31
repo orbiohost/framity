@@ -9,6 +9,7 @@ import { clipEnd, uid } from '../model';
 import * as ops from '../ops';
 import { placeOnTop } from '@framity/shared/studio/layers';
 import { compAt } from '../advanced/comp';
+import { intoClip } from '@framity/shared/studio/transcript';
 import { transcriptOf } from '../captions';
 
 const S = useStudio.getState;
@@ -22,8 +23,7 @@ async function beats(clip, e, path) {
   const { getAudioBuffer } = await import('../media');
   const buf = await getAudioBuffer(clip.mediaId);
   if (!buf) throw new Error('There is no sound in this clip');
-  const from = clip.in, to = clip.in + clip.duration * clip.speed;
-  const times = detectBeats(buf, e.sensitivity || 1.4).filter((s) => s >= from && s <= to).map((s) => Math.round((clip.start + (s - clip.in) / clip.speed) * 1000) / 1000);
+  const times = intoClip(clip, detectBeats(buf, e.sensitivity || 1.4).map((s) => [s])).map(([lt]) => Math.round((clip.start + lt) * 1000) / 1000);
   let cuts = 0;
   if (times.length && !path.length && (e.markers || e.cut)) {
     S().commit((d) => {

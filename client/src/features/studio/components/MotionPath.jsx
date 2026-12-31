@@ -11,6 +11,7 @@
  */
 import { applyDir, invert, parentMatrix } from '../engine/layerMath';
 import { hasHandle, pairKeys, pathKeys, setHandles, smoothPath } from '@framity/shared/studio/motionPath';
+import { dropKeyframes } from '../ops';
 import { useStudio } from '../store';
 import { valueAt } from '../model';
 import { findClip, holderOf, localTime, projectTimeOf } from '../scope';
@@ -133,10 +134,7 @@ export function MotionPath({ clip, layout, k, toCanvas, drag }) {
       }) },
       '-',
       { label: 'Delete this keyframe', danger: true, onClick: () => commit((c) => {
-        for (const key of ['x', 'y']) {
-          c.keyframes[key] = c.keyframes[key].filter((f) => !near(f, q.t));
-          if (!c.keyframes[key].length) delete c.keyframes[key];
-        }
+        for (const key of ['x', 'y']) dropKeyframes(c, key, (f) => near(f, q.t));
       }) },
     ]);
   };

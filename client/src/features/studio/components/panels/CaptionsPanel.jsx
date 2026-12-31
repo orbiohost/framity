@@ -18,7 +18,7 @@ import { useStudio } from '../../store';
 import { runTask, selectedClip } from '../../actions';
 import { CAPTIONS_ID, activateTranscript, emptyCaptions, hasAnyCaptions, removeTranscript, sourceToTimeline, timelineSegments, transcriptOf } from '../../captions';
 import { retranscribe, translate } from '../../framity';
-import { parseSubtitles } from '../../subtitles';
+import { parseSubtitles, readSubtitles } from '../../subtitles';
 import { friendly, generateFor, serverProgress, setTranscript } from '../../captionJobs';
 import { projectDuration, uid } from '../../model';
 import { askConvertCaptions } from '../captionConvert';
@@ -108,7 +108,9 @@ export function CaptionsPanel() {
     const mediaId = cap.mediaId;
     runTask('Re-transcribing', async (progress, signal) => {
       try {
-        setTranscript(await retranscribe(cap.capflowProjectId, language, engine, serverProgress(progress, 0), signal), mediaId);
+        const project = await retranscribe(cap.capflowProjectId, language, engine, serverProgress(progress, 0), signal);
+        progress(1);
+        setTranscript(project, mediaId);
         S().notify('Captions re-transcribed');
       } catch (e) {
         throw friendly(e);
@@ -120,7 +122,9 @@ export function CaptionsPanel() {
     const mediaId = cap.mediaId;
     runTask('Translating captions', async (progress, signal) => {
       try {
-        setTranscript(await translate(cap.capflowProjectId, target, serverProgress(progress, 0), signal), mediaId);
+        const project = await translate(cap.capflowProjectId, target, serverProgress(progress, 0), signal);
+        progress(1);
+        setTranscript(project, mediaId);
         S().notify('Captions translated');
       } catch (e) {
         throw friendly(e);
@@ -131,7 +135,7 @@ export function CaptionsPanel() {
   const importFile = async () => {
     const [file] = await pickFiles({ accept: '.srt,.vtt', multiple: false });
     if (!file) return;
-    const parsed = parseSubtitles(await file.text());
+    const parsed = parseSubtitles(await readSubtitles(file));
     if (!parsed.length) return S().notify('No captions found in that file', 'error');
     const segments = parsed.map((s, i) => {
       const parts = s.text.replace(/\n/g, ' ').split(/\s+/).filter(Boolean);

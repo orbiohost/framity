@@ -1,7 +1,7 @@
 // What is said in a project and when, in timeline time. Transcripts belong to media files (times are
 // seconds in the file), so they follow every clip of that file: see client captions.js for how the
 // captions are stored. Used by the editor and by the API (an AI assistant cutting by the words).
-import { clipEnd, sourceTimeAt } from './model.js';
+import { clipEnd, sourceLength, sourceTimeAt } from './model.js';
 import { cutRanges } from './ops.js';
 
 export const TRANSCRIPT_KEYS = ['mediaId', 'segments', 'language', 'engine', 'capflowProjectId'];
@@ -63,6 +63,21 @@ export function throughClip(clip, offset, src) {
   }
   if (src < clip.in - 1e-3 || src > clip.in + len + 1e-3) return null;
   return offset + clip.start + (src - clip.in) / clip.speed;
+}
+
+/** The part of its file a clip plays: [from, to], whichever way and however fast it runs. */
+export function sourceRange(clip) {
+  const remap = clip.keyframes?.remap;
+  if (remap?.length) return [Math.min(...remap.map((f) => f.v)), Math.max(...remap.map((f) => f.v))];
+  return [clip.in || 0, (clip.in || 0) + sourceLength(clip)];
+}
+
+/** Things found in a clip's file, [[source time, ...rest]], as [[seconds into the clip, ...rest]] in order. */
+export function intoClip(clip, found) {
+  return found.map(([src, ...rest]) => [throughClip(clip, 0, src), ...rest])
+    .filter(([t]) => t !== null)
+    .map(([t, ...rest]) => [t - clip.start, ...rest])
+    .sort((a, b) => a[0] - b[0]);
 }
 
 /** All words on the timeline, in timeline time (from every transcript). */

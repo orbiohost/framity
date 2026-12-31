@@ -476,7 +476,8 @@ export const useStudio = create((set, get) => ({
     }),
   selectTrack: (selectedTrackId) => set({ selectedTrackId }),
   selectMarker: (selectedMarkerId) => set({ selectedMarkerId }),
-  setClipboard: (clipboard) => set({ clipboard }),
+  clipboardFrom: null, // the project the clips were copied in: { id, media, fonts, luts }
+  setClipboard: (clipboard) => set((s) => ({ clipboard, clipboardFrom: s.doc && { id: s.doc.id, media: s.doc.media, fonts: s.doc.fonts || [], luts: s.doc.luts || [] } })),
   setKeyframeClipboard: (keyframeClipboard) => set({ keyframeClipboard }),
   setColorClipboard: (colorClipboard) => set({ colorClipboard }),
 

@@ -6,6 +6,20 @@ import { dashboardApi } from '@/features/dashboard/api';
 import { waitUntilReady } from './framity';
 import { uid } from './model';
 
+/** A subtitle file's text: many are saved as UTF-16 or in the old Windows alphabet. */
+export async function readSubtitles(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes);
+  }
+}
+
+const SIGNS = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&nbsp;': ' ', '&lrm;': '', '&rlm;': '' };
+
 const toSeconds = (ts) => {
   const m = ts.trim().replace(',', '.').match(/(?:(\d+):)?(\d+):(\d+(?:\.\d+)?)/);
   if (!m) return 0;
@@ -20,15 +34,15 @@ const stamp = (s, sep) => {
 
 /** Parse SRT or WebVTT text into subtitle entries. */
 export function parseSubtitles(text) {
-  const body = text.replace(/^﻿/, '').replace(/\r/g, '');
-  const blocks = body.split(/\n{2,}/);
+  const body = text.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
+  const blocks = body.split(/\n[ \t]*(?:\n[ \t]*)+(?=\n|\S|$)/); // (a line of spaces is an empty line)
   const out = [];
   for (const block of blocks) {
     const lines = block.split('\n').filter((l) => l.trim() !== '');
     const timeIdx = lines.findIndex((l) => l.includes('-->'));
     if (timeIdx < 0) continue;
     const [a, b] = lines[timeIdx].split('-->');
-    const textLines = lines.slice(timeIdx + 1).map((l) => l.replace(/<[^>]+>/g, '').trim());
+    const textLines = lines.slice(timeIdx + 1).map((l) => l.replace(/<[^>]+>|\{\\[^}]*\}/g, '').replace(/&(?:amp|lt|gt|nbsp|lrm|rlm);/g, (s) => SIGNS[s]).trim());
     const t = textLines.join('\n').trim();
     if (!t) continue;
     out.push({ id: uid('s_'), start: toSeconds(a), end: toSeconds(b.split(/\s+/).filter(Boolean)[0] || b), text: t, words: [] });

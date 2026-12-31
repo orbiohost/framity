@@ -3,7 +3,8 @@
  * selected clip above the timeline (components/timeline/ClipTools.jsx) both use these.
  */
 import { useOpenStudio as useStudio } from './store';
-import { clipEnd, frameSize, makeClip, newProject, setAspect, uid, valueAt } from './model';
+import { clipEnd, frameSize, makeClip, newProject, setAspect, sourceTimeAt, uid, valueAt } from './model';
+import { intoClip, sourceRange } from '@framity/shared/studio/transcript';
 import * as ops from './ops';
 import { edit, runTask, selectedClip } from './actions';
 import { getAudioBuffer, getImage } from './media';
@@ -29,8 +30,6 @@ function targetClip(kinds) {
   return doc.clips.find((c) => kinds.includes(c.kind) && time >= c.start && time < clipEnd(c)) || null;
 }
 
-const timelineAt = (clip, src) => clip.start + (src - clip.in) / clip.speed;
-const srcRange = (clip) => [clip.in, clip.in + clip.duration * clip.speed];
 
 export function needClip(kinds, what) {
   const c = targetClip(kinds);
@@ -45,6 +44,7 @@ export function removeSilence({ db: silenceDb = SILENCE.db, min: silenceMin = SI
   if (!clips.length) return S().notify('Select clips with speech (or put them on the main track)', 'error');
   runTask(t('Remove silence'), async (progress) => {
     const ranges = await silentRanges(clips, { db: silenceDb, min: silenceMin, onProgress: progress });
+    progress(1);
     if (!ranges.length) return S().notify('No silent parts found at this threshold');
     const total = ranges.reduce((acc, [x, y]) => acc + y - x, 0);
     S().commit((d) => ops.cutRanges(d, ranges));
@@ -90,19 +90,19 @@ export function reframe(reframeTo = '9:16') {
     let found = 0;
     for (const [i, clip] of clips.entries()) {
       const media = S().doc.media.find((m) => m.id === clip.mediaId);
-      const [a, b] = srcRange(clip);
-      const faces = await trackFaces(clip.mediaId, a, b, (p) => progress((i + p) / clips.length));
+      const faces = await trackFaces(clip.mediaId, ...sourceRange(clip), (p) => progress((i + p) / clips.length));
+      progress((i + 1) / clips.length);
       const k = Math.max(W / media.width, H / media.height);
       const dw = media.width * k, dh = media.height * k;
       const maxX = Math.max(0, (dw - W) / 2 / W), maxY = Math.max(0, (dh - H) / 2 / H);
       let lastU = 0.5, lastV = 0.5;
-      const pts = faces.map(([src, list]) => {
+      const pts = intoClip(clip, faces).map(([lt, list]) => {
         if (list[0]) {
           found++;
           lastU = list[0].x + list[0].w / 2;
           lastV = list[0].y + list[0].h * 0.45;
         }
-        return [(src - clip.in) / clip.speed, lastU, lastV];
+        return [lt, lastU, lastV];
       });
       // smooth the path so the camera doesn't jitter
       const smooth = pts.map((p, j) => {
@@ -134,12 +134,12 @@ export function scenes() {
   const clip = needClip(['video'], 'a video clip');
   if (!clip) return;
   runTask(t('Scene detection'), async (progress) => {
-    const [a, b] = srcRange(clip);
-    const cuts = await detectScenes(clip.mediaId, a, b, progress);
+    const cuts = intoClip(clip, (await detectScenes(clip.mediaId, ...sourceRange(clip), progress)).map((src) => [src]));
+    progress(1);
     if (!cuts.length) return S().notify('No scene changes found');
     S().commit((d) => {
-      for (const src of cuts) {
-        const tt = timelineAt(clip, src);
+      for (const [lt] of cuts) {
+        const tt = clip.start + lt;
         const piece = d.clips.find((c) => c.trackId === clip.trackId && c.mediaId === clip.mediaId && tt > c.start + 0.1 && tt < clipEnd(c) - 0.1);
         if (piece) ops.splitAt(d, tt, [piece.id]);
       }
@@ -152,8 +152,9 @@ export function stabilize() {
   const clip = needClip(['video'], 'a video clip');
   if (!clip) return;
   runTask(t('Stabilize'), async (progress) => {
-    const [a, b] = srcRange(clip);
-    const { offsets, zoom } = await analyzeShake(clip.mediaId, a, b, progress);
+    const { offsets, zoom } = await analyzeShake(clip.mediaId, ...sourceRange(clip), progress);
+    progress(1);
+    const moves = intoClip(clip, offsets.filter((_, i) => i % 2 === 0));
     const media = S().doc.media.find((m) => m.id === clip.mediaId);
     const { width: W, height: H } = frameSize(S().doc.settings);
     const k =
@@ -164,8 +165,8 @@ export function stabilize() {
     S().commit((d) => {
       const c = d.clips.find((x) => x.id === clip.id);
       const base = { x: c.transform.x, y: c.transform.y };
-      c.keyframes.x = offsets.filter((_, i) => i % 2 === 0).map(([src, dx]) => ({ t: (src - c.in) / c.speed, v: base.x + (dx * media.width * k * zoom) / W, ease: 'linear' }));
-      c.keyframes.y = offsets.filter((_, i) => i % 2 === 0).map(([src, , dy]) => ({ t: (src - c.in) / c.speed, v: base.y + (dy * media.height * k * zoom) / H, ease: 'linear' }));
+      c.keyframes.x = moves.map(([lt, dx]) => ({ t: lt, v: base.x + (dx * media.width * k * zoom) / W, ease: 'linear' }));
+      c.keyframes.y = moves.map(([lt, , dy]) => ({ t: lt, v: base.y + (dy * media.height * k * zoom) / H, ease: 'linear' }));
       if (c.transform.scaleY != null) c.transform.scaleY = Math.max(c.transform.scaleY, zoom);
       c.transform.scale = Math.max(c.transform.scale, zoom);
       delete c.keyframes.scale;
@@ -187,8 +188,9 @@ export function trackMotion() {
     clipId: video.id,
     onDone: (box) =>
       runTask(t('Track motion'), async (progress) => {
-        const t0 = video.in + (S().time - video.start) * video.speed;
-        const points = await trackObject(video.mediaId, t0, srcRange(video)[1], box, progress);
+        const drawn = S().time; // the box is where the object is now, wherever the playhead goes meanwhile
+        const points = await trackObject(video.mediaId, sourceTimeAt(video, drawn - video.start), sourceRange(video)[1], box, progress);
+        progress(1);
         const player = getPlayer();
         const entry = player?.layout.find((e) => e.id === video.id);
         if (!entry || !points.length) throw new Error('Tracking failed: keep the video visible on the preview');
@@ -202,14 +204,13 @@ export function trackMotion() {
         };
         const tgt = S().doc.clips.find((x) => x.id === target.id);
         const [fx0, fy0] = onFrame(points[0][1], points[0][2]);
-        const lt0 = S().time - tgt.start;
+        const lt0 = drawn - tgt.start;
         const offX = valueAt(tgt, 'x', lt0) - fx0, offY = valueAt(tgt, 'y', lt0) - fy0;
         S().commit((d) => {
           const c2 = d.clips.find((x) => x.id === target.id);
           const xs = [], ys = [];
-          points.forEach(([src, u, v], i) => {
-            if (i % 2) return;
-            const lt = timelineAt(video, src) - c2.start;
+          intoClip(video, points.filter((_, i) => i % 2 === 0)).forEach(([at, u, v]) => {
+            const lt = video.start + at - c2.start;
             if (lt < 0 || lt > c2.duration) return;
             const [fx, fy] = onFrame(u, v);
             xs.push({ t: lt, v: fx + offX, ease: 'linear' });
@@ -225,11 +226,11 @@ export function trackMotion() {
 export function beats(split) {
   const clip = needClip(['audio', 'video'], 'a music clip');
   if (!clip) return;
-  runTask(t('Detect beats'), async () => {
+  runTask(t('Detect beats'), async (progress) => {
     const buf = await getAudioBuffer(clip.mediaId);
     if (!buf) throw new Error('No audio in this clip');
-    const [a, b] = srcRange(clip);
-    const times = detectBeats(buf).filter((s) => s >= a && s <= b).map((s) => timelineAt(clip, s));
+    progress(1);
+    const times = intoClip(clip, detectBeats(buf).map((s) => [s])).map(([lt]) => clip.start + lt);
     S().commit((d) => {
       for (const tt of times) d.markers.push({ id: uid('mk_'), time: tt, label: 'Beat', color: '#ffd60a' });
       if (split) {
@@ -250,6 +251,7 @@ export function highlights(highlightLen, open) {
   runTask(t('Highlights reel'), async (progress) => {
     const media = S().doc.media.find((m) => m.id === clip.mediaId);
     const scores = await scoreHighlights(clip.mediaId, media.duration, await getAudioBuffer(clip.mediaId), progress);
+    progress(1);
     const win = 3;
     const windows = [];
     for (let s = 0; s + win <= scores.length; s++) windows.push([s, scores.slice(s, s + win).reduce((x, y) => x + y, 0)]);

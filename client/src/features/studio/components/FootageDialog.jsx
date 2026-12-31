@@ -31,7 +31,7 @@ export async function interpretVideo(media, { fps, loop }) {
   const source = S().doc.media.find((m) => m.id === of) || media;
   const swap = (d, to) => eachClipList(d, (clips) => clips.forEach((c) => c.mediaId === media.id && (c.mediaId = to)));
   if (fps === own && loop === 1) return S().commit((d) => swap(d, source.id));
-  const id = `footage_${Date.now()}`;
+  const id = `footage_${Date.now()}`, home = S().doc.id;
   S().addTask({ id, label: `Changing “${source.name}”`, progress: 0 });
   try {
     const { conformVideo } = await import('../conform');
@@ -41,6 +41,7 @@ export async function interpretVideo(media, { fps, loop }) {
     const entry = await importFile(new File([blob], `${source.name.replace(/\.\w+$/, '')} (${label}).${ext}`, { type: blob.type }), source.folder || '');
     // (the rate is what was asked for, not a measurement of it)
     Object.assign(entry, { fps, interpret: { of: source.id, fps: own, loop } });
+    if (S().doc?.id !== home) return null; // another project was opened meanwhile
     S().commit((d) => { d.media.push(entry); swap(d, entry.id); });
     return entry;
   } finally {

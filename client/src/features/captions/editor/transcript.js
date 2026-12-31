@@ -15,7 +15,9 @@ function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/** Change a word; an emptied one is taken out. */
 export function setWordText(segments, id, wordIndex, text) {
+  if (!text.trim()) return deleteWord(segments, id, wordIndex);
   return updateSegment(segments, id, (segment) => {
     if (!segment.words[wordIndex]) return segment;
     const words = segment.words.map((w, i) => (i === wordIndex ? { ...w, word: text } : w));
@@ -33,16 +35,21 @@ export function deleteWord(segments, id, wordIndex) {
   ).filter((segment) => segment.words.length > 0);
 }
 
-/** Cut a word in half (by characters), splitting its time span in the middle. */
+// letters as they are read: "स्ते" is one, not four characters
+const letters = (word) => (Intl.Segmenter ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(word)].map((s) => s.segment) : [...word]);
+
+/** Cut a word in half (by letters), splitting its time span in the middle. A single letter stays whole. */
 export function splitWord(segments, id, wordIndex) {
   return updateSegment(segments, id, (segment) => {
     const target = segment.words[wordIndex];
     if (!target) return segment;
 
     const middleTime = (target.start + target.end) / 2;
-    const cut = Math.ceil(target.word.length / 2);
-    const first = { ...target, word: target.word.slice(0, cut), end: middleTime };
-    const second = { ...target, word: target.word.slice(cut), start: middleTime };
+    const list = letters(target.word), cut = Math.ceil(list.length / 2);
+    if (list.length < 2) return segment;
+    const first = { ...target, word: list.slice(0, cut).join('').trim(), end: middleTime };
+    const second = { ...target, word: list.slice(cut).join('').trim(), start: middleTime };
+    if (!first.word || !second.word) return segment;
 
     return withWords(segment, [
       ...segment.words.slice(0, wordIndex),
@@ -99,16 +106,19 @@ export function deleteSegment(segments, id) {
   return segments.filter((segment) => segment.id !== id);
 }
 
-/** Case-insensitive find & replace across every word. */
+/** Case-insensitive find & replace across every word. Words (and lines) left with nothing go. */
 export function replaceText(segments, search, replacement) {
   if (!search) return segments;
   const pattern = new RegExp(escapeRegExp(search), 'gi');
   return segments.map((segment) =>
     withWords(
       segment,
-      segment.words.map((w) => ({ ...w, word: w.word.replace(pattern, replacement) })),
+      segment.words.flatMap((w) => {
+        const word = w.word.replace(pattern, () => replacement); // (a function: "$" is an ordinary character)
+        return word.trim() || !w.word.trim() ? [{ ...w, word }] : [];
+      }),
     ),
-  );
+  ).filter((segment, i) => segment.words.length || !segments[i].words.length);
 }
 
 /** Apply a text transform (e.g. transliteration) to every word. */

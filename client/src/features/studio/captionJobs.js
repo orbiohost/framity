@@ -86,6 +86,7 @@ export function generateFor(mediaId, { lang, writing, speakers }, job = null) {
     try {
       if (existing?.capflowProjectId) {
         const project = await retranscribe(existing.capflowProjectId, lang === 'auto' ? undefined : lang, undefined, serverProgress(progress), signal);
+        progress(1);
         setTranscript(project, mediaId);
       } else {
         progress(0, 'preparing audio');
@@ -101,7 +102,9 @@ export function generateFor(mediaId, { lang, writing, speakers }, job = null) {
           uploaded = true;
           onServer(phase, f, message);
         }, signal);
-        setTranscript(await fetchFramityProject(projectId), mediaId);
+        const project = await fetchFramityProject(projectId);
+        progress(1);
+        setTranscript(project, mediaId);
         // opening that upload from Projects comes back to this Studio project
         setLink(projectId, S().doc.id);
       }
