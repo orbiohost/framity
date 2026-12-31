@@ -22,7 +22,7 @@ function ToolRow({ icon: Icon, title, hint, info, action, children }) {
     <div className="st-ai-row" data-open={open || undefined}>
       <div className="st-ai-main">
         <button type="button" className="st-ai-info" onClick={() => foldable && setOpen(!open)} aria-expanded={foldable ? open : undefined} aria-disabled={!foldable || undefined} tabIndex={foldable ? 0 : -1}>
-          <span className="st-tile"><Icon className="w-4 h-4" /></span>
+          <span className="st-icon-tile"><Icon className="w-4 h-4" /></span>
           <span className="flex-1 min-w-0">
             <span className="st-ai-title">
               {title}

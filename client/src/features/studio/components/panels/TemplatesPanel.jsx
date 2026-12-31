@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { LayoutTemplate, Save, Trash2 } from 'lucide-react';
-import { useOpenStudio as useStudio } from '../../store';
+import { useOpenStudio as useStudio, useStudio as useProject } from '../../store';
 import { db } from '../../db';
 import { PROJECT_TEMPLATES, fillPlaceholder, instantiate, isAudioSlot, placeholdersOf, projectToTemplate } from '../../templates';
 import { projectFromTemplate, reelTemplatesApi } from '@/features/reelTemplates/api';
@@ -78,9 +78,17 @@ export function TemplatesPanel() {
     }
   };
 
-  const use = async (doc, name) => {
-    const created = await createFromTemplate(doc, name);
-    router.push(`/studio/${created.id}`);
+  // make: () => the template's document
+  const use = async (id, make, name) => {
+    if (opening) return;
+    setOpening(id);
+    try {
+      const created = await createFromTemplate(make(), name);
+      router.push(`/studio/${created.id}`);
+    } catch (e) {
+      setOpening(null);
+      S().notify(e.message || 'Could not open the template', 'error');
+    }
   };
 
   return (
@@ -121,13 +129,13 @@ export function TemplatesPanel() {
       <Section title={t('Templates')} info="A template opens as a new project with placeholders for your clips.">
         <div className="flex flex-col gap-2">
           {PROJECT_TEMPLATES.map((tpl) => (
-            <div key={tpl.id} className="st-tile !text-left flex gap-2 items-start" onClick={() => use(tpl.build(), tpl.name)}>
+            <button key={tpl.id} type="button" className="st-tile !text-left flex gap-2 items-start" onClick={() => use(tpl.id, tpl.build, tpl.name)} disabled={!!opening}>
               <LayoutTemplate className="w-4 h-4 mt-0.5 shrink-0" style={{ color: 'var(--s-accent-text)' }} />
               <div>
                 <div className="font-medium">{tpl.name} <span className="st-badge ml-1">{tpl.aspect}</span></div>
                 <div className="st-label">{tpl.description}</div>
               </div>
-            </div>
+            </button>
           ))}
         </div>
       </Section>
@@ -135,16 +143,20 @@ export function TemplatesPanel() {
         <Btn size="sm" onClick={async () => {
           const name = await askText({ title: 'Save as template', label: 'Template name', value: `${S().doc.name} template`, confirmLabel: 'Save template' });
           if (!name) return;
-          await db.saveTemplate(projectToTemplate(S().doc, name));
-          refresh();
-          S().notify('Saved as a template');
+          try {
+            await db.saveTemplate(projectToTemplate(useProject.getState().doc, name));
+            refresh();
+            S().notify('Saved as a template');
+          } catch (e) {
+            S().notify(e.message || 'Could not save the template', 'error');
+          }
         }}><Save className="w-3.5 h-3.5" />{t('Save as template')}</Btn>
       }>
         {mine.length === 0 && <p className="st-label">No templates yet.</p>}
         {mine.map((tpl) => (
           <div key={tpl.id} className="st-row">
             <span className="flex-1 truncate">{tpl.name} <span className="st-badge">{tpl.aspect}</span></span>
-            <Btn size="sm" onClick={() => use(tpl.doc, tpl.name)}>{t('Use template')}</Btn>
+            <Btn size="sm" onClick={() => use(tpl.id, () => tpl.doc, tpl.name)} disabled={!!opening}>{t('Use template')}</Btn>
             <Btn icon size="sm" variant="ghost" title={t('Delete')} onClick={async () => {
               await db.deleteTemplate(tpl.id);
               refresh();

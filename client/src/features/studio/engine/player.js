@@ -178,6 +178,8 @@ export class Player {
     }
     this.loop = this.loop.bind(this);
     this.raf = requestAnimationFrame(this.loop);
+    // the viewer was rebuilt while playing (another workspace): go on from the playhead
+    if (s.playing) this.startPlayback();
   }
 
   destroy() {
@@ -190,6 +192,7 @@ export class Player {
     this.off3d?.();
     this.offTools?.();
     clearTimeout(this.scrubTimer);
+    clearTimeout(this.restartTimer);
     this.offPerf?.();
     this.offAi?.();
     this.offSound?.();

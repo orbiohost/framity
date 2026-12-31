@@ -5,6 +5,7 @@
 import { aspectLabel, clipsOnTrack, mainTrack, makeClip, makeTrack, newProject, uid } from './model';
 import { PROMO, makeScene } from '@framity/shared/studio/saasScenes';
 import { templateStyle } from './captions';
+import { mediaIdsOf } from './db';
 
 /** Give a project template the look of a caption template (applies once captions are added). */
 export function applyCaptionTemplate(doc, id) {
@@ -24,6 +25,12 @@ export function put(doc, clip, layer, start) {
   if (!track) {
     track = makeTrack('video', { name: `Video ${doc.tracks.filter((t) => t.type === 'video').length + 1}` });
     doc.tracks.unshift(track);
+  }
+  // clips on one track can't overlap: one that would goes on a new track right above
+  if (doc.clips.some((c) => c.trackId === track.id && start < c.start + c.duration - 1e-3 && c.start < start + clip.duration - 1e-3)) {
+    const above = makeTrack('video', { name: `Video ${doc.tracks.filter((t) => t.type === 'video').length + 1}` });
+    doc.tracks.splice(doc.tracks.indexOf(track), 0, above);
+    track = above;
   }
   clip.trackId = track.id;
   clip.start = start;
@@ -159,9 +166,13 @@ export function projectToTemplate(doc, name) {
   tpl.clips = tpl.clips
     .filter((c) => c.kind !== 'audio')
     .map((c) => (['video', 'image', 'gif'].includes(c.kind) ? { ...c, kind: 'placeholder', mediaId: null, name: c.name || 'Your media', in: 0 } : c));
-  tpl.media = [];
+  // (what is inside compositions, and backgrounds, isn't turned into placeholders: it keeps its files)
+  const used = new Set(mediaIdsOf({ ...tpl, media: [] }));
+  tpl.media = tpl.media.filter((m) => used.has(m.id));
+  delete tpl.templateSource; // a copy: saving it must not write over the reel template it came from
   // the caption look is kept, the words belong to the old video
-  tpl.captions = { ...tpl.captions, mediaId: null, segments: [], capflowProjectId: null };
+  tpl.captions = { ...tpl.captions, mediaId: null, segments: [], capflowProjectId: null, others: [] };
+  delete tpl.subtitleSource;
   return { id: uid('tpl_'), name: name || `${doc.name} template`, createdAt: Date.now(), aspect: aspectLabel(doc.settings), doc: tpl };
 }
 

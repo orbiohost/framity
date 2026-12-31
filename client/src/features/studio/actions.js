@@ -433,7 +433,9 @@ export const edit = {
   },
   detachAudio: () => {
     const c = selectedClip();
-    if (c?.kind !== 'video') return;
+    if (c?.kind !== 'video') return S().notify('Select a video clip first');
+    if (c.audioDetached) return S().notify('The audio of this clip is already detached');
+    if (c.freeze || S().doc.media.find((m) => m.id === c.mediaId)?.hasAudio === false) return S().notify('This clip has no audio');
     S().commit((d) => ops.detachAudio(d, c.id));
   },
   freezeFrame: () => {
@@ -478,7 +480,10 @@ export const edit = {
     const ids = withGroups(sel());
     if (!ids.length) return;
     S().commit((d) => {
-      for (const c of d.clips) if (ids.includes(c.id)) c.start = Math.max(0, c.start + dt);
+      // the first clip stops the others at 0, or the space between them would shrink
+      const moving = d.clips.filter((c) => ids.includes(c.id));
+      const by = Math.max(dt, -Math.min(...moving.map((c) => c.start)));
+      for (const c of moving) c.start += by;
       ops.settleClips(d, ids);
     }, 'nudge');
   },

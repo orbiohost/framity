@@ -10,7 +10,7 @@
  */
 import { createFx, effectiveColor, getFx } from '../engine/gl';
 import { createGfxEngine, gfxEngine } from '../engine/gfx/engine';
-import { GFX_BY_TYPE, makeEffect } from '../engine/gfx/effects';
+import { GFX_BY_TYPE, isPictureFx, makeEffect } from '../engine/gfx/effects';
 import { drawLensFlare, drawOverlay } from '../engine/draw';
 import { getPlayer } from '../engine/player';
 import { perfProfile } from '../engine/perf';
@@ -158,7 +158,8 @@ let thumbGfx;
 function drawGfx(ctx, type, t) {
   const def = GFX_BY_TYPE[type];
   if (!phone()) thumbGfx ||= createGfxEngine();
-  const engine = def && !def.audio && (phone() ? gfxEngine() : thumbGfx());
+  // (Echo and Posterize Time look at other moments: nothing to show on one picture)
+  const engine = isPictureFx(def) && (phone() ? gfxEngine() : thumbGfx());
   if (!engine) return ctx.drawImage(base, 0, 0);
   try {
     if (def.draw) {

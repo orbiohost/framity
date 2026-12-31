@@ -95,7 +95,7 @@ export function clipMenu(e, clip, { first = [], skip = [], keysOpen } = {}) {
     clip.kind === 'compound' && { label: 'Break apart pre-comp', onClick: edit.breakCompound },
     { label: clip.kind === 'compound' ? 'Rename pre-comp…' : 'Rename…', onClick: () => edit.renameClip(clip.id) },
     clip.hidden && { label: 'Show layer (hidden in Advanced mode)', onClick: () => edit.updateClip(clip.id, (c) => (c.hidden = false)) },
-    clip.kind === 'video' && !clip.audioDetached && { label: 'Detach audio', onClick: edit.detachAudio },
+    clip.kind === 'video' && !clip.audioDetached && !clip.freeze && { label: 'Detach audio', onClick: edit.detachAudio },
     clip.kind === 'video' && { label: 'Freeze frame at playhead', onClick: edit.freezeFrame },
     ['video', 'audio'].includes(clip.kind) && { label: clip.reverse ? 'Play forward' : 'Reverse', onClick: () => edit.updateClip(clip.id, (c) => (c.reverse = !c.reverse)) },
     '-',

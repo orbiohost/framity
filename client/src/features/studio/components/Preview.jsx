@@ -2345,7 +2345,8 @@ function TextEditBox({ entry, clip, k, unit, onDone }) {
       style={{
         left: entry.cx * k, top: entry.cy * k, width: w + px * 0.6, minHeight: h + px * 0.3,
         transform: `translate(-50%, -50%) rotate(${entry.rot || 0}rad) translateY(${capDy}px)`,
-        font: fontString(s, px), lineHeight: s.lineHeight || 1.15, letterSpacing: `${hasDevanagari(s.content) ? 0 : (s.letterSpacing || 0) * f}px`, wordSpacing: `${(s.wordSpacing || 0) * f}px`,
+        // (the line height inside the font: set apart, a change of font would put it back to normal)
+        font: fontString(s, px).replace('px ', `px/${s.lineHeight || 1.15} `), letterSpacing: `${hasDevanagari(s.content) ? 0 : (s.letterSpacing || 0) * f}px`, wordSpacing: `${(s.wordSpacing || 0) * f}px`,
         textAlign: alignSide(s.align), textTransform: s.uppercase ? 'uppercase' : 'none', color: paintColor(s.color, '#ffffff'),
         ...editLayoutVars(s, f, px),
       }}

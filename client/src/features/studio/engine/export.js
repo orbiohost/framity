@@ -170,6 +170,21 @@ export async function exportFrame(docIn, t, opts) {
   return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
 }
 
+// what a browser lacks (MP3 everywhere, AAC on Linux and in Firefox) or stops short of (Windows' own
+// AAC ends at 192 kb/s), loaded when it is needed
+const SOUND_ENCODERS = {
+  mp3: () => import('@mediabunny/mp3-encoder').then((m) => m.registerMp3Encoder()),
+  aac: () => import('@mediabunny/aac-encoder').then((m) => m.registerAacEncoder()),
+};
+/** Can the mix be encoded with this codec at `kbps`? */
+async function soundEncoder(codec, kbps = 192) {
+  const can = () => canEncodeAudio(codec, { numberOfChannels: 2, sampleRate: 48000, bitrate: kbps * 1000 }).catch(() => false);
+  if (await can()) return true;
+  if (!SOUND_ENCODERS[codec]) return false;
+  await SOUND_ENCODERS[codec]().catch(() => {});
+  return can();
+}
+
 /**
  * opts: { format, width, height, fps, bitrateMbps, from, to,
  *         background: 'project' | 'transparent' | 'green', captionsOnly, videoCodec, audioKbps, keyFrameInterval }
@@ -192,8 +207,8 @@ export async function exportProject(docIn, opts, onProgress, signal) {
     const mix = await renderMix(doc, from, to);
     check();
     if (fmt.id === 'wav') return encodeWav(mix);
-    if (!(await canEncodeAudio('mp3'))) {
-      throw new Error('This browser has no MP3 encoder. Export WAV instead (or MP4 for compressed audio).');
+    if (!(await soundEncoder('mp3', opts.audioKbps))) {
+      throw new Error('The MP3 encoder could not be loaded. Check your internet connection and try again, or export WAV.');
     }
     const output = new Output({ format: new Mp3OutputFormat(), target: new BufferTarget() });
     const src = new AudioBufferSource({ codec: 'mp3', bitrate: (opts.audioKbps || 192) * 1000 });
@@ -289,10 +304,10 @@ export async function exportProject(docIn, opts, onProgress, signal) {
       onProgress?.(0.01, 'Mixing audio');
       mix = await renderMix(doc, from, to);
       check();
-      // Chrome on Linux has no AAC encoder: Opus in an MP4 plays in current browsers, silence never helps
+      // no AAC at all: Opus in an MP4 plays in current browsers, silence never helps
       const audioCodecs = isWebm ? ['opus'] : fmt.id === 'mp4' ? ['aac', 'opus'] : ['aac'];
       let audioCodec = null;
-      for (const c of audioCodecs) if (!audioCodec && (await canEncodeAudio(c))) audioCodec = c;
+      for (const c of audioCodecs) if (!audioCodec && (await soundEncoder(c, opts.audioKbps))) audioCodec = c;
       if (audioCodec) {
         audio = new AudioBufferSource({ codec: audioCodec, bitrate: (opts.audioKbps || 192) * 1000 });
         output.addAudioTrack(audio);

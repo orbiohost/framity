@@ -668,7 +668,7 @@ export class AudioPlayer {
 
   /** Called on every frame of playback: true once when the output's clock has stopped under it. */
   stalled() {
-    if (this.silent || this.waking || !this.running()) return false;
+    if (this.silent || this.waking || !this.ctx || !this.running()) return false;
     const now = performance.now(), at = this.ctx.currentTime;
     // (frames that came late say nothing: the whole page stood still)
     if (at !== this.seenClock || now - this.seenAt > 250) this.movedAt = now;

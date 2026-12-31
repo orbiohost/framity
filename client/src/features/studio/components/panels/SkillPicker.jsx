@@ -41,7 +41,7 @@ export function SkillPicker({ load, skip, lite, high, onPick, onNew }) {
           return (
             <section key={id} aria-label={name} style={{ '--c': color }}>
               <h4>{name}</h4>
-              {list.map((s) => <button key={s.id} type="button" disabled={needsHigh(s) && !high} title={needsHigh(s) ? t(high ? 'This skill works with Lune High' : 'This skill works with Lune High, on paid plans') : undefined} onClick={() => onPick(s.id, needsHigh(s))}><span className="st-tile"><Icon className="w-4 h-4" /></span><span><b>{s.name}{needsHigh(s) && <em>Lune High</em>}</b>{s.about && <small>{s.about}</small>}</span></button>)}
+              {list.map((s) => <button key={s.id} type="button" disabled={needsHigh(s) && !high} title={needsHigh(s) ? t(high ? 'This skill works with Lune High' : 'This skill works with Lune High, on paid plans') : undefined} onClick={() => onPick(s.id, needsHigh(s))}><span className="st-icon-tile"><Icon className="w-4 h-4" /></span><span><b>{s.name}{needsHigh(s) && <em>Lune High</em>}</b>{s.about && <small>{s.about}</small>}</span></button>)}
             </section>
           );
         })}

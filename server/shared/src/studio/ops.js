@@ -211,13 +211,15 @@ export function addMediaToTimeline(doc, media, opts = {}) {
 export function settleClips(doc, ids, orig = {}) {
   const moved = ids.map((id) => byId(doc, id)).filter(Boolean);
   const touched = new Set([...moved.map((c) => c.trackId), ...Object.values(orig).map((o) => o.trackId).filter(Boolean)]);
+  // clips moved together don't push each other off a track, but one that has to change track must
+  // not land on another moved clip (ignoring all of them here put two clips on top of each other)
+  const waiting = new Set(moved.map((c) => c.id));
   for (const clip of moved) {
     const track = trackOf(doc, clip.trackId);
-    if (track?.main && doc.settings.magnetic) continue;
-    if (overlaps(doc, clip.trackId, clip.start, clipEnd(clip), ids)) {
-      const t = trackWithRoom(doc, track?.type || trackTypeFor(clip.kind), clip.start, clipEnd(clip), clip.trackId, ids);
-      clip.trackId = t.id;
+    if (!(track?.main && doc.settings.magnetic) && overlaps(doc, clip.trackId, clip.start, clipEnd(clip), [...waiting])) {
+      clip.trackId = trackWithRoom(doc, track?.type || trackTypeFor(clip.kind), clip.start, clipEnd(clip), clip.trackId, [clip.id]).id;
     }
+    waiting.delete(clip.id);
   }
   for (const trackId of touched) {
     const track = trackOf(doc, trackId);
@@ -584,10 +586,10 @@ export function freezeFrame(doc, id, time, length = 2) {
   return freeze.id;
 }
 
-/** Move a video clip's sound onto its own audio clip (the video is muted). */
+/** Move a video clip's sound onto its own audio clip (the video is muted). A freeze frame has none. */
 export function detachAudio(doc, id) {
   const clip = byId(doc, id);
-  if (!clip || clip.kind !== 'video' || clip.audioDetached) return null;
+  if (!clip || clip.kind !== 'video' || clip.audioDetached || clip.freeze) return null;
   const audio = makeClip('audio', {
     mediaId: clip.mediaId, start: clip.start, duration: clip.duration, in: clip.in, speed: clip.speed,
     reverse: clip.reverse, ramp: clip.ramp, name: `${clip.name || 'Audio'} (audio)`, audio: structuredClone(clip.audio),
