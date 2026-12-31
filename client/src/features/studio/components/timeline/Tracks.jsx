@@ -222,7 +222,7 @@ function TrackHeader({ track, height, size, kind }) {
       { label: track.collapsed ? 'Expand track' : 'Collapse track', onClick: toggleCollapsed },
       track.height && { label: 'Reset track height', onClick: () => setView({ height: null }) },
       '-',
-      { label: t('Remove track'), disabled: track.main, onClick: () => S().commit((d) => ops.removeTrack(d, track.id)) },
+      { label: t('Remove track'), disabled: track.main, onClick: () => (S().commit((d) => ops.removeTrack(d, track.id)), S().pruneSelection()) },
     ]);
   return (
     <div

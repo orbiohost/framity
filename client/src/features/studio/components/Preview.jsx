@@ -277,7 +277,7 @@ export function Preview({ bare = false } = {}) {
   }, [box.w, box.h]);
 
   useEffect(() => {
-    const onFs = () => wrapRef.current && (document.fullscreenElement ? document.exitFullscreen() : wrapRef.current.requestFullscreen?.());
+    const onFs = () => wrapRef.current && (document.fullscreenElement ? document.exitFullscreen() : wrapRef.current.requestFullscreen?.())?.catch(() => S().notify('The browser did not allow full screen', 'error'));
     window.addEventListener('studio:fullscreen', onFs);
     return () => window.removeEventListener('studio:fullscreen', onFs);
   }, []);

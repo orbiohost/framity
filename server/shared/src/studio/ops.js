@@ -4,7 +4,7 @@
  */
 import {
   clipEnd, clipsOnTrack, compactTrack, durationForSource, fitsComp, fitsTrack, groupOf, linkedOf, MAIN_KINDS, mainTrack, makeClip, makeTrack,
-  joinScale, keyOnPath, newEase, rawValueAt, scaleSplit, setBaseValue, sourceLength, splitScale, trackKind, trackTypeFor, uid, valueAt,
+  joinScale, keyOnPath, newEase, rawValueAt, scaleSplit, setBaseValue, sourceLength, sourceTimeAt, splitScale, trackKind, trackTypeFor, uid, valueAt,
 } from './model.js';
 import { compBox, fitFrame } from './comps.js';
 import { hasHandle } from './motionPath.js';
@@ -168,6 +168,7 @@ export function placeClip(doc, clip, { trackId, start = 0 } = {}) {
   const type = track?.type || trackTypeFor(clip.kind);
   // footage lands on V1; text, stickers, overlays and adjustment layers on the video tracks above it
   if (!track && type === 'video' && MAIN_KINDS.includes(clip.kind)) track = mainTrack(doc);
+  if (track?.locked) track = null; // (it would push the locked clips along)
   clip.start = Math.max(0, start);
 
   if (track?.main && doc.settings.magnetic) {
@@ -270,6 +271,13 @@ export function trimClip(doc, id, edge, time, mediaOf, ripple = false) {
       newStart = Math.max(newStart, clip.start - Math.max(0, room) / clip.speed);
     }
     if (sourced && !clip.reverse) clip.in = Math.max(0, clip.in + (newStart - clip.start) * clip.speed);
+    // keyframes, paint and markers are stored from the clip's start: they stay on their picture
+    const shift = newStart - clip.start;
+    if (shift) {
+      for (const frames of Object.values(clip.keyframes || {})) for (const f of frames) f.t -= shift;
+      shiftPaint(clip, -shift);
+      if (clip.markers) clip.markers = clip.markers.map((m) => ({ ...m, t: m.t - shift }));
+    }
     clip.start = newStart;
     clip.duration = oldEnd - newStart;
     // start trims never move the later clips; the magnetic track is re-packed below
@@ -549,11 +557,15 @@ export function breakCompound(doc, id) {
   doc.clips = doc.clips.filter((c) => c.id !== id);
   const ids = [];
   const trackMap = {};
-  for (const clip of compound.nested.clips) {
+  // only what the clip was showing comes out (a clip played at another speed gives all of it)
+  const plain = !fitsComp(compound) && (compound.speed || 1) === 1 && !compound.reverse && !compound.freeze && !compound.ramp && !compound.keyframes?.remap?.length;
+  const from = plain ? compound.in || 0 : 0;
+  const clips = plain ? compound.nested.clips.map((c) => partOf(c, from, from + compound.duration)).filter(Boolean) : compound.nested.clips;
+  for (const clip of clips) {
     const t = compound.nested.tracks.find((x) => x.id === clip.trackId);
     const c = structuredClone(clip);
     c.id = uid('c_');
-    c.start = compound.start + clip.start;
+    c.start = Math.max(0, compound.start + clip.start - from);
     const existing = trackMap[clip.trackId];
     const track = existing && !overlaps(doc, existing, c.start, clipEnd(c)) ? trackOf(doc, existing) : trackWithRoom(doc, t?.type || trackTypeFor(c.kind), c.start, clipEnd(c));
     trackMap[clip.trackId] = track.id;
@@ -561,15 +573,26 @@ export function breakCompound(doc, id) {
     doc.clips.push(c);
     ids.push(c.id);
   }
-  relinkCopies(doc, new Map(compound.nested.clips.map((c, i) => [c.id, ids[i]])));
+  relinkCopies(doc, new Map(clips.map((c, i) => [c.id, ids[i]])));
   return ids;
+}
+
+/** A copy of `clip` with only what lies between `from` and `to`, under the same id; null when nothing does. */
+function partOf(clip, from, to) {
+  if (clipEnd(clip) <= from + 0.02 || clip.start >= to - 0.02) return null;
+  const box = { tracks: [], clips: [structuredClone(clip)] };
+  if (splitAt(box, from).length) box.clips = [{ ...box.clips[1], id: clip.id }];
+  splitAt(box, to);
+  return box.clips[0];
 }
 
 /** Insert a freeze frame of the frame at `time` and push the rest of the track along. */
 export function freezeFrame(doc, id, time, length = 2) {
   const clip = byId(doc, id);
   if (!clip || clip.kind !== 'video' || time <= clip.start || time >= clipEnd(clip)) return null;
+  const at = sourceTimeAt(clip, time - clip.start);
   const [rightId] = splitAt(doc, time, [id]);
+  if (!rightId) return null; // (a locked track, or right next to the clip's edge)
   const right = byId(doc, rightId);
   shiftAfter(doc, clip.trackId, time - 1e-3, length);
   const freeze = structuredClone(right);
@@ -578,10 +601,16 @@ export function freezeFrame(doc, id, time, length = 2) {
   freeze.duration = length;
   freeze.freeze = true;
   freeze.ramp = null;
+  // what was animated stands still where it was at this moment
+  for (const [key, frames] of Object.entries(right.keyframes || {})) if (key !== 'remap' && frames.length) setBaseValue(freeze, key, frames[0].v);
   freeze.keyframes = {};
+  // the end of the clip is still to come
+  freeze.fade = { in: 0, out: 0 };
+  freeze.transitionOut = null;
+  if (freeze.moves) setMoves(freeze, { ...freeze.moves, out: null });
   freeze.audio = { ...freeze.audio, volume: 0 };
   freeze.name = 'Freeze frame';
-  freeze.in = right.reverse ? right.in + sourceLength(right) : right.in;
+  freeze.in = at;
   doc.clips.push(freeze);
   return freeze.id;
 }
@@ -803,7 +832,15 @@ export function setSpeed(doc, id, speed, mediaOf) {
   if (!clip.freeze) clip.duration = Math.max(0.05, durationForSource(clip, srcLen));
   const max = maxDurationFor(clip, mediaOf(clip.mediaId));
   clip.duration = Math.min(clip.duration, max);
-  if (trackOf(doc, clip.trackId)?.main && doc.settings.magnetic) compactTrack(doc, clip.trackId);
+  makeRoom(doc, clip);
+}
+
+/** A clip got longer: the ones after it on its track move along instead of lying under it. */
+function makeRoom(doc, clip) {
+  if (trackOf(doc, clip.trackId)?.main && doc.settings.magnetic) return compactTrack(doc, clip.trackId);
+  const later = doc.clips.filter((c) => c.trackId === clip.trackId && c.id !== clip.id && c.start > clip.start + EPS);
+  const by = clipEnd(clip) - Math.min(...later.map((c) => c.start));
+  if (by > EPS && byId(doc, clip.id)) for (const c of later) c.start += by;
 }
 
 export function setRamp(doc, id, ramp) {
@@ -812,10 +849,10 @@ export function setRamp(doc, id, ramp) {
   const srcLen = sourceLength(clip);
   clip.ramp = ramp;
   clip.duration = Math.max(0.05, durationForSource(clip, srcLen));
-  if (trackOf(doc, clip.trackId)?.main && doc.settings.magnetic) compactTrack(doc, clip.trackId);
+  makeRoom(doc, clip);
 }
 
-/** Remove time ranges [start, end) (timeline seconds) from every clip, closing the gaps. */
+/** Remove time ranges [start, end) (timeline seconds) from every unlocked track, closing the gaps. */
 export function cutRanges(doc, ranges) {
   // ranges that touch are one range: cutting the second on its own would take out what moved there
   const joined = [];
@@ -825,13 +862,14 @@ export function cutRanges(doc, ranges) {
     else joined.push([a, b]);
   }
   const sorted = joined.reverse();
+  const locked = new Set(doc.tracks.filter((t) => t.locked).map((t) => t.id));
   for (const [a, b] of sorted) {
     if (b - a < 0.02) continue;
     splitAt(doc, a);
     splitAt(doc, b);
-    const inside = doc.clips.filter((c) => c.start >= a - 1e-3 && clipEnd(c) <= b + 1e-3).map((c) => c.id);
+    const inside = doc.clips.filter((c) => !locked.has(c.trackId) && c.start >= a - 1e-3 && clipEnd(c) <= b + 1e-3).map((c) => c.id);
     doc.clips = doc.clips.filter((c) => !inside.includes(c.id));
-    for (const c of doc.clips) if (c.start >= b - 1e-3) c.start = Math.max(0, c.start - (b - a));
+    for (const c of doc.clips) if (!locked.has(c.trackId) && c.start >= b - 1e-3) c.start = Math.max(0, c.start - (b - a));
     for (const m of doc.markers) if (m.time >= b) m.time -= b - a;
     shiftSubtitles(doc, a, b);
   }

@@ -872,7 +872,20 @@ export function VideoSpeedTab({ clip }) {
   const [mode, setMode] = useState(null);
   const [selected, setSelected] = useState(null);
   const resolver = mediaResolver();
-  const setSpeed = (v) => S().commit((d) => ops.setSpeed(d, clip.id, v, resolver), `${clip.id}:speed`);
+  // slowing down pushes the next clips along: while one slider is dragged they start from where they
+  // were each time, so dragging back brings them back
+  const before = useRef(null);
+  const retime = (fn, key) => {
+    const now = performance.now();
+    if (!key || before.current?.key !== key || now - before.current.at > 1200) before.current = { key, starts: new Map(S().doc.clips.filter((c) => c.trackId === clip.trackId && c.id !== clip.id).map((c) => [c.id, c.start])) };
+    before.current.at = now;
+    const { starts } = before.current;
+    S().commit((d) => {
+      for (const c of d.clips) if (starts.has(c.id)) c.start = starts.get(c.id);
+      fn(d);
+    }, key);
+  };
+  const setSpeed = (v) => retime((d) => ops.setSpeed(d, clip.id, v, resolver), `${clip.id}:speed`);
   const raw = rampPoints(clip);
   const legacy = !!raw && !isCurveV2(raw);
   const points = useMemo(() => (raw ? toCurveV2(raw) : FLAT), [raw]);
@@ -880,7 +893,7 @@ export function VideoSpeedTab({ clip }) {
   const srcLen = sourceLength(clip) || clip.duration;
   const markPos = (v) => ((Math.log10(v) + 1) / 3) * 100; // 0.1x .. 100x on a log scale
   const tab = mode || (clip.ramp ? 'curve' : 'normal');
-  const setRamp = (r, coalesce) => S().commit((d) => ops.setRamp(d, clip.id, r), coalesce ? `${clip.id}:ramp` : undefined);
+  const setRamp = (r, coalesce) => retime((d) => ops.setRamp(d, clip.id, r), coalesce ? `${clip.id}:ramp` : undefined);
   const editPoints = (next) => setRamp({ v: 2, points: next }, true);
   const mul = clip.speed || 1;
   const sel = selected != null && selected < points.length ? selected : null;

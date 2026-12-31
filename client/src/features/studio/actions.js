@@ -93,6 +93,18 @@ export const playback = {
 /** Expand a selection to whole groups. */
 const withGroups = (ids) => [...new Set(ids.flatMap((id) => ops.linkedOf(S().doc, id)))];
 
+/**
+ * The selected clips (whole groups) that may change: Select all and groups also pick clips on locked
+ * tracks. When everything is locked it says so.
+ */
+const editable = () => {
+  const doc = S().doc, all = withGroups(sel()).filter((id) => findClip(doc, id));
+  const locked = new Set(doc.tracks.filter((t) => t.locked).map((t) => t.id));
+  const ids = all.filter((id) => !findClip(doc, id).locked && !locked.has(findClip(doc, id).trackId));
+  if (all.length && !ids.length) S().notify(all.length > 1 ? 'Those clips are locked' : 'That clip is locked', 'error');
+  return ids;
+};
+
 // clips whose media can be fitted to the frame (the rest always fill their box)
 const FITTABLE = ['video', 'image', 'gif', 'lottie'];
 
@@ -169,7 +181,7 @@ export const edit = {
   undo: () => S().undo(),
   /** Run a Transform command (see applyTransform) on every selected visual clip. */
   transform: (cmd) => {
-    const ids = withGroups(sel());
+    const ids = editable();
     if (!ids.length) return;
     const { doc, compPath } = useProject.getState();
     const comp = compPath.length ? compAt(doc, compPath) : null;
@@ -184,8 +196,9 @@ export const edit = {
     S().commit((d) => ops.splitAt(d, S().time, ids.length ? ids : null));
   },
   delete: (ripple = S().prefs.ripple) => {
-    const ids = withGroups(sel());
+    const ids = editable();
     if (!ids.length) {
+      if (sel().length) return;
       const m = S().selectedMarkerId;
       if (m) S().commit((d) => (d.markers = d.markers.filter((x) => x.id !== m)));
       return;
@@ -290,8 +303,8 @@ export const edit = {
    * mode; the composition is in the Media panel from then on.
    */
   precompose: async () => {
-    const ids = withGroups(sel()).filter((id) => S().doc.clips.some((c) => c.id === id));
-    if (!ids.length) return S().notify('Select the clips to pre-compose');
+    const ids = editable();
+    if (!ids.length) return sel().length ? undefined : S().notify('Select the clips to pre-compose');
     const choice = await askPrecompose({ doc: S().doc, ids, name: freeCompName(S().doc) });
     if (!choice) return;
     const { name } = choice;
@@ -428,7 +441,7 @@ export const edit = {
   },
   breakCompound: () => {
     const c = selectedClip();
-    if (c?.kind !== 'compound') return;
+    if (c?.kind !== 'compound' || !editable().includes(c.id)) return;
     S().select(S().commit((d) => ops.breakCompound(d, c.id)));
   },
   detachAudio: () => {
@@ -441,6 +454,8 @@ export const edit = {
   freezeFrame: () => {
     const c = selectedClip() || S().doc.clips.find((x) => x.kind === 'video' && S().time > x.start && S().time < clipEnd(x));
     if (!c || c.kind !== 'video') return S().notify('Put the playhead over a video clip');
+    if (S().doc.tracks.find((x) => x.id === c.trackId)?.locked) return S().notify('That clip is locked', 'error');
+    if (S().time < c.start + 0.03 || S().time > clipEnd(c) - 0.03) return S().notify('Put the playhead inside the clip, not at its edge');
     const id = S().commit((d) => ops.freezeFrame(d, c.id, S().time, 2));
     if (id) S().select([id]);
   },
@@ -477,7 +492,7 @@ export const edit = {
     S().commit((d) => d.markers.push({ id: uid('mk_'), time: t, label: label || `Marker ${d.markers.length + 1}`, color: MARKER_COLORS[d.markers.length % MARKER_COLORS.length] }));
   },
   nudge: (dt) => {
-    const ids = withGroups(sel());
+    const ids = editable();
     if (!ids.length) return;
     S().commit((d) => {
       // the first clip stops the others at 0, or the space between them would shrink

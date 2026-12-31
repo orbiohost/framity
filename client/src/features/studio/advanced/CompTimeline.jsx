@@ -341,7 +341,8 @@ export function CompTimeline({ mobile = false } = {}) {
   };
   const doPrecompose = edit.precompose; // the same command as in Basic mode
   const openComp = (id) => S().setCompPath([...path, id]);
-  const deleteLayers = (ids) => {
+  const deleteLayers = (list) => {
+    const ids = unlocked(list);
     if (!ids.length) return;
     commitComp(path, (cd) => {
       const tracks = cd.clips.filter((c) => ids.includes(c.id)).map((c) => c.trackId);
