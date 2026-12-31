@@ -5,7 +5,7 @@
  *   segment(clip, drawable, t)     -> { width, height, data } | null   (AI cutout)
  */
 import { soloTest } from './visibility';
-import { CORNERS, SHAPE_OPERATORS, SHAPE_OPS, TEXT_NUMBERS, TEXT_PATH_KEYS, animatedState, clipEnd, ease, frameSize, hasGlass, scaleSplit, sectionOff, sourceTimeAt, valueAt } from '../model';
+import { CORNERS, SHAPE_OPERATORS, SHAPE_OPS, TEXT_NUMBERS, TEXT_PATH_KEYS, animatedState, clipEnd, frameSize, hasGlass, lookTime, panZoomAt, scaleSplit, sectionOff, sourceTimeAt, valueAt } from '../model';
 import { gifFrameAt } from '../media';
 import { isMasked, isViewed, rotoAt } from './mattes';
 import { footageOf, withAlpha } from './footage';
@@ -725,7 +725,7 @@ export class Compositor {
     const lt = Math.max(0, Math.min(clip.duration, t - clip.start));
     const size = doc?.settings ? frameSize(doc.settings) : { height: H };
     const unit = H / size.height;
-    const info = { time: lt, unit, depth: doc?.settings?.bitDepth || 8, adjustment, lite: !!opts.lite, lazy: !!opts.lazy };
+    const info = { time: lookTime(clip, lt), unit, depth: doc?.settings?.bitDepth || 8, adjustment, lite: !!opts.lite, lazy: !!opts.lazy };
     let batch = [];
     const flush = () => {
       if (!batch.length) return;
@@ -1263,7 +1263,7 @@ export class Compositor {
     snapshot.getContext('2d').drawImage(src, 0, 0);
     const lut = color.lutId ? this.luts(color.lutId, doc) : null;
     const ps = this.passScale(effects);
-    const out = fx.process(snapshot, Math.round(W * ps), Math.round(H * ps), { color, effects, lut, time: local });
+    const out = fx.process(snapshot, Math.round(W * ps), Math.round(H * ps), { color, effects, lut, time: lookTime(clip, local) });
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = opacity;
@@ -1271,7 +1271,7 @@ export class Compositor {
     if (effects.blur?.intensity) ctx.filter = `blur(${effects.blur.intensity * 30 * (H / 1080)}px)`;
     ctx.drawImage(out, 0, 0, W, H);
     ctx.restore();
-    applyShakeFlare(ctx, effects, local, W, H, null);
+    applyShakeFlare(ctx, effects, lookTime(clip, local), W, H, null);
   }
 
   /** The clip's effects (none while the preview leaves them out). */
@@ -1356,7 +1356,7 @@ export class Compositor {
       case 'overlay': {
         // generated overlays (light leaks, dust, frames...)
         const l = this.layer(slot(depth, 6), W, H);
-        drawOverlay(l.ctx, clip.overlay, local, W, H);
+        drawOverlay(l.ctx, clip.overlay, lookTime(clip, local), W, H);
         return { src: l.canvas, w: W, h: H };
       }
       case 'color': {
@@ -1485,14 +1485,12 @@ export class Compositor {
     const box = clip.box || { x: 0, y: 0, w: 1, h: 1 };
     let { scale, scaleY } = tr;
     let ox = tr.x * W, oy = tr.y * H;
-    if (clip.kenBurns) {
-      const k = ease('easeInOut', Math.max(0, Math.min(1, lt / clip.duration)));
-      const { from, to } = clip.kenBurns;
-      const zoom = from.scale + (to.scale - from.scale) * k;
-      scale *= zoom;
-      scaleY *= zoom;
-      ox += (from.x + (to.x - from.x) * k) * W;
-      oy += (from.y + (to.y - from.y) * k) * H;
+    const pan = panZoomAt(clip, lt);
+    if (pan) {
+      scale *= pan.scale;
+      scaleY *= pan.scale;
+      ox += pan.x * W;
+      oy += pan.y * H;
     }
     return { scale, scaleY, ...this.pose(clip, t, (box.x + box.w / 2) * W + ox, (box.y + box.h / 2) * H + oy, (tr.rotation * Math.PI) / 180, scale * (tr.flipH ? -1 : 1), scaleY * (tr.flipV ? -1 : 1), W, H) };
   }
@@ -1548,7 +1546,7 @@ export class Compositor {
       ctx.scale(sx, sy);
       if (sh) ctx.transform(1, 0, sh, 1, 0, 0);
       ctx.translate(-ax, -ay);
-      shakeOffset(ctx, effects, lt, unit);
+      shakeOffset(ctx, effects, lookTime(clip, lt), unit);
       if (effects.blur?.intensity) ctx.filter = `blur(${effects.blur.intensity * 20 * unit}px)`;
       let size;
       // a null object draws nothing: it only carries a transform for its children
@@ -1567,7 +1565,7 @@ export class Compositor {
         if (tx.path === 'mask') tx = { ...tx, pathPoints: valueAt(clip, `mask.${tx.pathMask}.path`, lt) };
         if (TEXT_PATH_KEYS[tx.path]) tx = { ...tx, ...Object.fromEntries(TEXT_PATH_KEYS[tx.path].map((k) => [k, valueAt(clip, `text.${k}`, lt)])) };
         // preview on a slow device skips the per-letter blur (export always draws it)
-        size = drawText(ctx, content == null ? tx : { ...tx, content }, lt, clip.duration, unit, { letters: this.letters?.id === clip.id ? this.letters.list : null, fast: !!opts.preview && perfProfile().tier === 'low', markerImage: tx.list?.type === 'image' ? assetImage(tx.list.mediaId) : null });
+        size = drawText(ctx, content == null ? tx : { ...tx, content }, lt, clip.duration, unit, { run: lookTime(clip, lt), letters: this.letters?.id === clip.id ? this.letters.list : null, fast: !!opts.preview && perfProfile().tier === 'low', markerImage: tx.list?.type === 'image' ? assetImage(tx.list.mediaId) : null });
       }
       else if (clip.kind === 'motion') size = drawMotion(ctx, clip.motion, lt, clip.duration, unit, W, H);
       else size = this.drawSticker(ctx, clip, lt, unit);
@@ -1578,7 +1576,7 @@ export class Compositor {
         if (graded) {
           const lut = color.lutId ? this.luts(color.lutId, doc) : null;
           const ps = this.passScale(effects);
-          pic = this.fx.process(own.canvas, Math.round(W * ps), Math.round(H * ps), { color, effects, lut, time: lt });
+          pic = this.fx.process(own.canvas, Math.round(W * ps), Math.round(H * ps), { color, effects, lut, time: lookTime(clip, lt) });
         }
         ctx.drawImage(pic, 0, 0, W, H);
         if (glow) {
@@ -1643,14 +1641,14 @@ export class Compositor {
       pw = Math.max(16, Math.round(s.w * k));
       ph = Math.max(16, Math.round(s.h * k));
       const lut = color.lutId ? this.luts(color.lutId, doc) : null;
-      drawable = this.fx.process(s.src, pw, ph, { color, effects, chroma: clip.chroma, mask: clip.mask, mosaic, lut, seg, time: lt, smoothing: this.smoothing });
+      drawable = this.fx.process(s.src, pw, ph, { color, effects, chroma: clip.chroma, mask: clip.mask, mosaic, lut, seg, time: lookTime(clip, lt), smoothing: this.smoothing });
     }
 
     ctx.translate(cx, cy);
     ctx.rotate(rot);
     ctx.scale(sx, sy);
     if (sh) ctx.transform(1, 0, sh, 1, 0, 0);
-    shakeOffset(ctx, effects, lt, unit);
+    shakeOffset(ctx, effects, lookTime(clip, lt), unit);
     const radii = cornersAt(clip, lt, unit);
     const round = radii?.some((r) => r > 0.01);
     if (hs) {
@@ -1725,7 +1723,7 @@ export class Compositor {
   }
 
   drawSticker(ctx, clip, t, unit) {
-    const a = stickerAnim(clip.sticker?.anim || clip.shape?.anim, t, unit * 200);
+    const a = stickerAnim(clip.sticker?.anim || clip.shape?.anim, lookTime(clip, t), unit * 200);
     ctx.translate(a.dx, a.dy);
     ctx.rotate((a.rotation * Math.PI) / 180);
     ctx.scale(a.scale, a.scale);

@@ -77,6 +77,9 @@ export function trimStart(clip, start, media) {
     clip.in = Math.max(0, clip.in + by);
   }
   cutRamp(clip, shift / clip.duration, 1);
+  // the second half of a cut clip goes on showing what it showed
+  if (clip.t0) clip.t0 = Math.max(0, clip.t0 + shift);
+  for (const a of clip.text?.animators || []) if (a.t0) a.t0 = Math.max(0, a.t0 + shift);
   for (const frames of Object.values(clip.keyframes || {})) for (const f of frames) f.t -= shift;
   shiftPaint(clip, -shift);
   if (clip.markers) clip.markers = clip.markers.map((m) => ({ ...m, t: m.t - shift }));
@@ -88,6 +91,7 @@ export function trimStart(clip, start, media) {
 export function trimEnd(clip, duration) {
   const before = sourceLength(clip);
   cutRamp(clip, 0, duration / clip.duration);
+  for (const a of clip.text?.animators || []) if (a.tail) a.tail = Math.max(0, a.tail - (duration - clip.duration));
   clip.duration = duration;
   // reversed: it plays from the end of its source range, so the range gives or takes at its beginning
   if (clip.reverse && timed(clip) && !clip.keyframes?.remap?.length) clip.in = Math.max(0, clip.in + before - sourceLength(clip));
@@ -394,6 +398,18 @@ export function splitAt(doc, time, ids) {
     clip.keyframes = kfLeft;
     right.keyframes = kfRight;
     shiftPaint(right, -local);
+    // what runs by the clock (effects, loops, letter animations, pan & zoom) goes on across the cut
+    if (clip.kind !== 'audio') right.t0 = (clip.t0 || 0) + local;
+    if (clip.text?.animators?.length) {
+      const left = clip.duration - local;
+      right.text.animators = right.text.animators.map((a) => ({ ...a, t0: (a.t0 || 0) + local }));
+      clip.text = { ...clip.text, animators: clip.text.animators.map((a) => ({ ...a, tail: (a.tail || 0) + left })) };
+    }
+    if (clip.kenBurns) {
+      const [a, b] = clip.kenBurns.at || [0, 1], m = a + (b - a) * (local / clip.duration);
+      right.kenBurns = { ...clip.kenBurns, at: [m, b] };
+      clip.kenBurns = { ...clip.kenBurns, at: [a, m] };
+    }
     // each half keeps the markers that are on it
     if (clip.markers) {
       right.markers = clip.markers.filter((m) => m.t >= local - 1e-4).map((m) => ({ ...m, t: Math.max(0, m.t - local) }));
@@ -406,7 +422,13 @@ export function splitAt(doc, time, ids) {
       clip.motion = { ...clip.motion, len };
     }
     if (clip.kind === 'text' || clip.kind === 'sticker') {
-      right.text && (right.text.anim = { ...right.text.anim, in: 'none' });
+      // (a highlight stays on the words once it has swept in; the background is there already)
+      if (right.text) {
+        const held = clip.text.anim?.in === 'highlight' || (clip.text.anim?.in === 'none' && clip.text.anim.held);
+        right.text.anim = { ...right.text.anim, in: 'none', ...(held ? { held: true } : {}) };
+        if (right.text.bgAnim) right.text.bgAnim = 'none';
+      }
+      if (right.sticker?.anim === 'pop') right.sticker = { ...right.sticker, anim: 'none' };
       clip.text && (clip.text.anim = { ...clip.text.anim, out: 'none' });
     }
     if (clip.moves) {
@@ -455,8 +477,14 @@ const setMoves = (clip, moves) => {
   if (!Object.keys(clip.moves).length) delete clip.moves;
 };
 
-/** Paint strokes appear at a time of their own in the layer: move them when its in point moves. */
+/** Change the times of the blur areas that follow something (their track is in clip time). */
+function moveTracks(clip, fn) {
+  if (clip.mosaic?.some((r) => r.track?.length)) clip.mosaic = clip.mosaic.map((r) => (r.track?.length ? { ...r, track: r.track.map(([t, ...at]) => [fn(t), ...at]).sort((a, b) => a[0] - b[0]) } : r));
+}
+
+/** Paint strokes appear at a time of their own in the layer, and tracked blurs move in it: move them when its in point moves. */
 export function shiftPaint(clip, dt) {
+  moveTracks(clip, (t) => t + dt);
   if (clip.paint?.strokes) clip.paint = { ...clip.paint, strokes: clip.paint.strokes.map((s) => ({ ...s, t0: (s.t0 || 0) + dt })) };
 }
 
@@ -699,6 +727,7 @@ export function freezeFrame(doc, id, time, length = 2) {
   // what was animated stands still where it was at this moment
   for (const [key, frames] of Object.entries(right.keyframes || {})) if (key !== 'remap' && frames.length) setBaseValue(freeze, key, frames[0].v);
   freeze.keyframes = {};
+  if (freeze.kenBurns) freeze.kenBurns.at = [freeze.kenBurns.at[0], freeze.kenBurns.at[0]];
   // the end of the clip is still to come
   freeze.fade = { in: 0, out: 0 };
   freeze.transitionOut = null;
@@ -931,7 +960,9 @@ export function setSpeed(doc, id, speed, mediaOf) {
   const was = placesOf(doc);
   const srcLen = sourceLength(clip);
   clip.speed = Math.max(0.1, Math.min(100, speed));
+  const len = clip.duration;
   if (!clip.freeze) clip.duration = Math.max(0.05, durationForSource(clip, srcLen));
+  moveTracks(clip, (t) => (t * clip.duration) / len);
   const max = maxDurationFor(clip, mediaOf(clip.mediaId));
   clip.duration = Math.min(clip.duration, max);
   makeRoom(doc, clip);
@@ -950,7 +981,9 @@ export function setReverse(doc, ids, on) {
   const was = placesOf(doc);
   for (const id of ids) {
     const clip = leadOf(doc, id);
-    if (clip) clip.reverse = !!on;
+    if (!clip || !!clip.reverse === !!on) continue;
+    clip.reverse = !!on;
+    moveTracks(clip, (t) => clip.duration - t);
   }
   keepLinked(doc, was);
 }

@@ -7,7 +7,7 @@
  */
 import { useStudio } from '../store';
 import * as ops from '../ops';
-import { ease, frameSize, rawValueAt, sectionOff, setBaseValue, valueAt } from '../model';
+import { frameSize, panZoomAt, rawValueAt, sectionOff, setBaseValue, valueAt } from '../model';
 import { getPlayer } from '../engine/player';
 import { commitComp, compAt, toCompTime } from './comp';
 
@@ -73,11 +73,7 @@ export function snapSpot(b, ax, ay, W, H, px) {
 
 /** The scale the layer is drawn at: its own, times Pan & zoom (kenBurns). */
 function drawnScale(clip, lt, key = 'scale') {
-  const k = clip.kenBurns;
-  const own = valueAt(clip, key, lt);
-  if (!k) return own;
-  const p = ease('easeInOut', Math.max(0, Math.min(1, lt / clip.duration)));
-  return own * (k.from.scale + (k.to.scale - k.from.scale) * p);
+  return valueAt(clip, key, lt) * (panZoomAt(clip, lt)?.scale ?? 1);
 }
 
 /**

@@ -1208,6 +1208,8 @@ if (typeof window !== 'undefined' && process.env.NODE_ENV !== 'production') {
   import('./engine/three/scene3d').then((m) => (window.__studio3d = m));
   import('./engine/audio').then((m) => (window.__studioAudio = m));
   import('./advanced/assistants').then((m) => (window.__studioAssist = m));
+  import('./advanced/ExplodeText').then((m) => (window.__studioExplode = m));
+  import('./advanced/textToOutlines').then((m) => (window.__studioOutlines = m));
   import('./engine/gpu/device').then((m) => (window.__studioGpu = m));
   import('./engine/gpu/device').then((m) => (window.__studioGpu = m));
   import('./engine/gpu/fxEngine').then((m) => (window.__studioFxGpu = m));

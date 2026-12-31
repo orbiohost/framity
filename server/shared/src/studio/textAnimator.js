@@ -428,7 +428,8 @@ export function evaluateAnimators(animators, lines, t, dur, baseColor, baseStrok
     const out = { dx: 0, dy: 0, dz: 0, scale: 1, rotation: 0, rx: 0, ry: 0, alpha: 1, blur: 0, tracking: 0, skew: 0, color: null, sx: 1, sy: 1, ax: 0, ay: 0, strokeWidth: 0, strokeColor: null, lineSpacing: 0, charOffset: 0, charValue: null };
     let rgb = null, line = null;
     for (const anim of list) {
-      const s = selection(anim, unit, totals, t, dur);
+      // (t0, tail: what a cut text already played, and what plays in its other half)
+      const s = selection(anim, unit, totals, t + (anim.t0 || 0), dur + (anim.t0 || 0) + (anim.tail || 0));
       if (!s) continue;
       const p = anim.props;
       if (p.x !== undefined) out.dx += p.x * s;

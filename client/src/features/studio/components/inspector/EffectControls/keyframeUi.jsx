@@ -72,8 +72,10 @@ function KeyframePopover({ clipId, row, t: t0, onEditCurve, close }) {
     const nt = Math.max(0, Math.min(clip.duration, v));
     upd(clip, (c) => {
       for (const [k, i] of targetsAt(c.keyframes, row.keys, time, linkedPref())) {
-        c.keyframes[k][i].t = nt;
-        c.keyframes[k].sort((a, b) => a.t - b.t);
+        const f = c.keyframes[k][i];
+        f.t = nt;
+        // (on top of another keyframe: it takes its place)
+        c.keyframes[k] = c.keyframes[k].filter((x) => x === f || Math.abs(x.t - nt) > 1e-3).sort((a, b) => a.t - b.t);
       }
     });
     setTime(nt);

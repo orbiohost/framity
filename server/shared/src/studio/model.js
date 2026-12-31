@@ -249,6 +249,22 @@ export function makeClip(kind, fields = {}) {
   return clip;
 }
 
+/**
+ * The time a clip's running looks (effects, loops, overlays) go by. A clip cut in two sets `t0` on
+ * its second half: how much had played already, so the picture goes on where the first half stopped.
+ */
+export const lookTime = (clip, lt) => lt + (clip.t0 || 0);
+
+/** Pan & zoom at local time lt: { scale, x, y }, or null without it. `at`: the part of the move a cut clip has. */
+export function panZoomAt(clip, lt) {
+  const k = clip.kenBurns;
+  if (!k) return null;
+  const [a, b] = k.at || [0, 1];
+  const p = ease('easeInOut', a + (b - a) * Math.max(0, Math.min(1, lt / clip.duration)));
+  const mix = (key) => k.from[key] + (k.to[key] - k.from[key]) * p;
+  return { scale: mix('scale'), x: mix('x'), y: mix('y') };
+}
+
 /** Timeline end of a clip. */
 export const clipEnd = (c) => c.start + c.duration;
 

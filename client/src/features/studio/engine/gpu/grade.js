@@ -48,9 +48,15 @@ fn hash(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758
 fn luma(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
 fn gmod(x: f32, y: f32) -> f32 { return x - y * floor(x / y); }
 fn aspectVec() -> vec2f { return vec2f(u.res.x / u.res.y, 1.0); }
+// Lines, grain and raster patterns go by the pixels of a 1080p frame, whatever size this pass runs
+// at: a light preview, a 1080p and a 4K export all show the same look.
+fn grid() -> vec2f { return u.res * 1080.0 / min(u.res.x, u.res.y); }
+// (grain and scan lines: never finer than the pixels there are, or they turn into moire)
+fn raster() -> vec2f { return min(u.res, grid()); }
+fn dots(at: vec2f) -> vec2f { return floor(at * raster()) + 0.5; }
 
 fn edges(uv: vec2f, width: f32) -> f32 {
-  let px = width / u.res;
+  let px = width / grid();
   let tl = luma(tx(t_tex, uv + px * vec2f(-1.0, -1.0)).rgb);
   let t = luma(tx(t_tex, uv + px * vec2f(0.0, -1.0)).rgb);
   let tr = luma(tx(t_tex, uv + px * vec2f(1.0, -1.0)).rgb);
@@ -238,7 +244,7 @@ fn fetch(uv: vec2f) -> vec4f {
     }
   }
   if (u.sharp != 0.0) {
-    let px = 1.0 / u.res;
+    let px = 1.0 / grid();
     let n = tx(t_tex, uv + vec2f(px.x, 0.0)) + tx(t_tex, uv - vec2f(px.x, 0.0)) + tx(t_tex, uv + vec2f(0.0, px.y)) + tx(t_tex, uv - vec2f(0.0, px.y));
     c = vec4f(c.rgb + (c.rgb * 4.0 - n.rgb) * u.sharp * 0.6, c.a);
   }
@@ -409,7 +415,7 @@ fn maskAlpha(uv: vec2f) -> f32 {
     c = mix(c, mix(paper, c * 0.18, ink), u.halftone);
   }
   if (u.emboss > 0.0) {
-    let px = 1.5 / u.res;
+    let px = 1.5 / grid();
     let e = luma(tx(t_tex, uv - px).rgb) - luma(tx(t_tex, uv + px).rgb);
     let em = vec3f(0.5 + e * 2.5) * mix(vec3f(1.0), c * 1.3, 0.25);
     c = mix(c, clamp(em, vec3f(0.0), vec3f(1.0)), u.emboss);
@@ -417,7 +423,7 @@ fn maskAlpha(uv: vec2f) -> f32 {
   if (u.sketch > 0.0) {
     let e = edges(uv, 1.0);
     let l = luma(c);
-    let p = v_uv * u.res;
+    let p = v_uv * raster();
     var hatch = select(0.0, step(0.5, fract((p.x + p.y) / 5.0)) * 0.18, l < 0.45);
     hatch += select(0.0, step(0.5, fract((p.x - p.y) / 5.0)) * 0.18, l < 0.25);
     let g = clamp(1.0 - e * 2.2 - hatch, 0.0, 1.0) * mix(0.9, 1.0, l);
@@ -448,9 +454,9 @@ fn maskAlpha(uv: vec2f) -> f32 {
   }
   if (u.thermal > 0.0) { c = mix(c, thermalRamp(luma(c)), u.thermal); }
   if (u.nightVision > 0.0) {
-    let l = luma(c) * 1.6 + (hash(v_uv * u.res + fract(u.time * 13.0) * 50.0) - 0.5) * 0.22;
+    let l = luma(c) * 1.6 + (hash(dots(v_uv) + fract(u.time * 13.0) * 50.0) - 0.5) * 0.22;
     var nv = vec3f(0.1, 1.0, 0.25) * l;
-    nv *= 0.85 + 0.15 * sin(v_uv.y * u.res.y * 2.0);
+    nv *= 0.85 + 0.15 * sin(v_uv.y * raster().y * 2.0);
     nv *= 1.0 - smoothstep(0.3, 0.75, distance(v_uv * aspectVec(), vec2f(0.5) * aspectVec()));
     c = mix(c, nv, u.nightVision);
   }
@@ -476,10 +482,10 @@ fn maskAlpha(uv: vec2f) -> f32 {
     c = mix(c, select(c * 0.35, c * 1.6 + 0.15, on > 0.5), u.strobe * 0.8);
   }
 
-  if (u.grain > 0.0) { c += (hash(uv * u.res + fract(u.time * 7.3) * 100.0) - 0.5) * u.grain * 0.3; }
+  if (u.grain > 0.0) { c += (hash(dots(uv) + fract(u.time * 7.3) * 100.0) - 0.5) * u.grain * 0.3; }
   if (u.vhs > 0.0) {
-    c *= 1.0 - 0.18 * u.vhs * (0.5 + 0.5 * sin(v_uv.y * u.res.y * 1.4));
-    c += (hash(v_uv * u.res + u.time) - 0.5) * 0.12 * u.vhs;
+    c *= 1.0 - 0.18 * u.vhs * (0.5 + 0.5 * sin(v_uv.y * raster().y * 1.4));
+    c += (hash(dots(v_uv) + u.time) - 0.5) * 0.12 * u.vhs;
     c = mix(c, vec3f(luma(c)), 0.2 * u.vhs);
   }
   if (u.old > 0.0) {
@@ -488,12 +494,12 @@ fn maskAlpha(uv: vec2f) -> f32 {
     c *= 1.0 + (hash(vec2f(floor(u.time * 24.0), 3.0)) - 0.5) * 0.15 * u.old;
     let sx = hash(vec2f(floor(u.time * 24.0), 7.0));
     if (abs(v_uv.x - sx) < 0.0015 && hash(vec2f(floor(u.time * 24.0), 9.0)) > 0.4) { c *= 1.0 - 0.6 * u.old; }
-    c += (hash(v_uv * u.res + u.time) - 0.5) * 0.15 * u.old;
+    c += (hash(dots(v_uv) + u.time) - 0.5) * 0.15 * u.old;
     c *= 1.0 - u.old * 0.5 * smoothstep(0.35, 0.85, distance(v_uv, vec2f(0.5)));
   }
   if (u.crt > 0.0) {
     let bent = crtBend(v_uv, u.crt);
-    let p = v_uv * u.res;
+    let p = v_uv * raster();
     let m = gmod(p.x, 3.0);
     let mask = vec3f(select(0.55, 1.0, m < 1.0), select(0.55, 1.0, m >= 1.0 && m < 2.0), select(0.55, 1.0, m >= 2.0));
     var tube = c * mix(vec3f(1.0), mask * 1.35, 0.6);
@@ -504,8 +510,8 @@ fn maskAlpha(uv: vec2f) -> f32 {
     c = mix(c, tube, u.crt);
   }
   if (u.dither > 0.0) {
-    let scale = max(1.0, floor(u.res.y / 270.0));
-    let th = bayer4(floor(v_uv * u.res / scale)) - 0.5;
+    let scale = max(1.0, floor(grid().y / 270.0));
+    let th = bayer4(floor(v_uv * grid() / scale)) - 0.5;
     let lv = mix(8.0, 2.0, u.dither);
     let dc = floor(c * lv + th + 0.5) / lv;
     c = mix(c, dc, smoothstep(0.0, 0.2, u.dither));

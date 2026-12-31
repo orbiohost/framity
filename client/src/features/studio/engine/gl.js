@@ -58,10 +58,16 @@ float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 const float PI = 3.14159265;
 vec2 aspectVec() { return vec2(u_res.x / u_res.y, 1.0); }
+// Lines, grain and raster patterns go by the pixels of a 1080p frame, whatever size this pass runs
+// at: a light preview, a 1080p and a 4K export all show the same look.
+vec2 grid() { return u_res * 1080.0 / min(u_res.x, u_res.y); }
+// (grain and scan lines: never finer than the pixels there are, or they turn into moire)
+vec2 raster() { return min(u_res, grid()); }
+vec2 dots(vec2 at) { return floor(at * raster()) + 0.5; }
 
 // Sobel edge strength of the source around uv (0 flat .. ~1 hard edge)
 float edges(vec2 uv, float width) {
-  vec2 px = width / u_res;
+  vec2 px = width / grid();
   float tl = luma(texture(u_tex, uv + px * vec2(-1.0, -1.0)).rgb), t = luma(texture(u_tex, uv + px * vec2(0.0, -1.0)).rgb), tr = luma(texture(u_tex, uv + px * vec2(1.0, -1.0)).rgb);
   float l = luma(texture(u_tex, uv + px * vec2(-1.0, 0.0)).rgb), r = luma(texture(u_tex, uv + px * vec2(1.0, 0.0)).rgb);
   float bl = luma(texture(u_tex, uv + px * vec2(-1.0, 1.0)).rgb), b = luma(texture(u_tex, uv + px * vec2(0.0, 1.0)).rgb), br = luma(texture(u_tex, uv + px * vec2(1.0, 1.0)).rgb);
@@ -242,7 +248,7 @@ vec4 fetch(vec2 uv) {
     }
   }
   if (u_sharp != 0.0) {
-    vec2 px = 1.0 / u_res;
+    vec2 px = 1.0 / grid();
     vec4 n = texture(u_tex, uv + vec2(px.x, 0.0)) + texture(u_tex, uv - vec2(px.x, 0.0)) + texture(u_tex, uv + vec2(0.0, px.y)) + texture(u_tex, uv - vec2(0.0, px.y));
     c.rgb = c.rgb + (c.rgb * 4.0 - n.rgb) * u_sharp * 0.6;
   }
@@ -411,7 +417,7 @@ void main() {
     c = mix(c, mix(paper, c * 0.18, ink), u_halftone);
   }
   if (u_emboss > 0.0) {
-    vec2 px = 1.5 / u_res;
+    vec2 px = 1.5 / grid();
     float e = luma(texture(u_tex, uv - px).rgb) - luma(texture(u_tex, uv + px).rgb);
     vec3 em = vec3(0.5 + e * 2.5) * mix(vec3(1.0), c * 1.3, 0.25);
     c = mix(c, clamp(em, 0.0, 1.0), u_emboss);
@@ -420,7 +426,7 @@ void main() {
     float e = edges(uv, 1.0);
     float l = luma(c);
     // pencil strokes plus a light cross-hatch in the shadows
-    vec2 p = v_uv * u_res;
+    vec2 p = v_uv * raster();
     float hatch = l < 0.45 ? step(0.5, fract((p.x + p.y) / 5.0)) * 0.18 : 0.0;
     hatch += l < 0.25 ? step(0.5, fract((p.x - p.y) / 5.0)) * 0.18 : 0.0;
     float g = clamp(1.0 - e * 2.2 - hatch, 0.0, 1.0) * mix(0.9, 1.0, l);
@@ -452,9 +458,9 @@ void main() {
   }
   if (u_thermal > 0.0) c = mix(c, thermalRamp(luma(c)), u_thermal);
   if (u_nightVision > 0.0) {
-    float l = luma(c) * 1.6 + (hash(v_uv * u_res + fract(u_time * 13.0) * 50.0) - 0.5) * 0.22;
+    float l = luma(c) * 1.6 + (hash(dots(v_uv) + fract(u_time * 13.0) * 50.0) - 0.5) * 0.22;
     vec3 nv = vec3(0.1, 1.0, 0.25) * l;
-    nv *= 0.85 + 0.15 * sin(v_uv.y * u_res.y * 2.0);
+    nv *= 0.85 + 0.15 * sin(v_uv.y * raster().y * 2.0);
     nv *= 1.0 - smoothstep(0.3, 0.75, distance(v_uv * aspectVec(), vec2(0.5) * aspectVec()));
     c = mix(c, nv, u_nightVision);
   }
@@ -480,10 +486,10 @@ void main() {
     c = mix(c, on > 0.5 ? c * 1.6 + 0.15 : c * 0.35, u_strobe * 0.8);
   }
 
-  if (u_grain > 0.0) c += (hash(uv * u_res + fract(u_time * 7.3) * 100.0) - 0.5) * u_grain * 0.3;
+  if (u_grain > 0.0) c += (hash(dots(uv) + fract(u_time * 7.3) * 100.0) - 0.5) * u_grain * 0.3;
   if (u_vhs > 0.0) {
-    c *= 1.0 - 0.18 * u_vhs * (0.5 + 0.5 * sin(v_uv.y * u_res.y * 1.4));
-    c += (hash(v_uv * u_res + u_time) - 0.5) * 0.12 * u_vhs;
+    c *= 1.0 - 0.18 * u_vhs * (0.5 + 0.5 * sin(v_uv.y * raster().y * 1.4));
+    c += (hash(dots(v_uv) + u_time) - 0.5) * 0.12 * u_vhs;
     c = mix(c, vec3(luma(c)), 0.2 * u_vhs);
   }
   if (u_old > 0.0) {
@@ -492,12 +498,12 @@ void main() {
     c *= 1.0 + (hash(vec2(floor(u_time * 24.0), 3.0)) - 0.5) * 0.15 * u_old;
     float sx = hash(vec2(floor(u_time * 24.0), 7.0));
     if (abs(v_uv.x - sx) < 0.0015 && hash(vec2(floor(u_time * 24.0), 9.0)) > 0.4) c *= 1.0 - 0.6 * u_old;
-    c += (hash(v_uv * u_res + u_time) - 0.5) * 0.15 * u_old;
+    c += (hash(dots(v_uv) + u_time) - 0.5) * 0.15 * u_old;
     c *= 1.0 - u_old * 0.5 * smoothstep(0.35, 0.85, distance(v_uv, vec2(0.5)));
   }
   if (u_crt > 0.0) {
     vec2 bent = crtBend(v_uv, u_crt);
-    vec2 p = v_uv * u_res;
+    vec2 p = v_uv * raster();
     // RGB phosphor stripes, scanlines, a slow rolling band and a dark curved bezel
     float m = mod(p.x, 3.0);
     vec3 mask = vec3(m < 1.0 ? 1.0 : 0.55, m >= 1.0 && m < 2.0 ? 1.0 : 0.55, m >= 2.0 ? 1.0 : 0.55);
@@ -509,8 +515,8 @@ void main() {
     c = mix(c, tube, u_crt);
   }
   if (u_dither > 0.0) {
-    float scale = max(1.0, floor(u_res.y / 270.0));
-    float th = bayer4(floor(v_uv * u_res / scale)) - 0.5;
+    float scale = max(1.0, floor(grid().y / 270.0));
+    float th = bayer4(floor(v_uv * grid() / scale)) - 0.5;
     float lv = mix(8.0, 2.0, u_dither);
     vec3 dc = floor(c * lv + th + 0.5) / lv;
     c = mix(c, dc, smoothstep(0.0, 0.2, u_dither));

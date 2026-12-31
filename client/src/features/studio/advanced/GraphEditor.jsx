@@ -41,6 +41,7 @@ export function GraphEditor({ clip, prop, unitsOf, path, comp, xOf, tOf, laneW, 
     );
   }
 
+  const locked = !!clip.locked || !!comp.tracks?.find((t) => t.id === clip.trackId)?.locked;
   const keys = prop.keys.filter((k) => clip.keyframes?.[k]?.length);
   const us = Object.fromEntries(prop.keys.map((k) => [k, unitsOf(k)]));
   const shown = (k, lt) => us[k].to(valueAt(clip, k, lt));
@@ -111,6 +112,29 @@ export function GraphEditor({ clip, prop, unitsOf, path, comp, xOf, tOf, laneW, 
     }
   }
 
+  /**
+   * Move keyframes in the draft clip `c`, always worked out from `was` (the keyframes when the drag
+   * began), so dragging across another keyframe never picks that one up. moves: [{ key, t, to, v? }].
+   * One that lands on a keyframe that stays takes its place.
+   */
+  const moveKeys = (c, was, moves) => {
+    for (const key of new Set(moves.map((m) => m.key))) {
+      const list = structuredClone(was[key]);
+      const moving = new Set();
+      for (const m of moves) {
+        const f = m.key === key && list.find((x) => !moving.has(x) && near(x.t, m.t));
+        if (!f) continue;
+        moving.add(f);
+        m.f = f;
+      }
+      for (const m of moves) if (m.key === key && m.f) {
+        m.f.t = m.to;
+        if (m.v !== undefined) m.f.v = m.v;
+      }
+      c.keyframes[key] = list.filter((f) => moving.has(f) || ![...moving].some((x) => near(x.t, f.t))).sort((a, b) => a.t - b.t);
+    }
+  };
+
   /** Edit keyframe(s) of this property at local time `kt`: fn(frames, i, key). */
   const editKey = (kt, fn) =>
     mutateComp(path, (cd) => {
@@ -123,6 +147,7 @@ export function GraphEditor({ clip, prop, unitsOf, path, comp, xOf, tOf, laneW, 
     });
 
   const onHandle = (e, hd) => {
+    if (locked) return e.stopPropagation();
     // a smooth keyframe stays smooth: its other handle turns with this one. Alt breaks it.
     const smooth = isContinuous(clip.keyframes[hd.key], hd.i);
     drag(e, (px, py, ev) => {
@@ -196,6 +221,7 @@ export function GraphEditor({ clip, prop, unitsOf, path, comp, xOf, tOf, laneW, 
     const minT = Math.min(...times), maxT = Math.max(...times);
     const orig = [];
     for (const kk of prop.keys) for (const fr of clip.keyframes?.[kk] || []) if (times.some((t) => near(t, fr.t))) orig.push({ kk, t: fr.t, v: fr.v });
+    const was = structuredClone(clip.keyframes);
     let applied = 0;
     drag(e, (px, py, ev) => {
       let d = ev.shiftKey ? 0 : Math.round((tOf(px) - tOf(px0)) * fps) / fps;
@@ -203,14 +229,7 @@ export function GraphEditor({ clip, prop, unitsOf, path, comp, xOf, tOf, laneW, 
       const dv = mode === 'speed' || ev.altKey ? 0 : V(py) - V(py0);
       mutateComp(path, (cd) => {
         const c = cd.clips.find((x) => x.id === clip.id);
-        if (!c) return;
-        for (const o of orig) {
-          const fr = c.keyframes?.[o.kk]?.find((x) => near(x.t, o.t + applied));
-          if (!fr) continue;
-          fr.t = o.t + d;
-          if (o.kk === k && typeof o.v === 'number') fr.v = us[k].from(us[k].to(o.v) + dv);
-        }
-        for (const kk of prop.keys) c.keyframes?.[kk]?.sort((a, b) => a.t - b.t);
+        if (c) moveKeys(c, was, orig.map((o) => ({ key: o.kk, t: o.t, to: o.t + d, v: o.kk === k && typeof o.v === 'number' ? us[k].from(us[k].to(o.v) + dv) : undefined })));
       });
       if (!near(d, applied)) setKeySel(sel0.map((s) => (s.id === clip.id && s.prop === prop.id && times.some((t) => near(t, s.t)) ? { ...s, t: s.t + d } : s)));
       applied = d;
@@ -224,13 +243,14 @@ export function GraphEditor({ clip, prop, unitsOf, path, comp, xOf, tOf, laneW, 
     const toggle = e.shiftKey || e.ctrlKey || e.metaKey;
     // a selected key in a multi-selection: drag them all
     if (!toggle && isSel && selected.length > 1) {
-      if (!clip.locked) dragGroup(e, k, f);
+      if (!locked) dragGroup(e, k, f);
       else e.stopPropagation();
       return;
     }
     setKeySel(toggle ? (isSel ? keySel.filter((s) => !(s.id === me.id && s.prop === me.prop && near(s.t, me.t))) : [...keySel, me]) : [me]);
     if (toggle) return e.stopPropagation();
-    if (clip.locked) return e.stopPropagation();
+    if (locked) return e.stopPropagation();
+    const was = structuredClone(clip.keyframes);
     if (mode === 'speed') {
       // the speed graph shows when keys happen: drag sideways to retime
       const cur0 = f.t;
@@ -240,11 +260,7 @@ export function GraphEditor({ clip, prop, unitsOf, path, comp, xOf, tOf, laneW, 
         if (near(nt, cur)) return;
         mutateComp(path, (cd) => {
           const c = cd.clips.find((x) => x.id === clip.id);
-          for (const kk of prop.keys) {
-            const fr = c?.keyframes?.[kk]?.find((x) => near(x.t, cur));
-            if (fr) fr.t = nt;
-            c?.keyframes?.[kk]?.sort((a, b) => a.t - b.t);
-          }
+          if (c) moveKeys(c, was, prop.keys.filter((kk) => was[kk]?.length).map((kk) => ({ key: kk, t: cur0, to: nt })));
         });
         setKeySel([{ id: clip.id, prop: prop.id, t: nt }]);
         cur = nt;
@@ -275,17 +291,9 @@ export function GraphEditor({ clip, prop, unitsOf, path, comp, xOf, tOf, laneW, 
       const nv = us[k].from(shownV);
       mutateComp(path, (cd) => {
         const c = cd.clips.find((x) => x.id === clip.id);
-        const frames = c?.keyframes?.[k];
-        const fr = frames?.find((x) => near(x.t, cur));
-        if (!fr) return;
-        fr.v = nv;
-        // keep the other keys of the property at the same moment (unless its dimensions are separate)
-        for (const other of separate ? [] : prop.keys) {
-          const of = other !== k && c.keyframes?.[other]?.find((x) => near(x.t, cur));
-          if (of) of.t = nt;
-        }
-        fr.t = nt;
-        for (const kk of prop.keys) c.keyframes?.[kk]?.sort((a, b) => a.t - b.t);
+        if (!c) return;
+        // the other keys of the property stay at the same moment (unless its dimensions are separate)
+        moveKeys(c, was, (separate ? [k] : prop.keys).filter((kk) => was[kk]?.length).map((kk) => ({ key: kk, t: t0k, to: nt, v: kk === k ? nv : undefined })));
       });
       if (!near(nt, cur)) setKeySel([{ id: clip.id, prop: prop.id, t: nt }]);
       cur = nt;

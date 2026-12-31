@@ -76,7 +76,7 @@ export function fontString(s, px) {
  * Animation state of a text / sticker at local time t of a clip lasting `dur`.
  * Returns { alpha, dx, dy, scale, rotation, blur, chars (0..1 visible fraction), perChar }.
  */
-export function textAnimState(anim, t, dur, unit) {
+export function textAnimState(anim, t, dur, unit, run = t) {
   const st = { alpha: 1, dx: 0, dy: 0, scale: 1, rotation: 0, blur: 0, reveal: 1, perChar: null, erase: 1 };
   if (!anim) return st;
   const inD = Math.max(0.05, anim.inDuration ?? 0.5);
@@ -104,14 +104,15 @@ export function textAnimState(anim, t, dur, unit) {
   };
   if (anim.in && anim.in !== 'none' && t < inD) apply(anim.in, pin, 1);
   // the highlight stays once it has swept in
-  else if (anim.in === 'highlight') st.perChar = { kind: 'highlight', k: 1 };
+  else if (anim.in === 'highlight' || (anim.held && (anim.in || 'none') === 'none')) st.perChar = { kind: 'highlight', k: 1 };
   if (anim.out && anim.out !== 'none' && dur - t < outD) apply(anim.out, pout, -1);
+  // loops go by `run`: a cut text carries on where its first half stopped
   switch (anim.loop) {
-    case 'pulse': st.scale *= 1 + 0.06 * Math.sin(t * Math.PI * 3); break;
-    case 'float': st.dy += Math.sin(t * 2.2) * unit * 0.12; break;
-    case 'shake': st.dx += (hash(Math.floor(t * 30)) - 0.5) * unit * 0.15; st.dy += (hash(Math.floor(t * 30) + 5) - 0.5) * unit * 0.15; break;
-    case 'flicker': st.alpha *= hash(Math.floor(t * 18)) > 0.18 ? 1 : 0.25; break;
-    case 'swing': st.rotation += Math.sin(t * 3) * 6; break;
+    case 'pulse': st.scale *= 1 + 0.06 * Math.sin(run * Math.PI * 3); break;
+    case 'float': st.dy += Math.sin(run * 2.2) * unit * 0.12; break;
+    case 'shake': st.dx += (hash(Math.floor(run * 30)) - 0.5) * unit * 0.15; st.dy += (hash(Math.floor(run * 30) + 5) - 0.5) * unit * 0.15; break;
+    case 'flicker': st.alpha *= hash(Math.floor(run * 18)) > 0.18 ? 1 : 0.25; break;
+    case 'swing': st.rotation += Math.sin(run * 3) * 6; break;
     case 'wave': st.perChar = { ...(st.perChar || {}), wave: true }; break;
     case 'rainbow': st.perChar = { ...(st.perChar || {}), rainbow: true }; break;
     default:
@@ -640,7 +641,8 @@ export function drawText(ctx, s, t, dur, px, opts = {}) {
   const content = s.uppercase ? s.content.toUpperCase() : s.content;
   s = withRuns(s, content);
   const dev = hasDevanagari(content);
-  const st = textAnimState(s.anim, t, dur, s.size * px);
+  const run = opts.run ?? t;
+  const st = textAnimState(s.anim, t, dur, s.size * px, run);
   setSpacing(ctx, s, dev, px);
   const L = layoutText(ctx, s, content, px, dev);
   const { size, lines, lineH, pad } = L;
@@ -726,7 +728,7 @@ export function drawText(ctx, s, t, dur, px, opts = {}) {
     drawMarkers(ctx, s, L, { X, Y, px, area, image: opts.markerImage });
     lines.forEach((line, li) => spaced(ctx, L, li, () => paintText(ctx, s, line, L.ats[li], size, X(li), Y(li) + lineH / 2, px, area)));
   } else {
-    drawAnimatedLines(ctx, s, L, st, per, { t, px, area, X, Y, fast: !!opts.fast, image: opts.markerImage, letters: opts.letters });
+    drawAnimatedLines(ctx, s, L, st, per, { run, px, area, X, Y, fast: !!opts.fast, image: opts.markerImage, letters: opts.letters });
   }
   ctx.restore();
   resetSpacing(ctx);
@@ -948,7 +950,7 @@ function drawTextBackground(ctx, s, L, { px, top, X, Y, t, st, blockRect }) {
  * Text that moves or appears letter by letter (or word by word). Every index here counts
  * grapheme clusters, the same units the animators use, so per[i] is always the letter drawn.
  */
-function drawAnimatedLines(ctx, s, L, st, per, { t, px, area, X, Y, fast, image, letters }) {
+function drawAnimatedLines(ctx, s, L, st, per, { run, px, area, X, Y, fast, image, letters }) {
   const units = lineUnits(ctx, L);
   const { lines, lineH, size } = L;
   const anim = s.anim || {};
@@ -1031,7 +1033,7 @@ function drawAnimatedLines(ctx, s, L, st, per, { t, px, area, X, Y, fast, image,
   // what each piece looks like this frame
   const looks = pieces.map((p) => {
     let dy = 0, dx = 0, alpha = 1, scale = 1, blur = 0, wipe = 1, mark = 0;
-    if (pc.wave) dy = Math.sin(t * 6 - p.ci * 0.55) * size * 0.12;
+    if (pc.wave) dy = Math.sin(run * 6 - p.ci * 0.55) * size * 0.12;
     if (pc.kind === 'letters') {
       const k = clamp01((pc.k * (lettersTotal + spread)) / spread - (byWordIn ? p.wi : p.ci) / spread);
       alpha = k;
@@ -1049,7 +1051,7 @@ function drawAnimatedLines(ctx, s, L, st, per, { t, px, area, X, Y, fast, image,
       wipe = o.wipe ?? 1;
       mark = o.mark || 0;
     }
-    let fill = pc.rainbow ? `hsl(${(p.ci * 28 + t * 160) % 360} 95% 60%)` : null;
+    let fill = pc.rainbow ? `hsl(${(p.ci * 28 + run * 160) % 360} 95% 60%)` : null;
     const a = per?.[p.ci];
     if (a) {
       alpha *= a.alpha;
@@ -1572,10 +1574,11 @@ export function drawOverlay(ctx, id, t, W, H) {
       ctx.fillStyle = '#e8e4da';
       const hole = b * 0.35;
       const len = vertical ? W : H;
-      const offset = (t * 60) % (hole * 2.5);
+      const k = Math.min(W, H) / 1080;
+      const offset = (t * 60 * k) % (hole * 2.5);
       for (let p = -hole * 2.5 + offset; p < len; p += hole * 2.5) {
-        if (vertical) { roundRect(ctx, p, b * 0.3, hole * 1.3, hole, 3); ctx.fill(); roundRect(ctx, p, H - b * 0.3 - hole, hole * 1.3, hole, 3); ctx.fill(); }
-        else { roundRect(ctx, b * 0.3, p, hole, hole * 1.3, 3); ctx.fill(); roundRect(ctx, W - b * 0.3 - hole, p, hole, hole * 1.3, 3); ctx.fill(); }
+        if (vertical) { roundRect(ctx, p, b * 0.3, hole * 1.3, hole, 3 * k); ctx.fill(); roundRect(ctx, p, H - b * 0.3 - hole, hole * 1.3, hole, 3 * k); ctx.fill(); }
+        else { roundRect(ctx, b * 0.3, p, hole, hole * 1.3, 3 * k); ctx.fill(); roundRect(ctx, W - b * 0.3 - hole, p, hole, hole * 1.3, 3 * k); ctx.fill(); }
       }
       break;
     }

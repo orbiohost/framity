@@ -151,7 +151,8 @@ export function VideoBasicTab({ clip, local }) {
   const cropMode = useStudio((s) => s.cropMode);
   const thumb = media.find((m) => m.id === clip.mediaId)?.thumb;
   const isMedia = VISUAL_MEDIA.includes(clip.kind);
-  const kbKey = Object.entries(KB_PRESETS).find(([, v]) => JSON.stringify(v) === JSON.stringify(clip.kenBurns))?.[0] || (clip.kenBurns ? 'custom' : null);
+  const { at: _part, ...pan } = clip.kenBurns || {}; // (a cut clip has a part of the move)
+  const kbKey = Object.entries(KB_PRESETS).find(([, v]) => JSON.stringify(v) === JSON.stringify(pan))?.[0] || (clip.kenBurns ? 'custom' : null);
   // a sized pre-comp's box is where the comp sits, not a split-screen cell
   const fullBox = !clip.box || (clip.box.x === 0 && clip.box.y === 0 && clip.box.w === 1 && clip.box.h === 1) || (clip.kind === 'compound' && !!compFrame(clip.nested));
   const bg = clip.bgFill || { type: 'none' };
